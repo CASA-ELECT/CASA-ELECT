@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0f172a"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
+<link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>
 <script src="lib/supabase.js"></script>
 <script src="sbshim.js"></script>
@@ -163,7 +163,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 
 <aside id="sb" class="sb" aria-label="Navigation principale">
   <div class="sb-logo">
-    <img class="logo-img" src="icon-512.png" alt="Logo CASA Elec" width="58" height="58">
+    <img class="logo-img" src="logo-512.png" alt="Logo CASA Elec" width="58" height="58">
     <div><div class="t">CASA-ELECT</div><div class="s">GESTION</div></div>
   </div>
   <nav id="nav" class="sb-nav"></nav>
@@ -4987,7 +4987,7 @@ async function agSubscribe() {
   const reg = await navigator.serviceWorker.ready, sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUB)});
   const j = sub.toJSON(), key = ctx.uid + '_' + (j.keys && j.keys.auth || uid()).replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
   await ctx.db.doc('pushsubs/' + key).set({uid: ctx.uid, sub: j, appareil: navigator.userAgent.slice(0, 120), le: new Date().toISOString()});
-  try { reg.showNotification('CASA-ELECT', {body: 'Notifications activées sur cet appareil.', icon: 'icon-192.png'}); } catch (e) {}
+  try { reg.showNotification('CASA-ELECT', {body: 'Notifications activées sur cet appareil.', icon: 'logo-192.png'}); } catch (e) {}
   toast('Notifications activées sur cet appareil');
 }
 /* Rappels pendant que l'application est ouverte (en plus des notifications envoyées par la base) */
@@ -5000,7 +5000,7 @@ function agTick() {
   L.forEach(i => i.C.forEach(c => {
     const at = rapAt(i.date, i.heure, c), k = i.kind + i.date + (i.heure || '') + i.titre + c; if (at == null || AGSEEN.has(k) || now < at || now > at + 15 * 60000) return; AGSEEN.add(k);
     const msg = (i.date === today ? 'Aujourd\'hui' : i.date === addD(today, 1) ? 'Demain' : 'Le ' + fdate(i.date)) + (i.heure ? ' à ' + i.heure : '') + ' : ' + i.titre; toast('Rappel · ' + msg);
-    try { if (window.Notification && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(reg => reg.showNotification('CASA-ELECT · ' + AGK[i.kind][0], {body: msg + (i.sous ? '\n' + i.sous : '') + '\n(rappel ' + rapLbl(c) + ' avant)', icon: 'icon-192.png', tag: k})); } catch (e) {}
+    try { if (window.Notification && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(reg => reg.showNotification('CASA-ELECT · ' + AGK[i.kind][0], {body: msg + (i.sous ? '\n' + i.sous : '') + '\n(rappel ' + rapLbl(c) + ' avant)', icon: 'logo-192.png', tag: k})); } catch (e) {}
   }));
 }
 setInterval(() => { try { agTick(); } catch (e) {} }, 60000);
