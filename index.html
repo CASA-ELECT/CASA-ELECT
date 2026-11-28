@@ -4489,7 +4489,6 @@ function marqueGuess(nom) { const s = famNorm(nom); for (const [k, l] of MARQ) i
 function famAuto(a) {
   const o = {}, g = famOk(a) ? null : famGuess(a.nom);
   if (!famOk(a)) { if (a.cat && a.cat !== FAM_X && !a.catOC) o.catOC = a.cat; o.cat = g ? g.cat : FAM_X; o.sfam = g ? g.sfam : ''; }
-  else if (a.sfam && !famSous(a.cat).includes(a.sfam)) o.sfam = '';
   else if (!a.sfam) { const g2 = famGuess(a.nom); if (g2 && g2.cat === a.cat && g2.sfam) o.sfam = g2.sfam; }
   if (!a.marque) { const m = marqueGuess(a.nom); if (m) o.marque = m; }
   Object.keys(o).forEach(k => { if (o[k] === (a[k] || '')) delete o[k]; });
@@ -4551,10 +4550,26 @@ function vFamilles() {
   const bulk = adm ? `<section class="card p-3" style="margin-top:.75rem"><div class="flex flex-wrap gap-2 items-end"><div><label class="lb" for="fam-bc">Mettre les articles cochés dans</label><select id="fam-bc" class="in" style="width:auto">${T.map(f => `<option>${esc(f.nom)}</option>`).join('')}</select></div><div><label class="lb" for="fam-bs">Sous-famille</label><select id="fam-bs" class="in" style="width:auto"></select></div><div><label class="lb" for="fam-bm">Marque (facultatif)</label><input id="fam-bm" class="in" style="width:10rem" list="dl-marques2" autocomplete="off"><datalist id="dl-marques2">${[...new Set(D.articles.map(a => a.marque).filter(Boolean))].sort().map(m => `<option value="${esc(m)}">`).join('')}</datalist></div>${smb('famapply', 'Appliquer aux cochés', 'btn-p')}${smb('famauto', 'Appliquer les propositions (' + canAll.length + ')', 'btn-o', '', 'sync')}</div><p class="hint" style="margin:.4rem 0 0">« Appliquer les propositions » classe d'après la désignation tous les articles de la liste ci-dessous qui ont une proposition. L'ancienne catégorie est gardée dans la fiche.</p></section>` : '';
   return head('Familles d\'articles', 'Familles et sous-familles imposées (listes de choix), marque à part. Elles servent au stock, aux inventaires, à l\'analyse des ventes et à la fidélité installateurs.', adm ? btn('famnew', 'Nouvelle famille') + btn('famreset', 'Ajouter les familles CASA-ELECT manquantes', 'btn-o', '', 'sync') : '') +
     (FAMRUN ? `<div class="banner" style="margin-top:1rem">${esc(FAMRUN.label)} : <b>${FAMRUN.done}</b> / ${FAMRUN.total}… Gardez cette page ouverte.</div>` : '') +
+    (() => { const o = famOrph(), nf = Object.keys(o.F).length, ns = Object.keys(o.S).length; return adm && (nf || ns) ? `<div class="banner" style="margin-top:1rem;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between"><span><b>${nf} famille(s) et ${ns} sous-famille(s)</b> sont notées sur des articles mais absentes de la liste. Rétablis-les avant d'utiliser « Appliquer les propositions ».</span>${smb('famrecov', 'Rétablir les familles', 'btn-p')}</div>` : ''; })() +
     `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3" style="margin-top:1rem">${kpi('Articles', D.articles.length)}${kpi('À classer', S.x, '')}${kpi('Sans sous-famille', S.ns)}${kpi('Sans marque', S.nm)}</div>` +
     `<h2 class="sec" style="margin-top:1rem">Familles et sous-familles</h2>` + tbl('<th>Famille</th><th>Sous-familles (nombre d\'articles)</th><th></th>', tree, 760) +
     `<h2 class="sec" style="margin-top:1rem">Classer les articles</h2><div class="flex flex-wrap gap-2">${vsel}${fsel}<input class="in" style="width:14rem" placeholder="Rechercher…" data-a="filt" data-f="fmq" value="${esc(FILT.fmq || '')}"></div>` + bulk +
     tbl('<th><input type="checkbox" id="fam-all" aria-label="Tout cocher"></th><th>Article</th><th>Famille actuelle</th><th>Marque</th><th>Proposition</th>', rows, 760) + (L.length > 300 ? `<p class="hint">${L.length} articles : les 300 premiers sont affichés. Utilisez la recherche ou le filtre famille ; « Appliquer les propositions » traite toute la liste.</p>` : '');
+}
+function famOrph() {
+  const N = famNoms(), F = {}, S = {};
+  D.articles.forEach(a => { if (!a.cat || a.cat === FAM_X) return;
+    if (!N.includes(a.cat)) { const o = F[a.cat] = F[a.cat] || {n: 0, sous: {}, mine: false}; o.n++; if (a.catOC || a.sfam || (a.noms || []).length) o.mine = true; if (a.sfam) o.sous[a.sfam] = (o.sous[a.sfam] || 0) + 1; }
+    else if (a.sfam && !famSous(a.cat).includes(a.sfam)) { const k = a.cat + '\u0001' + a.sfam; S[k] = (S[k] || 0) + 1; } });
+  return {F, S};
+}
+function famRecovModal() {
+  const {F, S} = famOrph(), fk = Object.keys(F).sort((a, b) => F[b].n - F[a].n), sk = Object.keys(S).sort();
+  const row = (v, l, n, sub, on = true) => `<label class="chk" style="display:flex;gap:.5rem;align-items:flex-start;padding:.35rem 0;border-bottom:1px solid var(--line)"><input type="checkbox" class="famrc" value="${esc(v)}"${on ? ' checked' : ''}><span><b>${esc(l)}</b> · ${n} article(s)${sub ? `<div class="text-xs text-mute">${sub}</div>` : ''}</span></label>`;
+  showModal('Rétablir les familles', `<p class="hint" style="margin-top:0">Ces familles et sous-familles sont encore notées sur tes articles mais ne sont plus dans la liste. Celles que tu as utilisées sont déjà cochées ; les anciennes catégories d'OpenConcerto ne le sont pas.</p>
+    ${fk.length ? '<h3 class="sec">Familles</h3>' + fk.map(f => row('F\u0001' + f, f, F[f].n, (Object.keys(F[f].sous).map(x => esc(x) + ' (' + F[f].sous[x] + ')').join(' · ') || '') + (F[f].mine ? '' : (Object.keys(F[f].sous).length ? '' : 'probablement une ancienne catégorie d\'OpenConcerto')), F[f].mine)).join('') : ''}
+    ${sk.length ? '<h3 class="sec" style="margin-top:.75rem">Sous-familles</h3>' + sk.map(k => { const [f, x] = k.split('\u0001'); return row('S\u0001' + k, f + ' › ' + x, S[k]); }).join('') : ''}
+    <div class="flex justify-end gap-2 mt-3"><button type="button" class="btn btn-o" data-a="close">Annuler</button><button type="button" class="btn btn-p" data-a="famrecgo">Rétablir les cochées</button></div>`, true);
 }
 function famBsFill() { const c = $('#fam-bc'), s = $('#fam-bs'); if (c && s) s.innerHTML = '<option value="">— Aucune —</option>' + famSous(c.value).map(x => `<option>${esc(x)}</option>`).join(''); }
 new MutationObserver(() => { const s = $('#fam-bs'); if (s && !s.options.length) famBsFill(); }).observe(document.body, {childList: true, subtree: true});
@@ -4582,6 +4597,11 @@ document.addEventListener('click', e => {
   if (!/^fam/.test(a)) return;
   if (!ctx.admin) return toast('Réservé à l\'administrateur.', true);
   if (a === 'famnew') openPF('famille', null, null);
+  else if (a === 'famrecov') famRecovModal();
+  else if (a === 'famrecgo') { const V = [...document.querySelectorAll('.famrc:checked')].map(c => c.value); if (!V.length) return toast('Coche au moins une ligne.', true); if (!needOn()) return;
+    const T = famTree().map(f => ({nom: f.nom, sous: [...f.sous]})), {F} = famOrph();
+    V.forEach(v => { const p = v.split('\u0001'); if (p[0] === 'F') { if (!T.some(f => f.nom === p[1])) T.push({nom: p[1], sous: Object.keys(F[p[1]] ? F[p[1]].sous : {}).sort()}); } else { const f = T.find(x => x.nom === p[1]); if (f && !f.sous.includes(p[2])) f.sous.push(p[2]); } });
+    wr(async () => { await famSave(T); closeModal(); render(); toast(V.length + ' élément(s) rétabli(s) dans la liste des familles'); }); }
   else if (a === 'famedit') { const f = famTree()[+id]; if (f) openPF('famille', {id, nom: f.nom, sous: f.sous.join('\n')}, null); }
   else if (a === 'famsren') { FAMCUR = +id; if (!famSous((famTree()[FAMCUR] || {}).nom).length) return toast('Cette famille n\'a pas de sous-famille.', true); openPF('famsren', null, null); }
   else if (a === 'fammerge') { FAMCUR = +id; openPF('fammerge', null, null); }
