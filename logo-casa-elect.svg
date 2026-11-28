@@ -6,7 +6,7 @@
     <!-- pente gauche + croissant : une seule forme -->
     <path d="M146.5 264.2 C 90 305 28 382 176 400 C 268 404 350 390 408 372 C 344 386 250 392 180 386 C 98 378 113 303.4 153.5 274 Z" fill="#fff"/>
     <!-- texte -->
-    <text x="298" y="259" font-family="Fira Sans" font-weight="800" font-size="50" fill="#fff" text-anchor="middle" letter-spacing="2">CASA</text>
+    <text x="318" y="259" font-family="Fira Sans" font-weight="800" font-size="50" fill="#fff" text-anchor="middle" letter-spacing="2">CASA</text>
     <text x="193" y="352" font-family="Fira Sans" font-weight="800" font-size="122" fill="#f28c1e" transform="translate(193 0) scale(0.92 1) translate(-193 0)" letter-spacing="-3">Elec</text>
     <!-- éclair -->
     <path d="M436 238 L404 296 L421 296 L397 342 L450 282 L431 282 L452 238 Z" fill="#f28c1e"/>
