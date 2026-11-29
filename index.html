@@ -615,7 +615,9 @@ const head = (t, sub, act = '') => `<div class="flex flex-wrap items-end justify
 const btn = (a, label, cls = 'btn-p', extra = '', icon = 'plus') => `<button type="button" class="btn ${cls}" data-a="${a}" ${extra}>${icon ? ic(icon) : ''}${label}</button>`;
 const smb = (a, label, cls, extra = '', icon = '') => `<button type="button" class="btn ${cls} btn-sm" data-a="${a}" ${extra}>${icon ? ic(icon) : ''}${label}</button>`;
 const tbl = (cols, rows, min = 700) => `<section class="card"><div class="tw"><table class="tbl" style="min-width:${min}px"><thead><tr>${cols}</tr></thead><tbody>${rows}</tbody></table></div></section>`;
-const kpi = (label, val, sub, icon, tone) => `<div class="card p-4"><div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="text-xs font-semibold uppercase tracking-wider text-mute">${label}</div><div class="kv text-[1.55rem] font-bold leading-tight mt-1">${val}</div></div><span class="ico ${tone}">${ic(icon)}</span></div><div class="text-xs text-mute mt-2">${sub}</div></div>`;
+/* Remarque 48 : compteur cliquable → affiche la liste liée (page, filtre, ou défilement jusqu'à la liste) */
+const KPIGO = {'Ventes comptoir du jour': 'tickets', 'Tickets à facturer': 'tickets', 'Facturé ce mois': 'factures', 'Reçus à facturer': 'recus', 'En attente de synchro': ''};
+const kpi = (label, val, sub, icon, tone, act) => `<div class="card p-4 kpi-c" role="button" tabindex="0" style="cursor:pointer" title="Afficher la liste" data-a="kpigo" data-l="${esc(String(label).replace(/<[^>]*>/g, ''))}" ${act || (KPIGO[label] ? 'data-go="' + KPIGO[label] + '"' : '')}><div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="text-xs font-semibold uppercase tracking-wider text-mute">${label}</div><div class="kv text-[1.55rem] font-bold leading-tight mt-1">${val}</div></div><span class="ico ${tone}">${ic(icon)}</span></div><div class="text-xs text-mute mt-2">${sub}</div></div>`;
 const sorted = a => [...a].sort((x, y) => (y.at || '').localeCompare(x.at || ''));
 const cname = d => (d.client && d.client.nom) || 'Client comptoir';
 const can = (...r) => myRoles().some(x => r.includes(x));
@@ -1387,8 +1389,39 @@ async function doRecep() {
 
 /* ---------- Travaux & interventions ---------- */
 const IST = ['Planifiée', 'En cours', 'Terminée', 'Reportée', 'Annulée'], ISB = {'Planifiée': 'b-info', 'En cours': 'b-warn', 'Terminée': 'b-ok', 'Reportée': 'b-mute', 'Annulée': 'b-bad'};
-PF.interv = {n: 'Nouvelle intervention / travaux', e: 'Modifier l\'intervention', f: [{k: 'titre', l: 'Objet', req: 1, w: 1}, {k: 'type', l: 'Type', t: 'select', o: ['Intervention', 'Travaux'], d: 'Intervention'}, {k: 'statut', l: 'Statut', t: 'select', o: IST, d: 'Planifiée'}, {k: 'date', l: 'Date', t: 'date', req: 1, d: () => (PFX && PFX.date) || ds()}, {k: 'heure', l: 'Heure', t: 'time', d: '08:00'}, {k: 'duree', l: 'Durée estimée (heures)', t: 'number', d: 2}, {k: 'techIds', l: 'Techniciens / équipe affectés', t: 'multi', o: () => techOpts(), d: []}, {k: 'techniciens', l: 'Autres intervenants (texte libre)'}, {k: 'client', l: 'Client'}, {k: 'lieu', l: 'Lieu'}, DOSF, {k: 'note', l: 'Consignes / remarques', w: 1}],
-  save: async (v, id) => { await setOrUpd('interventions', id, v); if (v.client) ensureClient({nom: v.client}); } };
+PF.interv = {n: 'Nouvelle intervention / travaux', e: 'Modifier l\'intervention', f: [{k: 'client', l: 'Client', t: 'select', o: () => [['', '— Choisir un client —'], ...(D.clients || []).slice().sort((a, b) => (a.nom || '').localeCompare(b.nom || '')).map(c => [c.nom, c.nom])], d: x => (x && x.client) || ''}, {k: 'type', l: 'Type', t: 'select', o: ['Intervention', 'Travaux'], d: 'Intervention'}, {k: 'statut', l: 'Statut', t: 'select', o: IST, d: 'Planifiée'}, {k: 'date', l: 'Date', t: 'date', req: 1, d: () => (PFX && PFX.date) || ds()}, {k: 'heure', l: 'Heure', t: 'time', d: '08:00'}, {k: 'duree', l: 'Durée estimée (heures)', t: 'number', d: 2}, {k: 'techIds', l: 'Techniciens / équipe affectés', t: 'multi', o: () => techOpts(), d: []}, {k: 'techniciens', l: 'Autres intervenants (texte libre)'}, {k: 'lieu', l: 'Lieu : adresse (choisir ou écrire)', w: 1}, ...CPF, DOSF, {k: 'note', l: 'Consignes / remarques', w: 1}],
+  save: async (v, id) => {
+    const T = (IVT || []).filter(t => (t.nom || '').trim()); if (!T.length) { toast('Ajoutez au moins une tâche à exécuter.', true); return false; }
+    if (!v.client) { toast('Choisissez le client (ou créez-le avec « + »).', true); return false; }
+    v.taches = T.map(t => ({id: t.id || uid(), sid: t.sid || '', code: t.code || '', nom: t.nom.trim(), unite: t.unite || '', pu: +t.pu || 0, tva: t.tva != null ? +t.tva : 19, qte: +t.qte || 1}));
+    v.titre = T[0].nom.trim() + (T.length > 1 ? ' (+' + (T.length - 1) + ')' : '');
+    v.lieuComplet = adrFull({adresse: v.lieu, cp: v.cp, localite: v.localite, deleg: v.deleg, gouv: v.gouv});
+    await setOrUpd('interventions', id, v); if (v.client) ensureClient({nom: v.client}); IVT = null; } };
+/* Tâches de l'intervention (remplacent l'« Objet ») : grille Services & tâches + modèles d'intervention + texte libre */
+let IVT = null;
+const ivtOpts = () => [...svcAll().map(x => ({sid: x.id, code: x.code || '', nom: x.nom, unite: x.unite || '', pu: +x.prixHT || 0, tva: x.tva != null ? +x.tva : 19})), ...(D.modeles || []).filter(m => m.kind === 'interv').map(m => ({sid: 'm:' + m.id, code: m.code || '', nom: m.nom, unite: 'forfait', pu: 0, tva: 19}))];
+const ivtLbl = t => ((t.code && myRole() !== 'technicien') ? t.code + ' · ' : '') + t.nom;
+function ivtDraw() {
+  const box = document.getElementById('ivt-box'); if (!box) return;
+  box.querySelector('#ivt-list').innerHTML = (IVT || []).map((t, i) => `<div class="flex items-center gap-2" style="margin:.2rem 0"><span class="min-w-0 flex-1 text-sm">${esc(ivtLbl(t))}${t.unite ? ' <span class="text-xs text-mute">(' + esc(t.unite) + ')</span>' : ''}</span><input class="in" type="number" min="0" step="any" style="width:4.5rem" data-ivtq="${i}" value="${t.qte || 1}" aria-label="Quantité"><button type="button" class="ib" data-a="ivtdel" data-i="${i}" aria-label="Retirer">${ic('trash')}</button></div>`).join('') || '<div class="hint">Aucune tâche : choisissez dans la liste (ou écrivez une tâche libre) puis « Ajouter ».</div>';
+}
+function ivtInject() {
+  const f = document.querySelector('form[data-pf="interv"]'); if (!f || document.getElementById('ivt-box')) return;
+  const iv = f.dataset.id ? byId(D.interventions, f.dataset.id) : null;
+  if (IVT === null || (iv && IVT.__for !== iv.id)) { IVT = iv ? (iv.taches && iv.taches.length ? iv.taches.map(t => ({...t})) : (iv.titre ? [{nom: iv.titre, qte: 1}] : [])) : []; IVT.__for = iv ? iv.id : ''; }
+  f.insertAdjacentHTML('afterbegin', `<div id="ivt-box" class="sm:col-span-2"><label class="lb">Tâches à exécuter (remplace l'objet)</label><div class="flex gap-2"><input class="in" id="ivt-in" list="ivt-dl" placeholder="Rechercher une tâche (ex. prise, tableau, caméra…)" style="flex:1;min-width:0"><button type="button" class="btn btn-o btn-sm" data-a="ivtadd">${ic('plus')}Ajouter</button></div><datalist id="ivt-dl">${ivtOpts().map(t => `<option value="${esc(ivtLbl(t))}"></option>`).join('')}</datalist><div id="ivt-list" style="margin-top:.35rem"></div></div>`);
+  ivtDraw();
+  const cl = f.elements.client; if (cl) { if (iv && iv.client && ![...cl.options].some(o => o.value === iv.client)) { cl.insertAdjacentHTML('beforeend', `<option value="${esc(iv.client)}">${esc(iv.client)}</option>`); cl.value = iv.client; } cl.addEventListener('change', () => ivLieuFromClient(f)); }
+  const li = f.elements.lieu; if (li && !document.getElementById('ivl-dl')) { li.setAttribute('list', 'ivl-dl'); li.insertAdjacentHTML('afterend', '<datalist id="ivl-dl"></datalist>'); ivLieuList(f); }
+}
+function ivLieuList(f) { const dl = document.getElementById('ivl-dl'); if (!dl) return; const c = (D.clients || []).find(x => normS(x.nom || '') === normS(f.elements.client.value || '')); const L = [...new Set([c && c.adresse, ...(D.interventions || []).filter(i => c && normS(i.client || '') === normS(c.nom)).map(i => i.lieu), ...(D.dossiers || []).filter(d => c && normS((d.client || {}).nom || '') === normS(c.nom)).map(d => d.lieu)].filter(Boolean))]; dl.innerHTML = L.map(x => `<option value="${esc(x)}"></option>`).join(''); }
+function ivLieuFromClient(f) { ivLieuList(f); const c = (D.clients || []).find(x => normS(x.nom || '') === normS(f.elements.client.value || '')); if (!c) return; if (!f.elements.lieu.value && c.adresse) f.elements.lieu.value = c.adresse; if (c.gouv && f.elements.gouv && !f.elements.gouv.value) { f.elements.gouv.value = c.gouv; f.elements.deleg.dataset.cur = c.deleg || ''; f.elements.localite.dataset.cur = c.localite || ''; if (f.elements.cp) f.elements.cp.value = c.cp || ''; cpLoad().then(() => cpFill(f, '')); } }
+new MutationObserver(() => { try { ivtInject(); const fm = document.querySelector('form[data-pf="interv"]'); if (fm && fm.elements.gouv && !fm.dataset.cpinit) cpInit(fm, fm.dataset.id ? byId(D.interventions, fm.dataset.id) : null); if (!fm && IVT && !document.getElementById('ivt-box')) IVT = null; } catch (e) {} }).observe(document.body, {childList: true, subtree: true});
+document.addEventListener('input', e => { const t = e.target; if (t.dataset && t.dataset.ivtq != null && IVT && IVT[+t.dataset.ivtq]) IVT[+t.dataset.ivtq].qte = Math.max(0, parseFloat(String(t.value).replace(',', '.')) || 0); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return;
+  if (b.dataset.a === 'ivtadd') { const v = ($('#ivt-in') || {}).value || ''; if (!v.trim()) return; const o = ivtOpts().find(t => ivtLbl(t) === v.trim() || normS(t.nom) === normS(v)); IVT.push(o ? {...o, qte: 1} : {nom: v.trim(), qte: 1, unite: '', pu: 0}); $('#ivt-in').value = ''; ivtDraw(); }
+  else if (b.dataset.a === 'ivtdel') { IVT.splice(+b.dataset.i, 1); ivtDraw(); } });
+
 function vInterv() {
   const f = FILT.ist || 'actives', today = ds();
   let L = [...D.interventions]; if (f === 'actives') L = L.filter(x => !['Terminée', 'Annulée'].includes(x.statut)); else if (f !== 'toutes') L = L.filter(x => x.statut === f);
@@ -1398,7 +1431,7 @@ function vInterv() {
   const sel = `<select class="in" style="width:auto" data-a="filt" data-f="ist">${['actives', 'toutes', ...IST].map(x => `<option value="${x}"${f === x ? ' selected' : ''}>${x === 'actives' ? 'À faire' : x === 'toutes' ? 'Toutes' : x}</option>`).join('')}</select>`;
   const n = s => D.interventions.filter(x => x.statut === s).length;
   return head('Travaux & interventions', 'Suivi de chaque intervention ou chantier, rattaché à un dossier.', sel + btn('intnew', 'Nouvelle intervention')) +
-    `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">${kpi('Planifiées', n('Planifiée'), 'à venir', 'cal', 't-info')}${kpi('En cours', n('En cours'), 'sur le terrain', 'wrench', n('En cours') ? 't-warn' : 't-ok')}${kpi('Reportées', n('Reportée'), 'à replanifier', 'clip', n('Reportée') ? 't-warn' : 't-ok')}${kpi('Terminées', n('Terminée'), 'au total', 'check', 't-ok')}</div>` +
+    `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">${kpi('Planifiées', n('Planifiée'), 'à venir', 'cal', 't-info', 'data-f="ist" data-v="Planifiée"')}${kpi('En cours', n('En cours'), 'sur le terrain', 'wrench', n('En cours') ? 't-warn' : 't-ok', 'data-f="ist" data-v="En cours"')}${kpi('Reportées', n('Reportée'), 'à replanifier', 'clip', n('Reportée') ? 't-warn' : 't-ok', 'data-f="ist" data-v="Reportée"')}${kpi('Terminées', n('Terminée'), 'au total', 'check', 't-ok', 'data-f="ist" data-v="Terminée"')}</div>` +
     tbl('<th>Date</th><th>Objet</th><th>Client / lieu</th><th>Techniciens</th><th>Statut</th><th></th>', rows, 900);
 }
 
@@ -1561,12 +1594,13 @@ const myIvOpts = () => [['', '— Aucune —'], ...myIv().filter(x => x.statut !
 const FRES = {'Terminée': 'Terminée', 'À poursuivre': 'En cours', 'Reportée': 'Reportée'};
 PF.fiche = {n: x => 'Fiche d\'intervention', ok: 'Enregistrer la fiche', f: [{k: 'arrivee', l: 'Heure d\'arrivée', t: 'time', d: x => (x && x.arrivee) || ''}, {k: 'depart', l: 'Heure de départ', t: 'time', d: x => (x && x.depart) || ''}, {k: 'travaux', l: 'Travaux réalisés', t: 'area', d: x => (x && x.travaux) || ''}, {k: 'materiel', l: 'Matériel utilisé (un par ligne : désignation, quantité)', t: 'area', d: x => (x && x.materiel) || ''}, {k: 'observations', l: 'Observations / remarques', t: 'area', d: x => (x && x.observations) || ''}, {k: 'resultat', l: 'Résultat', t: 'select', o: Object.keys(FRES), d: x => (x && x.resultat) || 'Terminée'}, {k: 'client', l: 'Nom de la personne ayant réceptionné (client)', d: x => (x && x.client) || ''}],
   save: async (v, id, x) => { const iv = byId(D.interventions, x.id); await ctx.db.doc('interventions/' + x.id).update({fiche: {...v, par: ctx.uid || '', le: new Date().toISOString()}, statut: FRES[v.resultat] || iv.statut}); toast('Fiche enregistrée'); }};
+document.addEventListener('click', e => { const b = e.target.closest('[data-a="intnew"], [data-a="intedit"]'); if (b) IVT = null; }, true);
 const openFiche2 = id => { const x = byId(D.interventions, id); if (x) openPF('fiche', null, {id, ...(x.fiche || {})}); };
 
 /* ---------- Mon planning ---------- */
 function ivCard(x) {
   const mates = (x.techIds || []).filter(u => u !== tid()).map(tname).join(', ');
-  return `<div class="card" style="padding:.75rem"><div class="flex items-start justify-between gap-2 flex-wrap"><div class="min-w-0"><div class="text-xs text-mute">${esc(x.heure || '')}${x.duree ? ' · ' + x.duree + ' h' : ''} · ${esc(x.type)}</div><div class="font-semibold">${esc(x.titre)}</div><div class="text-sm">${esc(x.client || '')}${x.lieu ? ' · ' + esc(x.lieu) : ''}</div>${x.dossier ? `<div class="text-xs text-mute">${esc(x.dossier)}</div>` : ''}${mates ? `<div class="text-xs text-mute">Avec : ${esc(mates)}</div>` : ''}${x.note ? `<div class="text-sm" style="margin-top:.3rem">${esc(x.note)}</div>` : ''}</div>${bd(x.statut, ISB[x.statut])}</div><div class="acts" style="margin-top:.5rem">${smb('tfiche', x.fiche ? 'Modifier la fiche' : 'Remplir la fiche', 'btn-p', 'data-id="' + x.id + '"', 'clip')}${smb('tprob', 'Problème', 'btn-o', 'data-id="' + x.id + '"')}${(() => { const pp = (D.prepas || []).find(p => p.ivId === x.id && p.by === ctx.uid && !['Annulée'].includes(p.statut)); return smb('pmat', pp ? 'Matériel : ' + pp.statut : 'Matériel', pp && ['Remise', 'Reçue'].includes(pp.statut) ? 'btn-p' : 'btn-o', 'data-id="' + x.id + '"', 'box'); })()}</div></div>`;
+  return `<div class="card" style="padding:.75rem"><div class="flex items-start justify-between gap-2 flex-wrap"><div class="min-w-0"><div class="text-xs text-mute">${esc(x.heure || '')}${x.duree ? ' · ' + x.duree + ' h' : ''} · ${esc(x.type)}</div><div class="font-semibold">${esc(x.titre)}</div><div class="text-sm">${esc(x.client || '')}${x.lieu ? ' · ' + esc(x.lieu) : ''}</div>${x.dossier ? `<div class="text-xs text-mute">${esc(x.dossier)}</div>` : ''}${mates ? `<div class="text-xs text-mute">Avec : ${esc(mates)}</div>` : ''}${x.note ? `<div class="text-sm" style="margin-top:.3rem">${esc(x.note)}</div>` : ''}</div>${bd(x.statut, ISB[x.statut])}</div>${ivChrono(x)}<div class="acts" style="margin-top:.5rem">${smb('tfiche', x.fiche && x.fiche.valide ? 'Fiche validée' : x.fiche ? 'Continuer la fiche' : 'Remplir la fiche', x.fiche && x.fiche.valide ? 'btn-o' : 'btn-p', 'data-id="' + x.id + '"', 'clip')}${smb('tprob', 'Problème', 'btn-o', 'data-id="' + x.id + '"')}${(() => { const pp = (D.prepas || []).find(p => p.ivId === x.id && p.by === ctx.uid && !['Annulée'].includes(p.statut)); return smb('pmat', pp ? 'Matériel : ' + pp.statut : 'Matériel', pp && ['Remise', 'Reçue'].includes(pp.statut) ? 'btn-p' : 'btn-o', 'data-id="' + x.id + '"', 'box'); })()}</div></div>`;
 }
 /* Le technicien ne voit que aujourd'hui, demain, et, pour un chantier sur plusieurs jours, la seule prochaine intervention */
 const nextPerChantier = (L, tom) => { const seen = new Set(), out = []; L.filter(x => x.date > tom && x.dossier).forEach(x => { if (!seen.has(x.dossier)) { seen.add(x.dossier); out.push(x); } }); return out; };
@@ -1606,8 +1640,8 @@ const ppMine = () => ppAll().filter(p => p.by === ctx.uid);
 const ppTodoMag = () => ppAll().filter(p => ['Envoyée', 'En préparation', 'Prête', 'Bilan fait'].includes(p.statut));
 const ppTodoTech = () => ppMine().filter(p => ['Remise', 'Reçue'].includes(p.statut) || p.statut === 'Brouillon');
 const ppHist = (p, s, extra = {}) => [...(p.hist || []), {s, at: new Date().toISOString(), by: ctx.uid || '', ...extra}];
-const ppArtOpts = () => (D.articles || []).filter(a => a.actif !== false).map(a => `<option value="${esc((a.ref ? a.ref + ' · ' : '') + a.nom)}"></option>`).join('');
-const ppFindArt = v => { v = (v || '').trim(); const L = D.articles || []; return L.find(a => (a.ref ? a.ref + ' · ' : '') + a.nom === v) || L.find(a => a.ref && a.ref.toLowerCase() === v.toLowerCase()) || L.find(a => normS(a.nom) === normS(v)); };
+const ppArtOpts = () => (D.articles || []).filter(a => a.actif !== false).map(a => `<option value="${esc((myRole() === 'technicien' ? '' : (a.ref ? a.ref + ' · ' : '')) + a.nom)}"></option>`).join('');
+const ppFindArt = v => { v = (v || '').trim(); const L = D.articles || []; return L.find(a => (a.ref ? a.ref + ' · ' : '') + a.nom === v) || L.find(a => a.nom === v) || L.find(a => a.ref && a.ref.toLowerCase() === v.toLowerCase()) || L.find(a => normS(a.nom) === normS(v)); };
 function ppCtxLabel(p) { return p.kind === 'interv' ? 'Intervention : ' + ((byId(D.interventions || [], p.ivId) || {}).titre || p.ref || '') : p.kind === 'chantier' ? 'Chantier ' + (p.dossier || '') : 'Tâche : ' + (p.ref || ''); }
 function ppClient(p) {
   let nom = p.client || ''; if (p.kind === 'interv') { const i = byId(D.interventions || [], p.ivId); if (i && i.client) nom = i.client; } if (p.dossier) { const d = (D.dossiers || []).find(x => x.numero === p.dossier); if (d && d.client && d.client.nom) nom = nom || d.client.nom; }
@@ -1623,7 +1657,7 @@ function ppOpen(kind, key, ref) {
 }
 function ppDraw() {
   const p = PRP; if (!p) return;
-  const rows = p.lignes.map((l, i) => `<tr><td>${esc((l.ref ? l.ref + ' · ' : '') + l.desig)}</td><td><input class="in" style="width:5rem" type="number" min="0" step="any" data-ppq="${i}" value="${l.qte}"></td><td><button type="button" class="ib" data-a="ppdel" data-i="${i}" aria-label="Retirer">${ic('trash')}</button></td></tr>`).join('') || emptyRow(3, 'Ajoutez les articles nécessaires.');
+  const rows = p.lignes.map((l, i) => `<tr><td>${esc((myRole() !== 'technicien' && l.ref ? l.ref + ' · ' : '') + l.desig)}</td><td><input class="in" style="width:5rem" type="number" min="0" step="any" data-ppq="${i}" value="${l.qte}"></td><td><button type="button" class="ib" data-a="ppdel" data-i="${i}" aria-label="Retirer">${ic('trash')}</button></td></tr>`).join('') || emptyRow(3, 'Ajoutez les articles nécessaires.');
   showModal('Matériel à préparer', `<p class="text-sm" style="margin:0 0 .5rem"><b>${esc(ppCtxLabel(p))}</b>${p.client ? ' · ' + esc(p.client) : ''}</p>
     ${p.kind === 'tache' ? `<label class="lb">Tâche / travail</label><input class="in" id="pp-ref" value="${esc(p.ref || '')}" placeholder="ex. Pose tableau chez M. Salah">` : ''}
     <div class="flex gap-2" style="margin:.5rem 0"><input class="in" id="pp-art" list="pp-dl" placeholder="Article (nom ou référence)…" style="flex:1;min-width:0"><input class="in" id="pp-qte" type="number" min="0" step="any" value="1" style="width:5rem"><button type="button" class="btn btn-p btn-sm" data-a="ppadd">${ic('plus')}Ajouter</button></div><datalist id="pp-dl">${ppArtOpts()}</datalist>
@@ -1650,12 +1684,12 @@ function ppView(id) {
   let edit = '', act = '';
   if (mag && ['Envoyée', 'En préparation', 'Prête'].includes(s)) edit = 'qp';
   if (tech && s === 'Remise') edit = 'qr';
-  if (tech && s === 'Reçue') edit = 'bilan';
+  if (tech && s === 'Reçue') edit = p.kind === 'interv' ? '' : 'bilan';
   if (mag && s === 'Bilan fait') edit = 'retour';
   const L = (p.lignes || []).map((l, i) => {
     const qp = l.qp != null ? l.qp : l.qte, qr = l.qr != null ? l.qr : qp, qu = l.qu != null ? l.qu : qr, qret = l.qret != null ? l.qret : r3(Math.max(0, qr - qu));
     const inp = (k, v) => `<input class="in" style="width:4.6rem" type="number" min="0" step="any" data-pp="${k}" data-i="${i}" value="${v}">`;
-    let c = `<td>${esc((l.ref ? l.ref + ' · ' : '') + l.desig)}${l.extra ? ' <span class="text-xs text-mute">(en plus)</span>' : ''}${l.manq ? ' ' + bd('manquant', 'b-bad') : ''}</td><td class="tnum">${l.extra ? '—' : l.qte}</td>`;
+    let c = `<td>${esc((!tech && l.ref ? l.ref + ' · ' : '') + l.desig)}${l.extra ? ' <span class="text-xs text-mute">(en plus)</span>' : ''}${l.manq ? ' ' + bd('manquant', 'b-bad') : ''}</td><td class="tnum">${l.extra ? '—' : l.qte}</td>`;
     if (edit === 'qp') c += `<td>${inp('qp', qp)} <label class="chk text-xs"><input type="checkbox" data-pp="manq" data-i="${i}"${l.manq ? ' checked' : ''}>manquant</label></td>`; else if (show('qp')) c += `<td class="tnum">${qp}</td>`;
     if (edit === 'qr') c += `<td>${inp('qr', qp)}</td>`; else if (show('qr')) c += `<td class="tnum">${qr}</td>`;
     if (edit === 'bilan') c += `<td>${inp('qu', qu)}</td><td>${inp('qret', qret)}</td>`; else if (show('qu')) c += `<td class="tnum">${l.qu || 0}</td><td class="tnum">${l.qret || 0}</td>`;
@@ -1664,8 +1698,9 @@ function ppView(id) {
   if (edit === 'qp' || show('qp')) cols.push('Préparé'); if (edit === 'qr' || show('qr')) cols.push(edit === 'qr' ? 'Reçu (à déclarer)' : 'Reçu'); if (edit === 'bilan' || show('qu')) cols.push('Utilisé', 'À retourner'); if (edit === 'retour') cols.push('Retour reçu'); else if (s === 'Clôturée') cols.push('Retour reçu');
   if (edit === 'qp') act = (s === 'Envoyée' ? `<button type="button" class="btn btn-o" data-a="ppst" data-id="${p.id}" data-v="En préparation">Commencer la préparation</button>` : '') + (s !== 'Prête' ? `<button type="button" class="btn btn-o" data-a="ppst" data-id="${p.id}" data-v="Prête">Marquer prête</button>` : '') + `<button type="button" class="btn btn-p" data-a="ppst" data-id="${p.id}" data-v="Remise">${ic('check')}Remise au technicien</button>`;
   if (edit === 'qr') act = `<button type="button" class="btn btn-p" data-a="pprecu" data-id="${p.id}">${ic('check')}Je déclare avoir reçu ces quantités</button>`;
+  if (tech && s === 'Reçue' && p.kind === 'interv') act = `<button type="button" class="btn btn-p" data-a="tfiche" data-id="${p.ivId}">${ic('clip')}Remplir la fiche d'intervention</button>`;
   if (edit === 'bilan') act = `<button type="button" class="btn btn-p" data-a="ppbilan" data-id="${p.id}">${ic('check')}Enregistrer le bilan</button>`;
-  if (edit === 'retour') act = `<button type="button" class="btn btn-p" data-a="ppvalid" data-id="${p.id}">${ic('check')}Valider : BL à facturer + retour en stock</button>`;
+  if (edit === 'retour') act = `<button type="button" class="btn btn-p" data-a="ppvalid" data-id="${p.id}">${ic('check')}${p.fromFiche ? 'Confirmer la réception du retour' : 'Valider : BL à facturer + retour en stock'}</button>`;
   if (tech && ['Brouillon', 'Envoyée'].includes(s)) act = `<button type="button" class="btn btn-o" data-a="ppedit" data-id="${p.id}">Modifier ma liste</button>` + act;
   const extra = edit === 'bilan' ? `<div class="flex gap-2" style="margin-top:.5rem"><input class="in" id="pp-xart" list="pp-dl" placeholder="Article utilisé en plus (pris au magasin)…" style="flex:1;min-width:0"><input class="in" id="pp-xq" type="number" min="0" step="any" value="1" style="width:4.6rem"><button type="button" class="btn btn-o btn-sm" data-a="ppxadd" data-id="${p.id}">${ic('plus')}Ajouter</button></div><datalist id="pp-dl">${ppArtOpts()}</datalist><p class="hint">Utilisé = facturé au client · À retourner = rapporté au magasin.</p>` : edit === 'qr' ? '<p class="hint">Indiquez ce que vous avez réellement reçu : ces quantités sortent du stock et passent sous votre responsabilité.</p>' : edit === 'retour' ? '<p class="hint">Les quantités utilisées vont sur un bon de livraison « À facturer » ; indiquez le retour réellement reçu au magasin (il rentre en stock). Un écart est signalé à l\'administrateur.</p>' : '';
   const hist = (p.hist || []).map(h => `${fdate((h.at || '').slice(0, 10))} ${(h.at || '').slice(11, 16)} · ${esc(h.s)} · ${esc(nameOf(h.by) || '')}`).join('<br>');
@@ -1692,8 +1727,8 @@ async function ppBilan(id) {
 async function ppValider(id) {
   const p = byId(D.prepas, id); if (!p || p.statut !== 'Bilan fait') return; const ok = ppVals('qretok');
   const lignes = (p.lignes || []).map((l, i) => ({...l, qretok: r3(ok[i] != null ? ok[i] : 0)}));
-  const used = lignes.filter(l => l.aid && (l.qu || 0) > 0), cl = ppClient(p);
-  let bl = null;
+  const used = p.fromFiche ? [] : lignes.filter(l => l.aid && (l.qu || 0) > 0), cl = ppClient(p);
+  let bl = p.fromFiche && p.blNum ? {id: p.blId, numero: p.blNum} : null;
   if (used.length) {
     if (!cl.nom) { toast('Client inconnu : impossible de créer le bon de livraison.', true); return; }
     const BL = used.map(l => { const a = byId(D.articles, l.aid) || {}; return {id: uid(), aid: l.aid, desig: l.desig, qte: l.qu, pu: +a.prixHT || 0, tva: a.tva != null ? +a.tva : 19}; });
@@ -1702,14 +1737,14 @@ async function ppValider(id) {
   }
   const back = lignes.filter(l => l.aid && l.qretok > 0); if (back.length) await applyStock(back.map(l => ({aid: l.aid, qte: l.qretok})), 'RETOUR ' + ppCtxLabel(p).slice(0, 40), +1);
   const ec = lignes.filter(l => !l.extra).map(l => ({l, d: r3((l.qr || 0) - (l.qu || 0) - (l.qretok || 0))})).filter(x => Math.abs(x.d) > 0.0005).map(x => x.l.desig + ' : ' + (x.d > 0 ? x.d + ' manquant(s)' : (-x.d) + ' en trop'));
-  await ctx.db.doc('prepas/' + id).update({lignes, statut: 'Clôturée', ecart: ec.join(' ; '), blId: bl ? bl.id : '', blNum: bl ? bl.numero : '', closLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Clôturée')});
+  await ctx.db.doc('prepas/' + id).update({lignes, statut: 'Clôturée', ecart: ec.join(' ; '), blId: bl ? bl.id : (p.blId || ''), blNum: bl ? bl.numero : (p.blNum || ''), closLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Clôturée')});
   closeModal(); toast((bl ? 'BL ' + bl.numero + ' créé (à facturer). ' : '') + (ec.length ? 'Écart signalé : ' + ec.join(' ; ') : 'Liste clôturée sans écart.'), !!ec.length);
 }
 /* ----- Écran magasin « Préparations » ----- */
 function vPrepas() {
   const f = FILT.ppf || 'afaire', L = ppAll().filter(p => p.statut !== 'Brouillon' && (f === 'tout' || (f === 'ecart' ? p.ecart : ['Envoyée', 'En préparation', 'Prête', 'Remise', 'Reçue', 'Bilan fait'].includes(p.statut))));
   const sel = `<select class="in" style="width:auto" data-a="filt" data-f="ppf"><option value="afaire"${f === 'afaire' ? ' selected' : ''}>En cours</option><option value="ecart"${f === 'ecart' ? ' selected' : ''}>Avec écart</option><option value="tout"${f === 'tout' ? ' selected' : ''}>Tout l'historique</option></select>`;
-  const rows = L.map(p => `<tr class="fi"><td>${fdate((p.at || '').slice(0, 10))}</td><td class="font-semibold">${esc(nameOf(p.by) || '')}</td><td>${esc(ppCtxLabel(p))}<div class="text-xs text-mute">${esc(p.client || '')}</div></td><td class="tnum">${(p.lignes || []).length}${p.hors ? ' + hors stock' : ''}</td><td>${bd(p.statut, PPB[p.statut])}${p.ecart ? ' ' + bd('écart', 'b-bad') : ''}${p.blNum ? '<div class="text-xs text-mute">BL ' + esc(p.blNum) + '</div>' : ''}</td><td>${smb('ppview', ['Envoyée', 'En préparation', 'Prête'].includes(p.statut) ? 'Préparer' : p.statut === 'Bilan fait' ? 'Valider' : 'Voir', ['Envoyée', 'En préparation', 'Prête', 'Bilan fait'].includes(p.statut) ? 'btn-p' : 'btn-o', 'data-id="' + p.id + '"')}</td></tr>`).join('') || emptyRow(6, 'Aucune liste.');
+  const rows = L.map(p => `<tr class="fi"><td>${fdate((p.at || '').slice(0, 10))}</td><td class="font-semibold">${esc(nameOf(p.by) || '')}</td><td>${esc(ppCtxLabel(p))}<div class="text-xs text-mute">${esc(p.client || '')}</div></td><td class="tnum">${(p.lignes || []).length}${p.hors ? ' + hors stock' : ''}</td><td>${bd(p.statut, PPB[p.statut])}${p.ecart ? ' ' + bd('écart', 'b-bad') : ''}${p.blNum ? '<div class="text-xs text-mute">BL ' + esc(p.blNum) + '</div>' : ''}</td><td>${smb('ppview', ['Envoyée', 'En préparation', 'Prête'].includes(p.statut) ? 'Préparer' : p.statut === 'Bilan fait' ? (p.fromFiche ? 'Recevoir le retour' : 'Valider') : 'Voir', ['Envoyée', 'En préparation', 'Prête', 'Bilan fait'].includes(p.statut) ? 'btn-p' : 'btn-o', 'data-id="' + p.id + '"')}</td></tr>`).join('') || emptyRow(6, 'Aucune liste.');
   ensureNames(L.map(p => p.by));
   return head('Préparations de matériel', 'Listes envoyées par les techniciens : préparer, remettre, puis valider le bilan (facturation et retour en stock).', sel) + tbl('<th>Date</th><th>Technicien</th><th>Pour</th><th>Articles</th><th>État</th><th></th>', rows, 760);
 }
@@ -1742,6 +1777,99 @@ document.addEventListener('click', e => {
   else if (a === 'ppxadd') { const p = byId(D.prepas, id), art = ppFindArt(($('#pp-xart') || {}).value), q = Math.max(0, parseFloat(String(($('#pp-xq') || {}).value || '1').replace(',', '.')) || 0); if (!p || !art || !q) { toast('Choisissez un article dans la liste.', true); return; } const qu = ppVals('qu'), qret = ppVals('qret'); const lignes = (p.lignes || []).map((l, i) => ({...l, ...(qu[i] != null ? {qu: qu[i]} : {}), ...(qret[i] != null ? {qret: qret[i]} : {})})); lignes.push({aid: art.id, ref: art.ref || '', desig: art.nom, qte: 0, qp: 0, qr: 0, qu: q, qret: 0, extra: true}); wr(async () => { await ctx.db.doc('prepas/' + id).update({lignes}); p.lignes = lignes; ppView(id); }); }
 });
 
+
+/* ---------- Remarque 48 : chronos, fiche d'intervention avec matériel reçu et tâches, BL à la validation ---------- */
+const hmOf = iso => { if (!iso) return ''; const d = new Date(iso); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const durTxt = ms => { const m = Math.max(0, Math.round(ms / 60000)); return Math.floor(m / 60) + ' h ' + pad(m % 60); };
+function ivChrono(x) {
+  const c = x.chrono || {}, mine = (x.techIds || []).includes(ctx.uid) || ctx.admin;
+  if (c.f) return `<div class="text-sm" style="margin-top:.4rem">⏱ ${hmOf(c.d)} → ${hmOf(c.f)} · <b>${durTxt(Date.parse(c.f) - Date.parse(c.d))}</b></div>`;
+  if (c.d) return `<div class="flex flex-wrap items-center gap-2" style="margin-top:.4rem"><span class="text-sm">⏱ Commencé à ${hmOf(c.d)} · <b>${durTxt(Date.now() - Date.parse(c.d))}</b></span>${mine ? `<button type="button" class="btn btn-p btn-sm" data-a="ivchf" data-id="${x.id}">■ Fin</button>` : ''}</div>`;
+  return mine ? `<div style="margin-top:.4rem"><button type="button" class="btn btn-o btn-sm" data-a="ivchd" data-id="${x.id}">▶ Début</button></div>` : '';
+}
+const ppOfIv = id => (D.prepas || []).find(p => p.ivId === id && !['Annulée', 'Brouillon'].includes(p.statut));
+const TSTR = ['Réalisée', 'Partielle', 'Non réalisée'];
+let FIV = null; /* fiche en cours */
+function ivFicheOpen(id) {
+  const x = byId(D.interventions, id); if (!x) return; const f = x.fiche || {}, pp = ppOfIv(id), c = x.chrono || {};
+  if (f.valide) return intCR(x);
+  const rec = pp && ['Reçue', 'Bilan fait'].includes(pp.statut) ? pp.lignes.filter(l => !l.extra && (+l.qr || 0) > 0).map(l => ({aid: l.aid, ref: l.ref, desig: l.desig, qr: +l.qr, qu: f.mat ? ((f.mat.find(m => m.aid === l.aid && !m.extra) || {}).qu ?? +l.qr) : +l.qr})) : [];
+  FIV = {id, arrivee: f.arrivee || hmOf(c.d), depart: f.depart || hmOf(c.f), travaux: f.travaux || '', observations: f.observations || '', resultat: f.resultat || 'Terminée', client: f.client || '',
+    mat: [...rec, ...((f.mat || []).filter(m => m.extra).map(m => ({...m})))], taches: (f.taches || (x.taches || []).map(t => ({...t, st: 'Réalisée', note: ''}))).map(t => ({...t})), ppId: pp ? pp.id : '', ppSt: pp ? pp.statut : ''};
+  ivFicheDraw();
+}
+function ivFicheGrab() {
+  const F = FIV; if (!F) return; ['arrivee', 'depart', 'travaux', 'observations', 'resultat', 'client'].forEach(k => { const el = document.getElementById('fv-' + k); if (el) F[k] = el.value; });
+  $$('[data-fvm]').forEach(el => { const m = F.mat[+el.dataset.fvm]; if (m) m.qu = Math.max(0, parseFloat(String(el.value).replace(',', '.')) || 0); });
+  $$('[data-fvt]').forEach(el => { const t = F.taches[+el.dataset.fvt]; if (t) t.st = el.value; });
+  $$('[data-fvn]').forEach(el => { const t = F.taches[+el.dataset.fvn]; if (t) t.note = el.value; });
+  $$('[data-fvq]').forEach(el => { const t = F.taches[+el.dataset.fvq]; if (t) t.qte = Math.max(0, parseFloat(String(el.value).replace(',', '.')) || 0); });
+}
+function ivFicheDraw() {
+  const F = FIV, x = byId(D.interventions, F.id) || {}, tech = myRole() === 'technicien', nm = m => (tech ? '' : (m.ref ? m.ref + ' · ' : '')) + m.desig;
+  const pend = F.ppSt && !['Reçue', 'Bilan fait'].includes(F.ppSt) ? `<p class="hint" style="color:#b45309">Votre liste de matériel est « ${esc(F.ppSt)} » : déclarez d'abord le reçu (Mes demandes) pour la retrouver ici.</p>` : '';
+  const matRows = F.mat.map((m, i) => `<tr><td>${esc(nm(m))}${m.extra ? ' <span class="text-xs text-mute">(en plus)</span>' : ''}</td><td class="tnum">${m.extra ? '—' : m.qr}</td><td><input class="in" style="width:4.6rem" type="number" min="0" step="any" data-fvm="${i}" value="${m.qu}"></td><td>${m.extra ? `<button type="button" class="ib" data-a="fvmdel" data-i="${i}" aria-label="Retirer">${ic('trash')}</button>` : `<span class="text-xs text-mute">retour ${r3(Math.max(0, m.qr - m.qu))}</span>`}</td></tr>`).join('') || emptyRow(4, 'Aucun matériel reçu pour cette intervention.');
+  const tRows = F.taches.map((t, i) => `<tr><td>${esc(tech ? t.nom : ivtLbl(t))}${t.unite ? ' <span class="text-xs text-mute">(' + esc(t.unite) + ')</span>' : ''}</td><td><input class="in" style="width:4.2rem" type="number" min="0" step="any" data-fvq="${i}" value="${t.qte || 1}"></td><td><select class="in" style="width:auto" data-fvt="${i}">${TSTR.map(s => `<option${s === t.st ? ' selected' : ''}>${s}</option>`).join('')}</select></td><td><input class="in" data-fvn="${i}" value="${esc(t.note || '')}" placeholder="Note (partiel…)"></td></tr>`).join('') || emptyRow(4, 'Aucune tâche confiée.');
+  showModal('Fiche d\'intervention · ' + (x.titre || ''), `<div class="grid grid-cols-2 gap-3"><div><label class="lb" for="fv-arrivee">Début</label><input class="in" type="time" id="fv-arrivee" value="${esc(F.arrivee)}"></div><div><label class="lb" for="fv-depart">Fin</label><input class="in" type="time" id="fv-depart" value="${esc(F.depart)}"></div></div>
+    <h3 class="sec" style="margin-top:.8rem">Tâches</h3><div class="tw"><table class="tbl"><thead><tr><th>Tâche</th><th>Qté</th><th>Réalisation</th><th>Note</th></tr></thead><tbody>${tRows}</tbody></table></div>
+    <div class="flex gap-2" style="margin-top:.4rem"><input class="in" id="fv-tin" list="fv-tdl" placeholder="Ajouter une autre tâche…" style="flex:1;min-width:0"><button type="button" class="btn btn-o btn-sm" data-a="fvtadd">${ic('plus')}Ajouter</button></div><datalist id="fv-tdl">${ivtOpts().map(t => `<option value="${esc(tech ? t.nom : ivtLbl(t))}"></option>`).join('')}</datalist>
+    <h3 class="sec" style="margin-top:.8rem">Matériel</h3>${pend}<div class="tw"><table class="tbl"><thead><tr><th>Article</th><th>Reçu</th><th>Utilisé</th><th></th></tr></thead><tbody>${matRows}</tbody></table></div>
+    <div class="flex gap-2" style="margin-top:.4rem"><input class="in" id="fv-ain" list="fv-adl" placeholder="Ajouter un article utilisé (pris au magasin)…" style="flex:1;min-width:0"><input class="in" id="fv-aq" type="number" min="0" step="any" value="1" style="width:4.6rem"><button type="button" class="btn btn-o btn-sm" data-a="fvaadd">${ic('plus')}Ajouter</button></div><datalist id="fv-adl">${(D.articles || []).filter(a => a.actif !== false).map(a => `<option value="${esc(tech ? a.nom : (a.ref ? a.ref + ' · ' : '') + a.nom)}"></option>`).join('')}</datalist>
+    <label class="lb" style="margin-top:.8rem" for="fv-travaux">Travaux réalisés / compte rendu</label><textarea class="in" rows="2" id="fv-travaux">${esc(F.travaux)}</textarea>
+    <label class="lb" for="fv-observations">Observations</label><textarea class="in" rows="2" id="fv-observations">${esc(F.observations)}</textarea>
+    <div class="grid grid-cols-2 gap-3"><div><label class="lb" for="fv-resultat">Résultat</label><select class="in" id="fv-resultat">${Object.keys(FRES).map(r => `<option${r === F.resultat ? ' selected' : ''}>${r}</option>`).join('')}</select></div><div><label class="lb" for="fv-client">Réceptionné par (client)</label><input class="in" id="fv-client" value="${esc(F.client)}"></div></div>
+    <p class="hint">« Valider la fiche » : le bon de livraison « À facturer » est créé (articles utilisés + tâches réalisées / partielles), puis vous remettez le reste du matériel au magasin.</p>
+    <div class="flex flex-wrap justify-end gap-2" style="margin-top:.6rem"><button type="button" class="btn btn-o" data-a="close">Fermer</button><button type="button" class="btn btn-o" data-a="fvsave">Enregistrer sans valider</button><button type="button" class="btn btn-p" data-a="fvvalid">${ic('check')}Valider la fiche</button></div>`, true);
+}
+async function ivFicheSave(valid) {
+  ivFicheGrab(); const F = FIV, x = byId(D.interventions, F.id); if (!x) return;
+  const bad = F.mat.filter(m => !m.extra && m.qu > m.qr + 0.0005); if (bad.length) { toast('Utilisé plus que reçu pour : ' + bad.map(m => m.desig).join(', ') + '. Ajoutez la différence comme article en plus.', true); return; }
+  if (valid && !F.arrivee) { toast('Indiquez l\'heure de début (ou utilisez le chrono).', true); return; }
+  const matTxt = F.mat.filter(m => m.qu > 0).map(m => m.desig + ' : ' + m.qu).join('\n');
+  const fiche = {arrivee: F.arrivee, depart: F.depart, travaux: F.travaux, observations: F.observations, resultat: F.resultat, client: F.client, materiel: matTxt, mat: F.mat.map(m => ({aid: m.aid, ref: m.ref || '', desig: m.desig, qr: m.qr || 0, qu: r3(m.qu || 0), extra: !!m.extra})), taches: F.taches.map(t => ({...t})), par: ctx.uid || '', le: new Date().toISOString(), ...(valid ? {valide: true, valideLe: new Date().toISOString()} : {})};
+  const up = {fiche, ...(valid ? {statut: FRES[F.resultat] || x.statut} : {})};
+  if (valid) {
+    const L = [...fiche.mat.filter(m => m.aid && m.qu > 0).map(m => { const a = byId(D.articles, m.aid) || {}; return {id: uid(), aid: m.aid, desig: m.desig, qte: m.qu, pu: +a.prixHT || 0, tva: a.tva != null ? +a.tva : 19, ...(m.extra ? {stockOut: true} : {})}; }),
+      ...fiche.taches.filter(t => t.st !== 'Non réalisée' && (+t.qte || 0) > 0).map(t => ({id: uid(), aid: null, desig: t.nom + (t.unite ? ' (' + t.unite + ')' : '') + (t.st === 'Partielle' ? ' — partielle' : ''), qte: +t.qte || 1, pu: +t.pu || 0, tva: t.tva != null ? +t.tva : 19, mo: true, sid: t.sid && !String(t.sid).startsWith('m:') ? t.sid : '', ref: t.code || ''}))];
+    up.facturation = L.length ? {statut: 'à créer', lignes: L, le: new Date().toISOString()} : {statut: 'rien à facturer'};
+  }
+  await ctx.db.doc('interventions/' + F.id).update(up);
+  if (valid && F.ppId) { const p = byId(D.prepas, F.ppId); if (p && p.statut === 'Reçue') { const lignes = p.lignes.map(l => { const m = fiche.mat.find(z => z.aid === l.aid && !z.extra); const qu = m ? m.qu : 0; return {...l, qu, qret: r3(Math.max(0, (+l.qr || 0) - qu))}; }); await ctx.db.doc('prepas/' + p.id).update({lignes, statut: 'Bilan fait', fromFiche: true, bilanLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Bilan fait')}); } }
+  FIV = null; closeModal(); toast(valid ? 'Fiche validée : bon de livraison en cours de création' + (F.ppId ? ', remettez le matériel restant au magasin' : '') : 'Fiche enregistrée');
+  if (valid) setTimeout(() => { try { ivBlAuto(F.id); } catch (e) {} }, 800);
+}
+/* Création du BL « À facturer » : faite par un poste qui a le droit d'écrire les BL (administrateur, commercial, magasin) — tout de suite si c'est lui, sinon dès qu'un de ces postes est ouvert */
+const canBL = () => ctx.admin || myRoles().some(r => ['commercial', 'comptoir'].includes(r));
+let IVBLRUN = false;
+async function ivBlAuto(onlyId) {
+  if (IVBLRUN || (!canBL() && !onlyId) || OFF || !ctx.ready) return; const L = (D.interventions || []).filter(i => (!onlyId || i.id === onlyId) && i.facturation && i.facturation.statut === 'à créer'); if (!L.length) return; IVBLRUN = true;
+  try { for (const i of L) {
+    const cur = (await ctx.db.doc('interventions/' + i.id).get()).data() || {}; if (!cur.facturation || cur.facturation.statut !== 'à créer') continue;
+    const c = (D.clients || []).find(x => normS(x.nom || '') === normS(i.client || '')), client = {nom: i.client || '', ...(c ? {mf: c.mf || '', adresse: c.adresse || '', id: c.id} : {})};
+    if (!client.nom) { await ctx.db.doc('interventions/' + i.id).update({facturation: {...cur.facturation, statut: 'client manquant'}}); continue; }
+    const lignes = cur.facturation.lignes.map(({stockOut, ...l}) => l);
+    const bl = await withLock(async () => { const a = await alloc('bl', ['BL'], 'BL', 'livraisons'); const doc = {type: 'BL', numero: a.numero, seq: a.seq, annee: a.y, date: ds(), client, lignes, totals: calc(lignes, 'DV'), statut: 'À facturer', by: ctx.uid || '', at: new Date().toISOString(), dossier: i.dossier || '', interventionId: i.id, note: 'Intervention : ' + (i.titre || '') + ' du ' + fdate(i.date)}; await ctx.db.doc('livraisons/' + a.id).set(doc); await a.cref.set({last: a.seq}); return {id: a.id, numero: a.numero}; });
+    const ex = cur.facturation.lignes.filter(l => l.stockOut && l.aid); if (ex.length) await applyStock(ex.map(l => ({aid: l.aid, qte: l.qte})), bl.numero, -1);
+    await ctx.db.doc('interventions/' + i.id).update({facturation: {statut: 'créé', blId: bl.id, blNum: bl.numero, le: new Date().toISOString()}});
+    const pp = ppOfIv(i.id); if (pp && pp.fromFiche) await ctx.db.doc('prepas/' + pp.id).update({blId: bl.id, blNum: bl.numero, maj: new Date().toISOString()});
+    toast('Bon de livraison ' + bl.numero + ' « À facturer » créé pour ' + client.nom);
+  } } catch (e) { if (!onlyId || canBL()) toast('Création du BL : ' + (e.message || e), true); /* technicien sans droit sur les BL : le bureau ou le magasin le crée dès son ouverture */ } finally { IVBLRUN = false; }
+}
+setInterval(() => { try { ivBlAuto(); } catch (e) {} }, 10000);
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, id = b.dataset.id;
+  if (a === 'ivchd') { if (needOn()) wr(async () => { await ctx.db.doc('interventions/' + id).update({chrono: {d: new Date().toISOString(), by: ctx.uid}, statut: 'En cours'}); toast('Chrono démarré'); }); }
+  else if (a === 'ivchf') { const x = byId(D.interventions, id); if (x && needOn()) wr(async () => { await ctx.db.doc('interventions/' + id).update({chrono: {...(x.chrono || {}), f: new Date().toISOString()}}); toast('Chrono arrêté : ' + durTxt(Date.now() - Date.parse((x.chrono || {}).d))); }); }
+  else if (a === 'fvsave' || a === 'fvvalid') { if (needOn()) wr(() => ivFicheSave(a === 'fvvalid')); }
+  else if (a === 'fvmdel') { ivFicheGrab(); FIV.mat.splice(+b.dataset.i, 1); ivFicheDraw(); }
+  else if (a === 'fvaadd') { ivFicheGrab(); const v = (($('#fv-ain') || {}).value || '').trim(), q = Math.max(0, parseFloat(String(($('#fv-aq') || {}).value || '1').replace(',', '.')) || 0); const art = (D.articles || []).find(x => x.nom === v || (x.ref ? x.ref + ' · ' : '') + x.nom === v || (x.ref && x.ref.toLowerCase() === v.toLowerCase())) || (D.articles || []).find(x => normS(x.nom) === normS(v)); if (!art || !q) { toast('Choisissez un article dans la liste proposée.', true); return; } const ex = FIV.mat.find(m => m.aid === art.id && m.extra); if (ex) ex.qu = r3(ex.qu + q); else FIV.mat.push({aid: art.id, ref: art.ref || '', desig: art.nom, qr: 0, qu: q, extra: true}); ivFicheDraw(); }
+  else if (a === 'fvtadd') { ivFicheGrab(); const v = (($('#fv-tin') || {}).value || '').trim(); if (!v) return; const o = ivtOpts().find(t => t.nom === v || ivtLbl(t) === v || normS(t.nom) === normS(v)); FIV.taches.push({...(o || {nom: v, unite: '', pu: 0, tva: 19}), id: uid(), qte: 1, st: 'Réalisée', note: '', ajoutee: true}); ivFicheDraw(); }
+});
+/* Matériel sous la responsabilité du technicien (Mes demandes) */
+function ppRespBlock() {
+  const L = ppMine().filter(p => ['Reçue', 'Bilan fait'].includes(p.statut)), tech = myRole() === 'technicien';
+  const rows = []; L.forEach(p => (p.lignes || []).forEach(l => { const q = p.statut === 'Reçue' ? +l.qr || 0 : +l.qret || 0; if (q > 0) rows.push(`<tr><td>${esc((tech ? '' : (l.ref ? l.ref + ' · ' : '')) + l.desig)}</td><td class="tnum">${q}</td><td>${p.statut === 'Reçue' ? 'en votre possession' : '<b>à remettre au magasin</b>'}</td><td class="text-xs text-mute">${esc(ppCtxLabel(p))}</td></tr>`); }));
+  return `<section class="card" style="padding:.8rem 1rem;margin-top:1rem"><b>Matériel sous ma responsabilité</b>${rows.length ? tbl('<th>Article</th><th>Qté</th><th>État</th><th>Pour</th>', rows.join(''), 560) : '<div class="text-sm" style="margin-top:.3rem;color:#059669">✓ Aucun matériel sous votre responsabilité.</div>'}</section>`;
+}
 /* ---------- Problèmes et besoins en matériel ---------- */
 const GRAV = ['Faible', 'Moyenne', 'Urgente'], GRB = {'Faible': 'b-info', 'Moyenne': 'b-warn', 'Urgente': 'b-bad'};
 const PRSB = {'Ouvert': 'b-bad', 'Pris en charge': 'b-warn', 'Résolu': 'b-ok'}, BSB = {'Demandé': 'b-warn', 'Commandé': 'b-info', 'Livré': 'b-ok', 'Refusé': 'b-mute'};
@@ -1765,7 +1893,7 @@ function vTechRetours() {
   const u = ctx.uid, P = D.problemes.filter(x => x.by === u).sort((a, b) => b.date.localeCompare(a.date)), B = D.besoins.filter(x => x.by === u).sort((a, b) => b.date.localeCompare(a.date));
   const pr = P.map(x => `<tr><td>${fdate(x.date)}</td><td class="font-semibold">${esc(x.titre)}<div class="text-xs text-mute">${esc(ivOf(x.interventionId).titre || '')}</div></td><td>${bd(x.gravite, GRB[x.gravite])}</td><td>${bd(x.statut, PRSB[x.statut])}${x.reponse ? `<div class="text-xs">${esc(x.reponse)}</div>` : ''}</td></tr>`).join('') || emptyRow(4, 'Aucun problème signalé.');
   const be = B.map(x => `<tr><td>${fdate(x.date)}</td><td>${esc(x.materiel).replace(/\n/g, '<br>')}<div class="text-xs text-mute">${esc(ivOf(x.interventionId).titre || '')}</div></td><td>${bd(x.urgence, x.urgence === 'Urgente' ? 'b-bad' : 'b-info')}</td><td>${bd(x.statut, BSB[x.statut])}${x.commande ? `<div class="text-xs text-mute">${esc(x.commande)}</div>` : ''}</td></tr>`).join('') || emptyRow(4, 'Aucune demande de matériel.');
-  return head('Mes demandes', 'Listes de matériel, besoins et problèmes : envoyez et suivez vos demandes.', btn('tprob', 'Déclarer un problème', 'btn-o') + btn('tbes', 'Autre besoin', 'btn-o') + btn('ppnew', 'Nouvelle liste de matériel')) + ppTechBlock() +
+  return head('Mes demandes', 'Listes de matériel, besoins et problèmes : envoyez et suivez vos demandes.', btn('tprob', 'Déclarer un problème', 'btn-o') + btn('tbes', 'Autre besoin', 'btn-o') + btn('ppnew', 'Nouvelle liste de matériel')) + ppRespBlock() + ppTechBlock() +
     `<h2 class="sec">Mes problèmes</h2>` + tbl('<th>Date</th><th>Problème</th><th>Gravité</th><th>Suite</th>', pr, 560) + `<h2 class="sec">Mes demandes de matériel</h2>` + tbl('<th>Date</th><th>Matériel</th><th>Urgence</th><th>Suite</th>', be, 560);
 }
 
@@ -1783,7 +1911,7 @@ function vRetours() {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, id = b.dataset.id;
   switch (a) {
-    case 'tfiche': openFiche2(id); break;
+    case 'tfiche': ivFicheOpen(id); break;
     case 'tprob': openPF('probleme', null, {interventionId: id || ''}); break;
     case 'tbes': openPF('besoin', null, {interventionId: id || ''}); break;
     case 'tavance': openPF('avance'); break;
@@ -2575,6 +2703,7 @@ function applyTpl(k, m) {
   PF[k].f.forEach(fd => { if (fd.t === 'date' || !(fd.k in m.data)) return; const val = m.data[fd.k];
     if (fd.t === 'multi') { f.querySelectorAll('input[name="' + fd.k + '"]').forEach(c => { c.checked = (val || []).includes(c.value); }); return; }
     const el = f.elements[fd.k]; if (el) { el.value = val; el.dispatchEvent(new Event('input', {bubbles: true})); } });
+  if (k === 'interv' && IVT && !IVT.some(t => t.sid === 'm:' + m.id)) { IVT.push({sid: 'm:' + m.id, code: m.code || '', nom: m.nom, unite: 'forfait', pu: 0, tva: 19, qte: 1}); ivtDraw(); }
   toast('Modèle « ' + m.nom + ' » appliqué : vérifiez puis enregistrez');
 }
 async function saveTpl(k) {
@@ -4482,7 +4611,7 @@ function intHist(client, dossier) {
 }
 function intCR(i) {
   const f = i.fiche || {}, row = (l, v) => v ? `<tr><th style="text-align:left;width:34%;vertical-align:top">${l}</th><td style="white-space:pre-line">${esc(v)}</td></tr>` : '';
-  showModal('Compte rendu · ' + (i.titre || ''), `<div class="tw"><table class="tbl">${row('Date', fdate(i.date) + (i.heure ? ' à ' + i.heure : ''))}${row('Client', i.client)}${row('Lieu', i.lieu)}${row('Dossier', i.dossier)}${row('Technicien(s)', ivTech(i))}${row('Arrivée / départ', [f.arrivee, f.depart].filter(Boolean).join(' → '))}${row('Travaux réalisés', f.travaux)}${row('Matériel utilisé', f.materiel)}${row('Observations', f.observations)}${row('Résultat', f.resultat || i.statut)}${row('Réceptionné par', f.client)}${row('Fiche remplie le', f.le ? fdate(f.le.slice(0, 10)) : '')}</table></div><div class="flex justify-end mt-3"><button type="button" class="btn btn-p" data-a="close">Fermer</button></div>`);
+  showModal('Compte rendu · ' + (i.titre || ''), `<div class="tw"><table class="tbl">${row('Date', fdate(i.date) + (i.heure ? ' à ' + i.heure : ''))}${row('Client', i.client)}${row('Lieu', i.lieu)}${row('Dossier', i.dossier)}${row('Technicien(s)', ivTech(i))}${row('Arrivée / départ', [f.arrivee, f.depart].filter(Boolean).join(' → '))}${row('Chrono', i.chrono && i.chrono.f ? hmOf(i.chrono.d) + ' → ' + hmOf(i.chrono.f) + ' (' + durTxt(Date.parse(i.chrono.f) - Date.parse(i.chrono.d)) + ')' : '')}${row('Tâches', (f.taches || []).map(t => t.nom + ' : ' + (t.st || '') + (t.note ? ' (' + t.note + ')' : '')).join('\n'))}${row('Travaux réalisés', f.travaux)}${row('Matériel utilisé', f.materiel)}${row('Facturation', i.facturation ? (i.facturation.blNum ? 'BL ' + i.facturation.blNum + ' « À facturer »' : i.facturation.statut) : '')}${row('Observations', f.observations)}${row('Résultat', f.resultat || i.statut)}${row('Réceptionné par', f.client)}${row('Fiche remplie le', f.le ? fdate(f.le.slice(0, 10)) : '')}</table></div><div class="flex justify-end mt-3"><button type="button" class="btn btn-p" data-a="close">Fermer</button></div>`);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="intcr"]'); if (!b) return; const i = byId(D.interventions, b.dataset.id); if (i) { if (!document.getElementById('ov').hidden) pushModal(); intCR(i); } });
 
@@ -5411,6 +5540,11 @@ function render(soft) {
 }
 function applySearch() { const q = ($('#q').value || '').trim().toLowerCase(); $$('#view .fi').forEach(e => { e.hidden = !!q && !e.textContent.toLowerCase().includes(q); }); }
 function go(id) { cur = id; closeMenu(); closeModal(); try { location.hash = id; } catch (e) {} render(); window.scrollTo(0, 0); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-a="kpigo"]'); if (!b) return;
+  if (b.dataset.go) { go(b.dataset.go); return; }
+  if (b.dataset.f) { FILT[b.dataset.f] = b.dataset.v; render(); }
+  setTimeout(() => { const t = [...document.querySelectorAll('#view .tw, #view table, #view .grid.gap-3:not(.lg\\:grid-cols-4)')].find(x => !x.closest('.kpi-c') && x.getBoundingClientRect().top > b.getBoundingClientRect().bottom - 5); if (t) { t.scrollIntoView({behavior: 'smooth', block: 'start'}); t.style.outline = '2px solid #3b82f6'; setTimeout(() => { t.style.outline = ''; }, 1200); } }, 60); });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.a === 'kpigo') { e.preventDefault(); e.target.click(); } });
 function closeMenu() { $('#sb').classList.remove('open'); $('#shade').hidden = true; }
 function showModal(t, html, wide) { $('#mt').textContent = t; $('#mb').innerHTML = html; $('#mdl').classList.toggle('wide', !!wide); $('#ov').hidden = false; }
 function closeModal() { if (MSTACK.length) return popModal(); $('#ov').hidden = true; $('#mb').innerHTML = ''; ED = null; }
