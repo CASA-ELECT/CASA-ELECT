@@ -2,6 +2,9 @@
 // Appelee toutes les 5 minutes par la base (script SQL 5). Secrets a definir dans Supabase  Edge Functions  Secrets :
 //   VAPID_PUBLIC, VAPID_PRIVATE (cles de notification), CRON_SECRET (mot de passe partage avec le script SQL 5).
 // SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement par Supabase.
+// Remarque 60 (facultatif) : envoi automatique du recu de paiement par mail (Brevo, offre gratuite).
+//   Secrets : BREVO_KEY (cle API Brevo), MAIL_EXPEDITEUR (adresse validee dans Brevo), SITE_URL (adresse du site, ex. https://casa-elect.github.io/CASA-ELECT/).
+//   Sans BREVO_KEY, rien n'est envoye par mail (le reste fonctionne).
 import webpush from 'npm:web-push@3.6.7';
 import {createClient} from 'npm:@supabase/supabase-js@2.45.4';
 
@@ -73,7 +76,25 @@ function calc(D, nowUtc, pas = 5) {
     const msg = {'Envoy\u00e9e': 'Nouvelle liste de mat\u00e9riel \u00e0 pr\u00e9parer', 'Bilan fait': 'Bilan de mat\u00e9riel \u00e0 valider (facturation et retour)', 'En pr\u00e9paration': 'Votre mat\u00e9riel est en pr\u00e9paration', 'Pr\u00eate': 'Votre mat\u00e9riel est pr\u00eat', 'Remise': 'Mat\u00e9riel remis : d\u00e9clarez le re\u00e7u', 'Cl\u00f4tur\u00e9e': '\u00c9cart de mat\u00e9riel signal\u00e9'}[st];
     for (const u of [...new Set(dest)]) if (u && users.includes(u) && msg) out.push({u, key: 'pp_' + pp.id + '_' + st + '_' + u, titre: msg, corps: lbl + (pp.ecart ? ' \u00b7 ' + pp.ecart : ''), url: st === 'Envoy\u00e9e' || st === 'Bilan fait' || st === 'Cl\u00f4tur\u00e9e' ? './#prepas' : './#tretours'});
   }
+  // Remarque 60 : recu de paiement a envoyer au client par WhatsApp (telephone du magasin)
+  for (const r of D.recus || []) {
+    if (r.source !== 'interv' || /^Annul/.test(r.statut || '') || (r.envoi || {}).wa !== '\u00e0 envoyer' || !r.at || nowUtc.getTime() - Date.parse(r.at) > 864e5) continue;
+    for (const u of users.filter(isComp)) out.push({u, key: 'rcw_' + r.id + '_' + u, titre: 'Re\u00e7u \u00e0 envoyer au client', corps: ((r.client || {}).nom || '') + ' \u00b7 ' + (+r.montant || 0).toFixed(3) + ' DT \u00b7 ' + (r.intervention || ''), url: './#recus'});
+  }
   return out;
+}
+// Remarque 60 : contenu du mail du recu (HTML simple)
+const escH = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+function mailRecu(r, S, url) {
+  const chq = r.chq && r.chq.num ? ' n\u00b0 ' + escH(r.chq.num) + (r.chq.banque ? ' \u00b7 ' + escH(r.chq.banque) : '') : '', N = r.noms || {};
+  return {subject: (S.raison || 'CASA-ELECT') + ' \u00b7 Re\u00e7u de paiement ' + r.numero,
+    html: '<div style="font-family:Arial,sans-serif;max-width:560px;color:#0f172a"><h2 style="color:#13294b;margin:0 0 4px">' + escH(S.raison || 'CASA-ELECT') + '</h2><p style="color:#64748b;margin:0 0 16px">' + escH([S.adresse, S.tel].filter(Boolean).join(' \u00b7 ')) + '</p>' +
+      '<p>Bonjour ' + escH((r.client || {}).nom || '') + ',</p><p>Nous vous remercions pour votre paiement. Voici votre <b>re\u00e7u de paiement n\u00b0 ' + escH(r.numero) + '</b> du ' + fdate(r.date || '') + ' :</p>' +
+      '<table style="border-collapse:collapse;width:100%"><tr><td style="padding:6px;border:1px solid #e2e8f0">Montant re\u00e7u</td><td style="padding:6px;border:1px solid #e2e8f0"><b>' + (+r.montant || 0).toFixed(3) + ' DT</b></td></tr>' +
+      '<tr><td style="padding:6px;border:1px solid #e2e8f0">Mode</td><td style="padding:6px;border:1px solid #e2e8f0">' + escH(r.mode) + chq + '</td></tr><tr><td style="padding:6px;border:1px solid #e2e8f0">Au titre de</td><td style="padding:6px;border:1px solid #e2e8f0">' + escH(r.intervention) + '</td></tr>' +
+      (N.equipe ? '<tr><td style="padding:6px;border:1px solid #e2e8f0">R\u00e9alis\u00e9e par</td><td style="padding:6px;border:1px solid #e2e8f0">' + escH(N.equipe) + '</td></tr>' : '') + '</table>' +
+      '<p style="margin:18px 0"><a href="' + escH(url) + '" style="background:#13294b;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Voir et t\u00e9l\u00e9charger le re\u00e7u (PDF)</a></p>' +
+      '<p style="color:#64748b;font-size:12px">Ce re\u00e7u de paiement n\'est pas une facture. Le montant re\u00e7u sera d\u00e9duit de la facture des travaux.</p></div>'};
 }
 
 // ---------- appel ----------
@@ -81,7 +102,7 @@ Deno.serve(async req => {
   if (req.headers.get('x-casa-cle') !== Deno.env.get('CRON_SECRET')) return new Response('refus\u00e9', {status: 401});
   const sb = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
   webpush.setVapidDetails('mailto:contact@casa-elect.tn', Deno.env.get('VAPID_PUBLIC'), Deno.env.get('VAPID_PRIVATE'));
-  const D = {}; for (const c of ['rdv', 'interventions', 'taches', 'agprefs', 'pushsubs', 'personnel', 'pointages', 'rh', 'settings', 'prepas', 'staff']) { const {data, error} = await sb.from('docs').select('id,data').eq('col', c); if (error) return new Response(error.message, {status: 500}); D[c] = data.map(r => ({id: r.id, ...r.data})); }
+  const D = {}; for (const c of ['rdv', 'interventions', 'taches', 'agprefs', 'pushsubs', 'personnel', 'pointages', 'rh', 'settings', 'prepas', 'staff', 'recus', 'clients']) { const {data, error} = await sb.from('docs').select('id,data').eq('col', c); if (error) return new Response(error.message, {status: 500}); D[c] = data.map(r => ({id: r.id, ...r.data})); }
   const envois = calc(D, new Date()); let n = 0;
   for (const e of envois) {
     const {data: deja} = await sb.from('docs').select('id').eq('col', 'pushlog').eq('id', e.key).maybeSingle(); if (deja) continue;
@@ -92,6 +113,16 @@ Deno.serve(async req => {
     }
     await sb.from('docs').upsert({col: 'pushlog', id: e.key, data: {le: new Date().toISOString()}});
   }
+  // Remarque 60 : mails des recus de paiement (si BREVO_KEY est defini)
+  let mails = 0; const BK = Deno.env.get('BREVO_KEY'), EXP = Deno.env.get('MAIL_EXPEDITEUR'), SITE = (Deno.env.get('SITE_URL') || 'https://casa-elect.github.io/CASA-ELECT/').replace(/\/?$/, '/');
+  if (BK && EXP) { const S = (D.settings.find(x => x.id === 'company') || {}), norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    for (const r of D.recus.filter(x => x.source === 'interv' && x.lien && (x.envoi || {}).mail === '\u00e0 envoyer' && !/^Annul/.test(x.statut || ''))) {
+      const c = D.clients.find(k => norm(k.nom) === norm((r.client || {}).nom)), to = c && c.email; if (!to) continue;
+      const m = mailRecu(r, S, SITE + 'recu.html#k=' + r.lien);
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {method: 'POST', headers: {'api-key': BK, 'Content-Type': 'application/json', accept: 'application/json'}, body: JSON.stringify({sender: {name: S.raison || 'CASA-ELECT', email: EXP}, to: [{email: to, name: c.nom}], subject: m.subject, htmlContent: m.html})});
+      const {id, ...data} = r; data.envoi = {...(r.envoi || {}), mail: res.ok ? 'envoy\u00e9' : 'erreur', mailLe: new Date().toISOString(), ...(res.ok ? {} : {mailErr: (await res.text()).slice(0, 200)})};
+      await sb.from('docs').update({data}).eq('col', 'recus').eq('id', id); if (res.ok) mails++;
+    } }
   await sb.from('docs').delete().eq('col', 'pushlog').lt('modifie_le', new Date(Date.now() - 3 * 864e5).toISOString());
-  return new Response(JSON.stringify({envois: envois.length, notifications: n}), {headers: {'Content-Type': 'application/json'}});
+  return new Response(JSON.stringify({envois: envois.length, notifications: n, mails}), {headers: {'Content-Type': 'application/json'}});
 });

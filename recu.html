@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Reçu de paiement · CASA-ELECT</title>
+<link rel="icon" href="logo-192.png">
+<style>
+:root{--ink:#0f172a;--mute:#64748b;--line:#e2e8f0;--navy:#13294b;--acc:#f97316;--bg:#f1f5f9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding:16px}
+.wrap{max-width:640px;margin:0 auto}
+.paper{background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(15,23,42,.08);padding:22px}
+.hd{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:2px solid var(--navy);padding-bottom:12px}
+.hd img{max-width:170px;height:auto;display:block}
+.co{font-size:12.5px;color:var(--mute)}
+.ti{text-align:right}
+.ti b{display:block;font-size:19px;color:var(--navy);letter-spacing:.04em}
+.box{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:14px}
+.box h4{margin:0 0 6px;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+.amt{font-size:30px;font-weight:800;color:var(--navy)}
+.note{font-size:12.5px;color:var(--mute);margin-top:14px}
+.bar{display:flex;gap:8px;justify-content:center;margin:16px 0}
+button{font:inherit;border:0;border-radius:10px;padding:10px 16px;background:var(--navy);color:#fff;font-weight:600;cursor:pointer}
+.msg{text-align:center;padding:40px 16px;color:var(--mute)}
+.ann{background:#fef2f2;color:#991b1b;border-radius:8px;padding:8px 12px;margin-top:12px;font-weight:700;text-align:center}
+@media print{body{background:#fff;padding:0}.bar{display:none}.paper{box-shadow:none}}
+</style>
+</head>
+<body>
+<div class="wrap"><div id="out" class="msg">Chargement du reçu…</div></div>
+<script>
+(function () {
+  var CFG = window.CASA_CFG || {url: 'https://yefptplgdjaqttbdplbl.supabase.co', key: 'sb_publishable_p1PW96wGie5wnB28qc0pQw_jsjX0NP8'};
+  var out = document.getElementById('out');
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
+  var fmt = function (n) { return (+n || 0).toLocaleString('fr-FR', {minimumFractionDigits: 3, maximumFractionDigits: 3}).replace(/ /g, ' ') + ' DT'; };
+  var fdate = function (s) { return s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : ''; };
+  var k = (location.hash.match(/k=([A-Za-z0-9]+)/) || [])[1] || '';
+  if (k.length < 24) { out.textContent = 'Lien de reçu incomplet. Vérifiez le lien reçu par mail ou WhatsApp.'; return; }
+  fetch(CFG.url + '/rest/v1/rpc/recu_public', {method: 'POST', headers: {'Content-Type': 'application/json', apikey: CFG.key}, body: JSON.stringify({k: k})})
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) {
+      if (!d) { out.textContent = 'Ce reçu est introuvable ou n\'est plus disponible. Contactez CASA-ELECT.'; return; }
+      var S = d.societe || {}, N = d.noms || {}, chq = d.chq || {}, annule = /^Annul/.test(d.statut || '');
+      var coord = [S.adresse, [S.tel && 'Tél : ' + S.tel, S.email].filter(Boolean).join(' · '), [S.mf && 'MF : ' + S.mf, S.rc && 'RC : ' + S.rc].filter(Boolean).join(' · '), S.site].filter(Boolean);
+      out.className = '';
+      out.innerHTML = '<div class="paper" id="paper"><div class="hd"><div><img src="' + esc(S.logo || 'logo-documents.png') + '" alt="' + esc(S.raison || 'CASA-ELECT') + '"><div class="co">' + coord.map(esc).join('<br>') + '</div></div>' +
+        '<div class="ti"><b>REÇU DE PAIEMENT</b><div>N° ' + esc(d.numero) + '</div><div class="co">Date : ' + fdate(d.date) + '</div></div></div>' +
+        (annule ? '<div class="ann">Reçu annulé</div>' : '') +
+        '<div class="box"><h4>Somme reçue</h4><div class="amt">' + fmt(d.montant) + '</div><div>Reçu de <b>' + esc(d.client) + '</b> au titre de : ' + esc(d.intervention) + '.</div>' +
+        '<div style="margin-top:6px"><b>Mode de paiement :</b> ' + esc(d.mode) + (chq.num ? ' n° ' + esc(chq.num) + (chq.banque ? ' · ' + esc(chq.banque) : '') : '') + '</div></div>' +
+        ((N.equipe || N.enc) ? '<div class="box"><h4>Intervention</h4>' + (N.equipe ? '<div><b>Réalisée par :</b> ' + esc(N.equipe) + '</div>' : '') + (N.enc ? '<div><b>Encaissé par :</b> ' + esc(N.enc) + '</div>' : '') + '</div>' : '') +
+        '<div class="note">Ce reçu de paiement n\'est pas une facture. Le montant reçu sera déduit de la facture des travaux.</div></div>' +
+        '<div class="bar"><button type="button" id="pdf">Télécharger en PDF</button></div>';
+      document.getElementById('pdf').onclick = function () { dl(d.numero); };
+    })
+    .catch(function () { out.textContent = 'Reçu momentanément indisponible. Réessayez plus tard ou contactez CASA-ELECT.'; });
+  function load(src) { return new Promise(function (ok, ko) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); }); }
+  function dl(num) {
+    var b = document.getElementById('pdf'); b.disabled = true; b.textContent = 'Préparation…';
+    load('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js').then(function () { return load('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'); })
+      .then(function () { return html2canvas(document.getElementById('paper'), {scale: 2, backgroundColor: '#ffffff', useCORS: true}); })
+      .then(function (cv) { var pdf = new window.jspdf.jsPDF({unit: 'mm', format: 'a4'}), W = 190, h = cv.height * W / cv.width; pdf.addImage(cv.toDataURL('image/jpeg', .92), 'JPEG', 10, 10, W, h); pdf.save('Recu-' + String(num || '').replace(/[^A-Za-z0-9-]/g, '-') + '.pdf'); })
+      .catch(function () { window.print(); })
+      .then(function () { b.disabled = false; b.textContent = 'Télécharger en PDF'; });
+  }
+})();
+</script>
+</body>
+</html>
