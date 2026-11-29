@@ -257,7 +257,7 @@ const ACTF = {k: 'activite', l: 'Activité', t: 'select', o: ['Commun', 'Comptoi
 const ACTFF = {k: 'activite', l: 'Activité (achat pour…)', t: 'select', o: ['Comptoir', 'Travaux', 'Commun'], d: 'Comptoir'};
 const GOUVS = ['Ariana', 'Beja', 'Ben Arous', 'Bizerte', 'Gabes', 'Gafsa', 'Jendouba', 'Kairouan', 'Kasserine', 'Kebili', 'Kef', 'Mahdia', 'Mannouba', 'Medenine', 'Monastir', 'Nabeul', 'Sfax', 'Sidi Bouzid', 'Siliana', 'Sousse', 'Tataouine', 'Tozeur', 'Tunis', 'Zaghouan'];
 const CPF = [{k: 'gouv', l: 'Gouvernorat', t: 'select', o: () => [['', '— Gouvernorat —'], ...GOUVS.map(x => [x, x])], d: ''}, {k: 'deleg', l: 'Délégation', t: 'select', o: () => [['', '— Délégation —']], d: ''}, {k: 'localite', l: 'Localité / cité', t: 'select', o: () => [['', '— Localité / cité —']], d: ''}, {k: 'cp', l: 'Code postal (rempli automatiquement)', d: ''}];
-const D = {appareils: [], retoursfourn: [], prixhist: [], services: [], installateurs: [], propositions: [], formfab: [], points: [], rdv: [], agprefs: [], historique: [], contactsadm: [], avoirsfourn: [], clotures: [], inventaires: [], comptages: [], credits: [], remboursements: [], sorties: [], personnel: [], modeles: [], regroupements: [], livraisons: [], cmdclients: [], fournisseurs: [], receptions: [], mouvements: [], depenses: [], facfourn: [], reglfourn: [], caisse: [], pointages: {}, demandes: {}, rh: {}, formations: [], recrut: [], settings: null, articles: [], tickets: [], dossiers: [], clients: [], prospects: [], problemes: [], besoins: [], journal: [], commandes: [], interventions: [], taches: [], paiements: [], factures: [], devis: [], recus: [], avoirs: [], conflicts: [], staff: {}, requests: {}, counters: {}};
+const D = {prepas: [], appareils: [], retoursfourn: [], prixhist: [], services: [], installateurs: [], propositions: [], formfab: [], points: [], rdv: [], agprefs: [], historique: [], contactsadm: [], avoirsfourn: [], clotures: [], inventaires: [], comptages: [], credits: [], remboursements: [], sorties: [], personnel: [], modeles: [], regroupements: [], livraisons: [], cmdclients: [], fournisseurs: [], receptions: [], mouvements: [], depenses: [], facfourn: [], reglfourn: [], caisse: [], pointages: {}, demandes: {}, rh: {}, formations: [], recrut: [], settings: null, articles: [], tickets: [], dossiers: [], clients: [], prospects: [], problemes: [], besoins: [], journal: [], commandes: [], interventions: [], taches: [], paiements: [], factures: [], devis: [], recus: [], avoirs: [], conflicts: [], staff: {}, requests: {}, counters: {}};
 let OFF = LS.get('casa_off', false), Q = LS.get('casa_q', []), PSEQ = LS.get('casa_pseq', {C: 0, R: 0, D: 0});
 let CART = LS.get('casa_cart', {lignes: [], client: ''}), SYNCING = false, BUSY = false, NAMES = {}, cur = 'dash', DIRTY = false, RQ = 0, FILT = {fact: 'tous', recu: 'tous', mois: ds().slice(0, 7)};
 const saveLocal = () => { LS.set('casa_off', OFF); LS.set('casa_q', Q); LS.set('casa_pseq', PSEQ); LS.set('casa_cart', CART); };
@@ -461,7 +461,7 @@ const rq = () => { if (!RQ) RQ = requestAnimationFrame(() => { RQ = 0; render(tr
 function startSubs() {
   const db = ctx.db, on = (q, fn) => q.onSnapshot(s => { fn(s); rq(); }, e => { ctx.err = e.code || 'erreur'; rq(); });
   on(db.doc('settings/company'), s => { D.settings = s.exists ? s.data() : null; });
-  [['articles', 'articles'], ['services', 'services'], ['installateurs', 'installateurs'], ['points', 'points'], ['formfab', 'formfab'], ['propositions', 'propositions'], ['rdv', 'rdv'], ['agprefs', 'agprefs'], ['fournisseurs', 'fournisseurs'], ['livraisons', 'livraisons'], ['regroupements', 'regroupements'], ['modeles', 'modeles'], ['personnel', 'personnel'], ['credits', 'credits'], ['inventaires', 'inventaires'], ['comptages', 'comptages'], ['remboursements', 'remboursements'], ['sorties', 'sorties'], ['cmdclients', 'cmdclients'], ['receptions', 'receptions'], ['mouvements', 'mouvements'], ['dossiers', 'dossiers'], ['clients', 'clients'], ['prospects', 'prospects'], ['problemes', 'problemes'], ['besoins', 'besoins'], ['journal', 'journal'], ['commandes', 'commandes'], ['interventions', 'interventions'], ['taches', 'taches'], ['paiements', 'paiements'], ['tickets', 'tickets'], ['factures', 'factures'], ['devis', 'devis'], ['recus', 'recus'], ['avoirs', 'avoirs'], ['conflicts', 'conflicts']]
+  [['prepas', 'prepas'], ['articles', 'articles'], ['services', 'services'], ['installateurs', 'installateurs'], ['points', 'points'], ['formfab', 'formfab'], ['propositions', 'propositions'], ['rdv', 'rdv'], ['agprefs', 'agprefs'], ['fournisseurs', 'fournisseurs'], ['livraisons', 'livraisons'], ['regroupements', 'regroupements'], ['modeles', 'modeles'], ['personnel', 'personnel'], ['credits', 'credits'], ['inventaires', 'inventaires'], ['comptages', 'comptages'], ['remboursements', 'remboursements'], ['sorties', 'sorties'], ['cmdclients', 'cmdclients'], ['receptions', 'receptions'], ['mouvements', 'mouvements'], ['dossiers', 'dossiers'], ['clients', 'clients'], ['prospects', 'prospects'], ['problemes', 'problemes'], ['besoins', 'besoins'], ['journal', 'journal'], ['commandes', 'commandes'], ['interventions', 'interventions'], ['taches', 'taches'], ['paiements', 'paiements'], ['tickets', 'tickets'], ['factures', 'factures'], ['devis', 'devis'], ['recus', 'recus'], ['avoirs', 'avoirs'], ['conflicts', 'conflicts']]
     .forEach(([c, k]) => on(db.collection(c), s => { D[k] = s.docs.map(d => ({id: d.id, ...d.data()})); if (k === 'articles') mergeCouts(); }));
   [['staff', 'staff'], ['counters', 'counters']].concat(ctx.admin ? [['requests', 'requests']] : [])
     .forEach(([c, k]) => on(db.collection(c), s => { D[k] = {}; s.docs.forEach(d => { D[k][d.id] = d.data(); }); }));
@@ -1566,7 +1566,7 @@ const openFiche2 = id => { const x = byId(D.interventions, id); if (x) openPF('f
 /* ---------- Mon planning ---------- */
 function ivCard(x) {
   const mates = (x.techIds || []).filter(u => u !== tid()).map(tname).join(', ');
-  return `<div class="card" style="padding:.75rem"><div class="flex items-start justify-between gap-2 flex-wrap"><div class="min-w-0"><div class="text-xs text-mute">${esc(x.heure || '')}${x.duree ? ' · ' + x.duree + ' h' : ''} · ${esc(x.type)}</div><div class="font-semibold">${esc(x.titre)}</div><div class="text-sm">${esc(x.client || '')}${x.lieu ? ' · ' + esc(x.lieu) : ''}</div>${x.dossier ? `<div class="text-xs text-mute">${esc(x.dossier)}</div>` : ''}${mates ? `<div class="text-xs text-mute">Avec : ${esc(mates)}</div>` : ''}${x.note ? `<div class="text-sm" style="margin-top:.3rem">${esc(x.note)}</div>` : ''}</div>${bd(x.statut, ISB[x.statut])}</div><div class="acts" style="margin-top:.5rem">${smb('tfiche', x.fiche ? 'Modifier la fiche' : 'Remplir la fiche', 'btn-p', 'data-id="' + x.id + '"', 'clip')}${smb('tprob', 'Problème', 'btn-o', 'data-id="' + x.id + '"')}${smb('tbes', 'Besoin matériel', 'btn-o', 'data-id="' + x.id + '"', 'box')}</div></div>`;
+  return `<div class="card" style="padding:.75rem"><div class="flex items-start justify-between gap-2 flex-wrap"><div class="min-w-0"><div class="text-xs text-mute">${esc(x.heure || '')}${x.duree ? ' · ' + x.duree + ' h' : ''} · ${esc(x.type)}</div><div class="font-semibold">${esc(x.titre)}</div><div class="text-sm">${esc(x.client || '')}${x.lieu ? ' · ' + esc(x.lieu) : ''}</div>${x.dossier ? `<div class="text-xs text-mute">${esc(x.dossier)}</div>` : ''}${mates ? `<div class="text-xs text-mute">Avec : ${esc(mates)}</div>` : ''}${x.note ? `<div class="text-sm" style="margin-top:.3rem">${esc(x.note)}</div>` : ''}</div>${bd(x.statut, ISB[x.statut])}</div><div class="acts" style="margin-top:.5rem">${smb('tfiche', x.fiche ? 'Modifier la fiche' : 'Remplir la fiche', 'btn-p', 'data-id="' + x.id + '"', 'clip')}${smb('tprob', 'Problème', 'btn-o', 'data-id="' + x.id + '"')}${(() => { const pp = (D.prepas || []).find(p => p.ivId === x.id && p.by === ctx.uid && !['Annulée'].includes(p.statut)); return smb('pmat', pp ? 'Matériel : ' + pp.statut : 'Matériel', pp && ['Remise', 'Reçue'].includes(pp.statut) ? 'btn-p' : 'btn-o', 'data-id="' + x.id + '"', 'box'); })()}</div></div>`;
 }
 /* Le technicien ne voit que aujourd'hui, demain, et, pour un chantier sur plusieurs jours, la seule prochaine intervention */
 const nextPerChantier = (L, tom) => { const seen = new Set(), out = []; L.filter(x => x.date > tom && x.dossier).forEach(x => { if (!seen.has(x.dossier)) { seen.add(x.dossier); out.push(x); } }); return out; };
@@ -1590,9 +1590,157 @@ function vChantier() {
   const u = tid(), nums = chantiersNums();
   ensureNames(D.journal.map(e => e.by));
   const cards = nums.map(n => { const d = D.dossiers.find(x => x.numero === n) || {}, J = D.journal.filter(e => e.dossier === n).sort((a, b) => (b.at || b.date).localeCompare(a.at || a.date)).slice(0, 4), p = pctOf(n);
-    return `<div class="card" style="padding:.75rem"><div class="flex justify-between gap-2"><div><div class="font-semibold">${esc(n)} · ${esc((d.client || {}).nom || '')}</div><div class="text-xs text-mute">${esc(d.lieu || '')}${d.desc ? ' · ' + esc(d.desc) : ''}</div></div><div class="font-bold tnum">${p} %</div></div><div style="height:8px;background:var(--line);border-radius:99px;margin:.5rem 0;overflow:hidden"><div style="width:${p}%;height:100%;background:var(--ok-fg,#059669)"></div></div>${J.map(e => `<div class="text-sm" style="margin-top:.35rem"><span class="text-xs text-mute">${fdate(e.date)} · ${esc(nameOf(e.by) || '')} · ${e.pct} %</span><br>${esc(e.texte || '')}</div>`).join('') || '<div class="hint">Aucune note pour le moment.</div>'}</div>`; }).join('');
+    return `<div class="card" style="padding:.75rem"><div class="flex justify-between gap-2"><div><div class="font-semibold">${esc(n)} · ${esc((d.client || {}).nom || '')}</div><div class="text-xs text-mute">${esc(d.lieu || '')}${d.desc ? ' · ' + esc(d.desc) : ''}</div></div><div class="font-bold tnum">${p} %</div></div><div style="height:8px;background:var(--line);border-radius:99px;margin:.5rem 0;overflow:hidden"><div style="width:${p}%;height:100%;background:var(--ok-fg,#059669)"></div></div>${J.map(e => `<div class="text-sm" style="margin-top:.35rem"><span class="text-xs text-mute">${fdate(e.date)} · ${esc(nameOf(e.by) || '')} · ${e.pct} %</span><br>${esc(e.texte || '')}</div>`).join('') || '<div class="hint">Aucune note pour le moment.</div>'}${myRole() === 'technicien' ? `<div class="acts" style="margin-top:.5rem">${smb('pmatch', 'Matériel du chantier', 'btn-o', 'data-dos="' + esc(n) + '"', 'box')}</div>` : ''}</div>`; }).join('');
   return head('Suivi chantier', 'Avancement et notes de vos chantiers.', asTechSel() + btn('tavance', 'Note d\'avancement')) + (!u ? '<div class="banner">Choisissez un technicien.</div>' : nums.length ? `<div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">${cards}</div>` : '<div class="hint">Aucun chantier : il apparaît dès qu\'une intervention rattachée à un dossier vous est affectée.</div>');
 }
+
+/* ---------- Remarque 47 : liste de matériel par intervention / chantier / tâche ----------
+   Technicien : prépare la liste → Envoyée. Magasin (Vente comptoir) : En préparation → Prête → Remise.
+   Technicien : déclare le reçu (sortie de stock des quantités reçues) → Reçue ; après l'intervention, bilan : utilisé / à retourner → Bilan fait.
+   Magasin : valide le bilan (BL « À facturer » des quantités utilisées, retour confirmé en stock, écart signalé) → Clôturée. */
+const PPS = ['Brouillon', 'Envoyée', 'En préparation', 'Prête', 'Remise', 'Reçue', 'Bilan fait', 'Clôturée', 'Annulée'];
+const PPB = {'Brouillon': 'b-mute', 'Envoyée': 'b-warn', 'En préparation': 'b-info', 'Prête': 'b-ok', 'Remise': 'b-ok', 'Reçue': 'b-info', 'Bilan fait': 'b-warn', 'Clôturée': 'b-mute', 'Annulée': 'b-mute'};
+let PRP = null; /* liste en cours d'édition par le technicien */
+const ppAll = () => (D.prepas || []).slice().sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+const ppMine = () => ppAll().filter(p => p.by === ctx.uid);
+const ppTodoMag = () => ppAll().filter(p => ['Envoyée', 'En préparation', 'Prête', 'Bilan fait'].includes(p.statut));
+const ppTodoTech = () => ppMine().filter(p => ['Remise', 'Reçue'].includes(p.statut) || p.statut === 'Brouillon');
+const ppHist = (p, s, extra = {}) => [...(p.hist || []), {s, at: new Date().toISOString(), by: ctx.uid || '', ...extra}];
+const ppArtOpts = () => (D.articles || []).filter(a => a.actif !== false).map(a => `<option value="${esc((a.ref ? a.ref + ' · ' : '') + a.nom)}"></option>`).join('');
+const ppFindArt = v => { v = (v || '').trim(); const L = D.articles || []; return L.find(a => (a.ref ? a.ref + ' · ' : '') + a.nom === v) || L.find(a => a.ref && a.ref.toLowerCase() === v.toLowerCase()) || L.find(a => normS(a.nom) === normS(v)); };
+function ppCtxLabel(p) { return p.kind === 'interv' ? 'Intervention : ' + ((byId(D.interventions || [], p.ivId) || {}).titre || p.ref || '') : p.kind === 'chantier' ? 'Chantier ' + (p.dossier || '') : 'Tâche : ' + (p.ref || ''); }
+function ppClient(p) {
+  let nom = p.client || ''; if (p.kind === 'interv') { const i = byId(D.interventions || [], p.ivId); if (i && i.client) nom = i.client; } if (p.dossier) { const d = (D.dossiers || []).find(x => x.numero === p.dossier); if (d && d.client && d.client.nom) nom = nom || d.client.nom; }
+  const c = (D.clients || []).find(x => normS(x.nom || '') === normS(nom)); return {nom, ...(c ? {mf: c.mf || '', adresse: c.adresse || '', id: c.id} : {})};
+}
+/* ----- Technicien : préparer la liste ----- */
+function ppOpen(kind, key, ref) {
+  const ex = kind === 'interv' ? ppMine().find(p => p.ivId === key && !['Clôturée', 'Annulée'].includes(p.statut)) : kind === 'chantier' ? ppMine().find(p => p.dossier === key && p.kind === 'chantier' && !['Clôturée', 'Annulée'].includes(p.statut)) : null;
+  if (ex && ex.statut !== 'Brouillon') return ppView(ex.id);
+  const iv = kind === 'interv' ? byId(D.interventions || [], key) : null;
+  PRP = ex ? JSON.parse(JSON.stringify(ex)) : {id: '', kind, ivId: kind === 'interv' ? key : '', dossier: kind === 'chantier' ? key : (iv && iv.dossier) || '', ref: ref || (iv && iv.titre) || '', client: (iv && iv.client) || '', lignes: [], hors: '', note: ''};
+  ppDraw();
+}
+function ppDraw() {
+  const p = PRP; if (!p) return;
+  const rows = p.lignes.map((l, i) => `<tr><td>${esc((l.ref ? l.ref + ' · ' : '') + l.desig)}</td><td><input class="in" style="width:5rem" type="number" min="0" step="any" data-ppq="${i}" value="${l.qte}"></td><td><button type="button" class="ib" data-a="ppdel" data-i="${i}" aria-label="Retirer">${ic('trash')}</button></td></tr>`).join('') || emptyRow(3, 'Ajoutez les articles nécessaires.');
+  showModal('Matériel à préparer', `<p class="text-sm" style="margin:0 0 .5rem"><b>${esc(ppCtxLabel(p))}</b>${p.client ? ' · ' + esc(p.client) : ''}</p>
+    ${p.kind === 'tache' ? `<label class="lb">Tâche / travail</label><input class="in" id="pp-ref" value="${esc(p.ref || '')}" placeholder="ex. Pose tableau chez M. Salah">` : ''}
+    <div class="flex gap-2" style="margin:.5rem 0"><input class="in" id="pp-art" list="pp-dl" placeholder="Article (nom ou référence)…" style="flex:1;min-width:0"><input class="in" id="pp-qte" type="number" min="0" step="any" value="1" style="width:5rem"><button type="button" class="btn btn-p btn-sm" data-a="ppadd">${ic('plus')}Ajouter</button></div><datalist id="pp-dl">${ppArtOpts()}</datalist>
+    <div class="tw"><table class="tbl"><thead><tr><th>Article</th><th>Quantité</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <label class="lb" style="margin-top:.6rem">Autres besoins hors stock (un par ligne : outillage, location, sous-traitant…)</label><textarea class="in" id="pp-hors" rows="2">${esc(p.hors || '')}</textarea>
+    <label class="lb">Note pour le magasin</label><input class="in" id="pp-note" value="${esc(p.note || '')}">
+    <div class="flex flex-wrap justify-end gap-2" style="margin-top:.8rem">${p.id ? `<button type="button" class="btn btn-o" data-a="ppcancel">Annuler la demande</button>` : ''}<button type="button" class="btn btn-o" data-a="ppsave" data-v="draft">Enregistrer (brouillon)</button><button type="button" class="btn btn-p" data-a="ppsave" data-v="send">${ic('check')}Envoyer au magasin</button></div>`, true);
+}
+function ppGrab() { const p = PRP; if (!p) return; $$('[data-ppq]').forEach(x => { const l = p.lignes[+x.dataset.ppq]; if (l) l.qte = Math.max(0, parseFloat(String(x.value).replace(',', '.')) || 0); }); const h = $('#pp-hors'), n = $('#pp-note'), r = $('#pp-ref'); if (h) p.hors = h.value; if (n) p.note = n.value; if (r) p.ref = r.value; }
+async function ppSave(send) {
+  ppGrab(); const p = PRP; p.lignes = p.lignes.filter(l => l.qte > 0);
+  if (send && !p.lignes.length && !(p.hors || '').trim()) { toast('Ajoutez au moins un article ou un besoin.', true); return; }
+  if (p.kind === 'tache' && !(p.ref || '').trim()) { toast('Indiquez la tâche.', true); return; }
+  const st = send ? 'Envoyée' : 'Brouillon', id = p.id || ('pp' + Date.now().toString(36) + uid().slice(0, 4));
+  const old = p.id ? byId(D.prepas, p.id) || {} : {};
+  const doc = {kind: p.kind, ivId: p.ivId || '', dossier: p.dossier || '', ref: p.ref || '', client: p.client || '', lignes: p.lignes.map(l => ({aid: l.aid, ref: l.ref || '', desig: l.desig, qte: r3(l.qte)})), hors: (p.hors || '').trim(), note: (p.note || '').trim(), statut: st, by: old.by || ctx.uid, at: old.at || new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(old, st)};
+  await ctx.db.doc('prepas/' + id).set(doc); PRP = null; closeModal(); toast(send ? 'Liste envoyée au magasin' : 'Brouillon enregistré');
+}
+/* ----- Affichage d'une liste (technicien et magasin) ----- */
+function ppView(id) {
+  const p = byId(D.prepas || [], id); if (!p) return; const mag = ctx.admin || myRoles().includes('comptoir'), tech = p.by === ctx.uid, s = p.statut;
+  const head_ = `<p class="text-sm" style="margin:0"><b>${esc(ppCtxLabel(p))}</b>${p.client ? ' · ' + esc(p.client) : ''}</p><p class="text-xs text-mute" style="margin:.2rem 0 .6rem">Demandée par ${esc(nameOf(p.by) || '')} le ${fdate((p.at || '').slice(0, 10))} · ${bd(s, PPB[s])}${p.ecart ? ' ' + bd('écart', 'b-bad') : ''}${p.blNum ? ' · BL ' + esc(p.blNum) : ''}</p>`;
+  const cols = ['Article', 'Demandé'], show = k => ({qp: ['En préparation', 'Prête', 'Remise', 'Reçue', 'Bilan fait', 'Clôturée'].includes(s), qr: ['Reçue', 'Bilan fait', 'Clôturée'].includes(s), qu: ['Bilan fait', 'Clôturée'].includes(s)})[k];
+  let edit = '', act = '';
+  if (mag && ['Envoyée', 'En préparation', 'Prête'].includes(s)) edit = 'qp';
+  if (tech && s === 'Remise') edit = 'qr';
+  if (tech && s === 'Reçue') edit = 'bilan';
+  if (mag && s === 'Bilan fait') edit = 'retour';
+  const L = (p.lignes || []).map((l, i) => {
+    const qp = l.qp != null ? l.qp : l.qte, qr = l.qr != null ? l.qr : qp, qu = l.qu != null ? l.qu : qr, qret = l.qret != null ? l.qret : r3(Math.max(0, qr - qu));
+    const inp = (k, v) => `<input class="in" style="width:4.6rem" type="number" min="0" step="any" data-pp="${k}" data-i="${i}" value="${v}">`;
+    let c = `<td>${esc((l.ref ? l.ref + ' · ' : '') + l.desig)}${l.extra ? ' <span class="text-xs text-mute">(en plus)</span>' : ''}${l.manq ? ' ' + bd('manquant', 'b-bad') : ''}</td><td class="tnum">${l.extra ? '—' : l.qte}</td>`;
+    if (edit === 'qp') c += `<td>${inp('qp', qp)} <label class="chk text-xs"><input type="checkbox" data-pp="manq" data-i="${i}"${l.manq ? ' checked' : ''}>manquant</label></td>`; else if (show('qp')) c += `<td class="tnum">${qp}</td>`;
+    if (edit === 'qr') c += `<td>${inp('qr', qp)}</td>`; else if (show('qr')) c += `<td class="tnum">${qr}</td>`;
+    if (edit === 'bilan') c += `<td>${inp('qu', qu)}</td><td>${inp('qret', qret)}</td>`; else if (show('qu')) c += `<td class="tnum">${l.qu || 0}</td><td class="tnum">${l.qret || 0}</td>`;
+    if (edit === 'retour') c += `<td>${(l.qret || 0) > 0 ? inp('qretok', l.qret) : '—'}</td>`; else if (s === 'Clôturée') c += `<td class="tnum">${l.qretok || 0}</td>`;
+    return `<tr>${c}</tr>`; }).join('');
+  if (edit === 'qp' || show('qp')) cols.push('Préparé'); if (edit === 'qr' || show('qr')) cols.push(edit === 'qr' ? 'Reçu (à déclarer)' : 'Reçu'); if (edit === 'bilan' || show('qu')) cols.push('Utilisé', 'À retourner'); if (edit === 'retour') cols.push('Retour reçu'); else if (s === 'Clôturée') cols.push('Retour reçu');
+  if (edit === 'qp') act = (s === 'Envoyée' ? `<button type="button" class="btn btn-o" data-a="ppst" data-id="${p.id}" data-v="En préparation">Commencer la préparation</button>` : '') + (s !== 'Prête' ? `<button type="button" class="btn btn-o" data-a="ppst" data-id="${p.id}" data-v="Prête">Marquer prête</button>` : '') + `<button type="button" class="btn btn-p" data-a="ppst" data-id="${p.id}" data-v="Remise">${ic('check')}Remise au technicien</button>`;
+  if (edit === 'qr') act = `<button type="button" class="btn btn-p" data-a="pprecu" data-id="${p.id}">${ic('check')}Je déclare avoir reçu ces quantités</button>`;
+  if (edit === 'bilan') act = `<button type="button" class="btn btn-p" data-a="ppbilan" data-id="${p.id}">${ic('check')}Enregistrer le bilan</button>`;
+  if (edit === 'retour') act = `<button type="button" class="btn btn-p" data-a="ppvalid" data-id="${p.id}">${ic('check')}Valider : BL à facturer + retour en stock</button>`;
+  if (tech && ['Brouillon', 'Envoyée'].includes(s)) act = `<button type="button" class="btn btn-o" data-a="ppedit" data-id="${p.id}">Modifier ma liste</button>` + act;
+  const extra = edit === 'bilan' ? `<div class="flex gap-2" style="margin-top:.5rem"><input class="in" id="pp-xart" list="pp-dl" placeholder="Article utilisé en plus (pris au magasin)…" style="flex:1;min-width:0"><input class="in" id="pp-xq" type="number" min="0" step="any" value="1" style="width:4.6rem"><button type="button" class="btn btn-o btn-sm" data-a="ppxadd" data-id="${p.id}">${ic('plus')}Ajouter</button></div><datalist id="pp-dl">${ppArtOpts()}</datalist><p class="hint">Utilisé = facturé au client · À retourner = rapporté au magasin.</p>` : edit === 'qr' ? '<p class="hint">Indiquez ce que vous avez réellement reçu : ces quantités sortent du stock et passent sous votre responsabilité.</p>' : edit === 'retour' ? '<p class="hint">Les quantités utilisées vont sur un bon de livraison « À facturer » ; indiquez le retour réellement reçu au magasin (il rentre en stock). Un écart est signalé à l\'administrateur.</p>' : '';
+  const hist = (p.hist || []).map(h => `${fdate((h.at || '').slice(0, 10))} ${(h.at || '').slice(11, 16)} · ${esc(h.s)} · ${esc(nameOf(h.by) || '')}`).join('<br>');
+  showModal('Liste de matériel', head_ + `<div class="tw"><table class="tbl"><thead><tr>${cols.map(c => '<th>' + c + '</th>').join('')}</tr></thead><tbody>${L || emptyRow(cols.length, 'Aucun article.')}</tbody></table></div>${extra}${p.hors ? `<p class="text-sm" style="margin-top:.6rem"><b>Hors stock :</b><br>${esc(p.hors).replace(/\n/g, '<br>')}</p>` : ''}${p.note ? `<p class="text-sm"><b>Note :</b> ${esc(p.note)}</p>` : ''}${p.ecart ? `<p class="text-sm" style="color:#dc2626"><b>Écart :</b> ${esc(p.ecart)}</p>` : ''}<details style="margin-top:.6rem"><summary class="text-xs text-mute">Historique</summary><div class="text-xs">${hist}</div></details><div class="flex flex-wrap justify-end gap-2" style="margin-top:.8rem"><button type="button" class="btn btn-o" data-a="close">Fermer</button>${act}</div>`, true);
+}
+const ppVals = k => { const o = {}; $$('[data-pp="' + k + '"]').forEach(x => { o[+x.dataset.i] = x.type === 'checkbox' ? x.checked : Math.max(0, parseFloat(String(x.value).replace(',', '.')) || 0); }); return o; };
+async function ppStatut(id, st) {
+  const p = byId(D.prepas, id); if (!p) return; const qp = ppVals('qp'), mq = ppVals('manq');
+  const lignes = (p.lignes || []).map((l, i) => ({...l, ...(qp[i] != null ? {qp: r3(qp[i])} : {}), ...(mq[i] != null ? {manq: mq[i]} : {})}));
+  await ctx.db.doc('prepas/' + id).update({lignes, statut: st, maj: new Date().toISOString(), hist: ppHist(p, st)}); closeModal(); toast('Liste : ' + st);
+}
+async function ppRecu(id) {
+  const p = byId(D.prepas, id); if (!p || p.statut !== 'Remise') return; const qr = ppVals('qr');
+  const lignes = (p.lignes || []).map((l, i) => ({...l, qr: r3(qr[i] != null ? qr[i] : (l.qp != null ? l.qp : l.qte))}));
+  await applyStock(lignes.filter(l => l.aid && l.qr > 0).map(l => ({aid: l.aid, qte: l.qr})), 'MAT ' + ppCtxLabel(p).slice(0, 40), -1);
+  await ctx.db.doc('prepas/' + id).update({lignes, statut: 'Reçue', recuLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Reçue')}); closeModal(); toast('Réception déclarée : le matériel est sous votre responsabilité');
+}
+async function ppBilan(id) {
+  const p = byId(D.prepas, id); if (!p || p.statut !== 'Reçue') return; const qu = ppVals('qu'), qret = ppVals('qret');
+  const lignes = (p.lignes || []).map((l, i) => ({...l, qu: r3(qu[i] || 0), qret: r3(qret[i] || 0)}));
+  const bad = lignes.filter(l => !l.extra && r3((l.qu || 0) + (l.qret || 0)) > r3(l.qr || 0) + 0.0005); if (bad.length) { toast('Utilisé + à retourner dépasse le reçu pour : ' + bad.map(l => l.desig).join(', ') + '. Ajoutez la différence comme « article en plus ».', true); return; }
+  await ctx.db.doc('prepas/' + id).update({lignes, statut: 'Bilan fait', bilanLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Bilan fait')}); closeModal(); toast('Bilan enregistré : le magasin valide la facturation et le retour');
+}
+async function ppValider(id) {
+  const p = byId(D.prepas, id); if (!p || p.statut !== 'Bilan fait') return; const ok = ppVals('qretok');
+  const lignes = (p.lignes || []).map((l, i) => ({...l, qretok: r3(ok[i] != null ? ok[i] : 0)}));
+  const used = lignes.filter(l => l.aid && (l.qu || 0) > 0), cl = ppClient(p);
+  let bl = null;
+  if (used.length) {
+    if (!cl.nom) { toast('Client inconnu : impossible de créer le bon de livraison.', true); return; }
+    const BL = used.map(l => { const a = byId(D.articles, l.aid) || {}; return {id: uid(), aid: l.aid, desig: l.desig, qte: l.qu, pu: +a.prixHT || 0, tva: a.tva != null ? +a.tva : 19}; });
+    bl = await withLock(async () => { const a = await alloc('bl', ['BL'], 'BL', 'livraisons'); const doc = {type: 'BL', numero: a.numero, seq: a.seq, annee: a.y, date: ds(), client: cl, lignes: BL, totals: calc(BL, 'DV'), statut: 'À facturer', by: ctx.uid || '', at: new Date().toISOString(), dossier: p.dossier || '', prepaId: id, note: 'Matériel utilisé · ' + ppCtxLabel(p) + ' · technicien ' + (nameOf(p.by) || '')}; await ctx.db.doc('livraisons/' + a.id).set(doc); await a.cref.set({last: a.seq}); return {id: a.id, numero: a.numero}; });
+    const ex = used.filter(l => l.extra); if (ex.length) await applyStock(ex.map(l => ({aid: l.aid, qte: l.qu})), bl.numero, -1); /* articles en plus : pris au magasin, sortent maintenant */
+  }
+  const back = lignes.filter(l => l.aid && l.qretok > 0); if (back.length) await applyStock(back.map(l => ({aid: l.aid, qte: l.qretok})), 'RETOUR ' + ppCtxLabel(p).slice(0, 40), +1);
+  const ec = lignes.filter(l => !l.extra).map(l => ({l, d: r3((l.qr || 0) - (l.qu || 0) - (l.qretok || 0))})).filter(x => Math.abs(x.d) > 0.0005).map(x => x.l.desig + ' : ' + (x.d > 0 ? x.d + ' manquant(s)' : (-x.d) + ' en trop'));
+  await ctx.db.doc('prepas/' + id).update({lignes, statut: 'Clôturée', ecart: ec.join(' ; '), blId: bl ? bl.id : '', blNum: bl ? bl.numero : '', closLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Clôturée')});
+  closeModal(); toast((bl ? 'BL ' + bl.numero + ' créé (à facturer). ' : '') + (ec.length ? 'Écart signalé : ' + ec.join(' ; ') : 'Liste clôturée sans écart.'), !!ec.length);
+}
+/* ----- Écran magasin « Préparations » ----- */
+function vPrepas() {
+  const f = FILT.ppf || 'afaire', L = ppAll().filter(p => p.statut !== 'Brouillon' && (f === 'tout' || (f === 'ecart' ? p.ecart : ['Envoyée', 'En préparation', 'Prête', 'Remise', 'Reçue', 'Bilan fait'].includes(p.statut))));
+  const sel = `<select class="in" style="width:auto" data-a="filt" data-f="ppf"><option value="afaire"${f === 'afaire' ? ' selected' : ''}>En cours</option><option value="ecart"${f === 'ecart' ? ' selected' : ''}>Avec écart</option><option value="tout"${f === 'tout' ? ' selected' : ''}>Tout l'historique</option></select>`;
+  const rows = L.map(p => `<tr class="fi"><td>${fdate((p.at || '').slice(0, 10))}</td><td class="font-semibold">${esc(nameOf(p.by) || '')}</td><td>${esc(ppCtxLabel(p))}<div class="text-xs text-mute">${esc(p.client || '')}</div></td><td class="tnum">${(p.lignes || []).length}${p.hors ? ' + hors stock' : ''}</td><td>${bd(p.statut, PPB[p.statut])}${p.ecart ? ' ' + bd('écart', 'b-bad') : ''}${p.blNum ? '<div class="text-xs text-mute">BL ' + esc(p.blNum) + '</div>' : ''}</td><td>${smb('ppview', ['Envoyée', 'En préparation', 'Prête'].includes(p.statut) ? 'Préparer' : p.statut === 'Bilan fait' ? 'Valider' : 'Voir', ['Envoyée', 'En préparation', 'Prête', 'Bilan fait'].includes(p.statut) ? 'btn-p' : 'btn-o', 'data-id="' + p.id + '"')}</td></tr>`).join('') || emptyRow(6, 'Aucune liste.');
+  ensureNames(L.map(p => p.by));
+  return head('Préparations de matériel', 'Listes envoyées par les techniciens : préparer, remettre, puis valider le bilan (facturation et retour en stock).', sel) + tbl('<th>Date</th><th>Technicien</th><th>Pour</th><th>Articles</th><th>État</th><th></th>', rows, 760);
+}
+/* ----- Bloc « Mes listes de matériel » (technicien) ----- */
+function ppTechBlock() {
+  const L = ppMine().filter(p => p.statut !== 'Annulée').slice(0, 30);
+  const act = p => p.statut === 'Brouillon' ? 'Continuer' : p.statut === 'Remise' ? 'Déclarer le reçu' : p.statut === 'Reçue' ? 'Faire le bilan' : 'Voir';
+  return `<h2 class="sec">Mes listes de matériel</h2>` + tbl('<th>Date</th><th>Pour</th><th>Articles</th><th>État</th><th></th>', L.map(p => `<tr class="fi"><td>${fdate((p.at || '').slice(0, 10))}</td><td>${esc(ppCtxLabel(p))}<div class="text-xs text-mute">${esc(p.client || '')}</div></td><td class="tnum">${(p.lignes || []).length}</td><td>${bd(p.statut, PPB[p.statut])}${p.ecart ? ' ' + bd('écart', 'b-bad') : ''}</td><td>${smb(p.statut === 'Brouillon' ? 'ppedit' : 'ppview', act(p), ['Brouillon', 'Remise', 'Reçue'].includes(p.statut) ? 'btn-p' : 'btn-o', 'data-id="' + p.id + '"')}</td></tr>`).join('') || emptyRow(5, 'Aucune liste : préparez-la depuis une intervention (bouton « Matériel ») ou avec « Nouvelle liste de matériel ».'), 600);
+}
+function ppNewModal() {
+  const t = ds(), iv = (D.interventions || []).filter(i => (i.techIds || []).includes(ctx.uid) && i.statut !== 'Annulée' && (i.date || '') >= dAdd(t, -7)).sort((a, b) => (a.date || '').localeCompare(b.date || '')), chs = [...new Set(iv.map(i => i.dossier).filter(Boolean))];
+  showModal('Nouvelle liste de matériel', `<label class="lb">Pour</label><select class="in" id="pp-for"><optgroup label="Mes interventions">${iv.map(i => `<option value="i:${i.id}">${fdate(i.date)} · ${esc(i.titre || '')}${i.client ? ' · ' + esc(i.client) : ''}</option>`).join('')}</optgroup><optgroup label="Mes chantiers">${chs.map(n => `<option value="c:${esc(n)}">Chantier ${esc(n)}</option>`).join('')}</optgroup><option value="t:">Autre tâche (à préciser)</option></select><div class="flex justify-end gap-2" style="margin-top:.8rem"><button type="button" class="btn btn-o" data-a="close">Annuler</button><button type="button" class="btn btn-p" data-a="ppnewgo">Continuer</button></div>`);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, id = b.dataset.id;
+  if (a === 'pmat') ppOpen('interv', id);
+  else if (a === 'pmatch') ppOpen('chantier', b.dataset.dos);
+  else if (a === 'ppnew') ppNewModal();
+  else if (a === 'ppnewgo') { const v = ($('#pp-for') || {}).value || 't:'; const [k, x] = [v.slice(0, 1), v.slice(2)]; ppOpen(k === 'i' ? 'interv' : k === 'c' ? 'chantier' : 'tache', x); }
+  else if (a === 'ppadd') { const art = ppFindArt(($('#pp-art') || {}).value), q = Math.max(0, parseFloat(String(($('#pp-qte') || {}).value || '1').replace(',', '.')) || 0); if (!art) { toast('Article introuvable : choisissez-le dans la liste proposée.', true); return; } if (!q) return; ppGrab(); const ex = PRP.lignes.find(l => l.aid === art.id); if (ex) ex.qte = r3(ex.qte + q); else PRP.lignes.push({aid: art.id, ref: art.ref || '', desig: art.nom, qte: q}); ppDraw(); setTimeout(() => { const i = $('#pp-art'); if (i) i.focus(); }, 30); }
+  else if (a === 'ppdel') { ppGrab(); PRP.lignes.splice(+b.dataset.i, 1); ppDraw(); }
+  else if (a === 'ppsave') { if (needOn()) wr(() => ppSave(b.dataset.v === 'send')); }
+  else if (a === 'ppcancel') { if (!arm(b, 'Annuler la demande ?')) return; const p = byId(D.prepas, PRP && PRP.id); if (p) wr(async () => { await ctx.db.doc('prepas/' + p.id).update({statut: 'Annulée', maj: new Date().toISOString(), hist: ppHist(p, 'Annulée')}); PRP = null; closeModal(); toast('Demande annulée'); }); }
+  else if (a === 'ppedit') { const p = byId(D.prepas, id); if (p) { PRP = JSON.parse(JSON.stringify({...p, id: p.id})); ppDraw(); } }
+  else if (a === 'ppview') ppView(id);
+  else if (a === 'ppst') { if (needOn()) wr(() => ppStatut(id, b.dataset.v)); }
+  else if (a === 'pprecu') { if (needOn()) wr(() => ppRecu(id)); }
+  else if (a === 'ppbilan') { if (needOn()) wr(() => ppBilan(id)); }
+  else if (a === 'ppvalid') { if (needOn()) wr(() => ppValider(id)); }
+  else if (a === 'ppxadd') { const p = byId(D.prepas, id), art = ppFindArt(($('#pp-xart') || {}).value), q = Math.max(0, parseFloat(String(($('#pp-xq') || {}).value || '1').replace(',', '.')) || 0); if (!p || !art || !q) { toast('Choisissez un article dans la liste.', true); return; } const qu = ppVals('qu'), qret = ppVals('qret'); const lignes = (p.lignes || []).map((l, i) => ({...l, ...(qu[i] != null ? {qu: qu[i]} : {}), ...(qret[i] != null ? {qret: qret[i]} : {})})); lignes.push({aid: art.id, ref: art.ref || '', desig: art.nom, qte: 0, qp: 0, qr: 0, qu: q, qret: 0, extra: true}); wr(async () => { await ctx.db.doc('prepas/' + id).update({lignes}); p.lignes = lignes; ppView(id); }); }
+});
 
 /* ---------- Problèmes et besoins en matériel ---------- */
 const GRAV = ['Faible', 'Moyenne', 'Urgente'], GRB = {'Faible': 'b-info', 'Moyenne': 'b-warn', 'Urgente': 'b-bad'};
@@ -1617,7 +1765,7 @@ function vTechRetours() {
   const u = ctx.uid, P = D.problemes.filter(x => x.by === u).sort((a, b) => b.date.localeCompare(a.date)), B = D.besoins.filter(x => x.by === u).sort((a, b) => b.date.localeCompare(a.date));
   const pr = P.map(x => `<tr><td>${fdate(x.date)}</td><td class="font-semibold">${esc(x.titre)}<div class="text-xs text-mute">${esc(ivOf(x.interventionId).titre || '')}</div></td><td>${bd(x.gravite, GRB[x.gravite])}</td><td>${bd(x.statut, PRSB[x.statut])}${x.reponse ? `<div class="text-xs">${esc(x.reponse)}</div>` : ''}</td></tr>`).join('') || emptyRow(4, 'Aucun problème signalé.');
   const be = B.map(x => `<tr><td>${fdate(x.date)}</td><td>${esc(x.materiel).replace(/\n/g, '<br>')}<div class="text-xs text-mute">${esc(ivOf(x.interventionId).titre || '')}</div></td><td>${bd(x.urgence, x.urgence === 'Urgente' ? 'b-bad' : 'b-info')}</td><td>${bd(x.statut, BSB[x.statut])}${x.commande ? `<div class="text-xs text-mute">${esc(x.commande)}</div>` : ''}</td></tr>`).join('') || emptyRow(4, 'Aucune demande de matériel.');
-  return head('Problèmes & besoins', 'Signalez un problème ou demandez du matériel au bureau.', btn('tprob', 'Déclarer un problème', 'btn-o') + btn('tbes', 'Besoin en matériel')) +
+  return head('Mes demandes', 'Listes de matériel, besoins et problèmes : envoyez et suivez vos demandes.', btn('tprob', 'Déclarer un problème', 'btn-o') + btn('tbes', 'Autre besoin', 'btn-o') + btn('ppnew', 'Nouvelle liste de matériel')) + ppTechBlock() +
     `<h2 class="sec">Mes problèmes</h2>` + tbl('<th>Date</th><th>Problème</th><th>Gravité</th><th>Suite</th>', pr, 560) + `<h2 class="sec">Mes demandes de matériel</h2>` + tbl('<th>Date</th><th>Matériel</th><th>Urgence</th><th>Suite</th>', be, 560);
 }
 
@@ -4175,7 +4323,7 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- Sauvegarde complète : exporter / restaurer (fichier .json) ---------- */
-const BKCOLS = ['settings', 'counters', 'articles', 'fournisseurs', 'clients', 'prospects', 'dossiers', 'devis', 'factures', 'tickets', 'avoirs', 'recus', 'paiements', 'credits', 'remboursements', 'cmdclients', 'livraisons', 'regroupements', 'commandes', 'receptions', 'mouvements', 'sorties', 'inventaires', 'comptages', 'interventions', 'taches', 'problemes', 'besoins', 'journal', 'modeles', 'personnel', 'pointages', 'demandes', 'rh', 'rhformations', 'rhrecrut', 'depenses', 'facfourn', 'reglfourn', 'avoirsfourn', 'retoursfourn', 'prixhist', 'services', 'installateurs', 'points', 'formfab', 'propositions', 'rdv', 'agprefs', 'couts', 'caisse', 'clotures', 'contactsadm', 'historique', 'conflicts'];
+const BKCOLS = ['prepas', 'settings', 'counters', 'articles', 'fournisseurs', 'clients', 'prospects', 'dossiers', 'devis', 'factures', 'tickets', 'avoirs', 'recus', 'paiements', 'credits', 'remboursements', 'cmdclients', 'livraisons', 'regroupements', 'commandes', 'receptions', 'mouvements', 'sorties', 'inventaires', 'comptages', 'interventions', 'taches', 'problemes', 'besoins', 'journal', 'modeles', 'personnel', 'pointages', 'demandes', 'rh', 'rhformations', 'rhrecrut', 'depenses', 'facfourn', 'reglfourn', 'avoirsfourn', 'retoursfourn', 'prixhist', 'services', 'installateurs', 'points', 'formfab', 'propositions', 'rdv', 'agprefs', 'couts', 'caisse', 'clotures', 'contactsadm', 'historique', 'conflicts'];
 const BKPARAM = ['settings', 'modeles', 'personnel', 'contactsadm'];
 let BKFILE = null;
 function vSauvegarde() {
@@ -5169,7 +5317,7 @@ const MODULES = [
   {id: 'stats', label: 'Statistiques', icon: 'chart', roles: ['admin', 'commercial'], render: vStats},
   {sep: 'Espace technicien', id: 'tplanning', label: 'Mon planning', icon: 'cal', roles: ['technicien', 'admin', 'commercial'], render: vMonPlanning, badge: () => { const u = tid(); return u ? D.interventions.filter(x => (x.techIds || []).includes(u) && x.date === ds(1) && x.statut !== 'Annulée').length : 0; }},
   {id: 'tchantier', label: 'Suivi chantier', icon: 'folder', roles: ['technicien', 'admin', 'commercial'], render: vChantier},
-  {id: 'tretours', label: 'Problèmes & besoins', icon: 'wrench', roles: ['technicien'], render: vTechRetours},
+  {id: 'tretours', label: 'Mes demandes', icon: 'wrench', roles: ['technicien'], render: vTechRetours, badge: () => ppTodoTech().filter(p => ['Remise', 'Reçue'].includes(p.statut)).length},
   {sep: 'Ventes & gestion', id: 'vente', label: 'Vente comptoir', icon: 'cart', roles: ['admin', 'comptoir', 'commercial'], render: vVente},
   {id: 'tickets', label: 'Tickets & facture globale', icon: 'receipt', roles: ['admin', 'commercial', 'comptoir'], render: vTickets, badge: () => { const bs = billedSet(); return D.tickets.filter(t => t.statut !== 'Annulé' && !isBilled(t, bs)).length; }},
   {id: 'dossiers', label: 'Dossiers', icon: 'folder', roles: ['admin', 'commercial'], render: vDossiers},
@@ -5177,6 +5325,7 @@ const MODULES = [
   {id: 'avoirs', label: 'Avoirs', icon: 'doc', roles: ['admin', 'commercial'], render: vAvoirs},
   {id: 'devis', label: 'Devis', icon: 'doc', roles: ['admin', 'commercial', 'comptoir'], render: vDevis},
   {id: 'cmdclients', label: 'Commandes clients', icon: 'clip', roles: ['admin', 'commercial'], render: vCmdClients, badge: () => D.cmdclients.filter(c => ['En cours', 'Livrée partiellement'].includes(ccStatut(c))).length},
+  {id: 'prepas', label: 'Préparations matériel', icon: 'box', roles: ['admin', 'comptoir'], render: vPrepas, badge: () => ppTodoMag().length},
   {id: 'livraisons', label: 'Bons de livraison', icon: 'truck', roles: ['admin', 'commercial', 'comptoir'], render: vLivraisons, badge: () => D.livraisons.filter(b => b.statut === 'À facturer').length},
   {id: 'fidelite', label: 'Fidélité installateurs', icon: 'users', roles: ['admin'], render: vFidelite},
   {id: 'regroup', label: 'Factures regroupées', icon: 'clip', roles: ['admin', 'commercial', 'comptoir'], render: vRegroup, badge: () => D.regroupements.filter(r => r.statut === 'Ouvert').length},

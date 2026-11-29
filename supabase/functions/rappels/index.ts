@@ -63,6 +63,16 @@ function calc(D, nowUtc, pas = 5) {
       if (rs != null && rs > L.min - pas && rs <= L.min && (auj.length || taches.length)) { auj.sort((a, b) => (a.heure || '').localeCompare(b.heure || '')); out.push({u, key: 'j_' + u + '_' + L.date, titre: 'Aujourd\'hui dans votre agenda', corps: [auj.length ? auj.length + ' rendez-vous / intervention(s)' + (auj[0].heure ? ', premier \u00e0 ' + auj[0].heure : '') : '', taches.length ? taches.length + ' t\u00e2che(s) \u00e0 \u00e9ch\u00e9ance' : ''].filter(Boolean).join(' \u00b7 ')}); }
     }
   }
+  // Remarque 47 : listes de materiel (preparations) -> notification a chaque changement d'etat
+  const stf = Object.fromEntries((D.staff || []).map(x => [x.id, x])), isComp = u => { const x = stf[u] || {}; return x.role === 'comptoir' || (x.roles || []).includes('comptoir'); };
+  const admins = (((D.settings || []).find(x => x.id === 'company') || {}).agAdmins || []).map(a => a.uid);
+  for (const pp of D.prepas || []) {
+    if (!pp.maj || nowUtc.getTime() - Date.parse(pp.maj) > 864e5) continue;
+    const lbl = pp.ref || pp.dossier || 'intervention', st = pp.statut;
+    const dest = st === 'Envoy\u00e9e' || st === 'Bilan fait' ? users.filter(isComp) : st === 'Pr\u00eate' || st === 'Remise' || st === 'En pr\u00e9paration' ? [pp.by] : st === 'Cl\u00f4tur\u00e9e' && pp.ecart ? admins : [];
+    const msg = {'Envoy\u00e9e': 'Nouvelle liste de mat\u00e9riel \u00e0 pr\u00e9parer', 'Bilan fait': 'Bilan de mat\u00e9riel \u00e0 valider (facturation et retour)', 'En pr\u00e9paration': 'Votre mat\u00e9riel est en pr\u00e9paration', 'Pr\u00eate': 'Votre mat\u00e9riel est pr\u00eat', 'Remise': 'Mat\u00e9riel remis : d\u00e9clarez le re\u00e7u', 'Cl\u00f4tur\u00e9e': '\u00c9cart de mat\u00e9riel signal\u00e9'}[st];
+    for (const u of [...new Set(dest)]) if (u && users.includes(u) && msg) out.push({u, key: 'pp_' + pp.id + '_' + st + '_' + u, titre: msg, corps: lbl + (pp.ecart ? ' \u00b7 ' + pp.ecart : ''), url: st === 'Envoy\u00e9e' || st === 'Bilan fait' || st === 'Cl\u00f4tur\u00e9e' ? './#prepas' : './#tretours'});
+  }
   return out;
 }
 
@@ -71,7 +81,7 @@ Deno.serve(async req => {
   if (req.headers.get('x-casa-cle') !== Deno.env.get('CRON_SECRET')) return new Response('refus\u00e9', {status: 401});
   const sb = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
   webpush.setVapidDetails('mailto:contact@casa-elect.tn', Deno.env.get('VAPID_PUBLIC'), Deno.env.get('VAPID_PRIVATE'));
-  const D = {}; for (const c of ['rdv', 'interventions', 'taches', 'agprefs', 'pushsubs', 'personnel', 'pointages', 'rh', 'settings']) { const {data, error} = await sb.from('docs').select('id,data').eq('col', c); if (error) return new Response(error.message, {status: 500}); D[c] = data.map(r => ({id: r.id, ...r.data})); }
+  const D = {}; for (const c of ['rdv', 'interventions', 'taches', 'agprefs', 'pushsubs', 'personnel', 'pointages', 'rh', 'settings', 'prepas', 'staff']) { const {data, error} = await sb.from('docs').select('id,data').eq('col', c); if (error) return new Response(error.message, {status: 500}); D[c] = data.map(r => ({id: r.id, ...r.data})); }
   const envois = calc(D, new Date()); let n = 0;
   for (const e of envois) {
     const {data: deja} = await sb.from('docs').select('id').eq('col', 'pushlog').eq('id', e.key).maybeSingle(); if (deja) continue;
