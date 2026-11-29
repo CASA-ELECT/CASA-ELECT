@@ -47,8 +47,11 @@ function calc(D, nowUtc, pas = 5) {
     (D.interventions || []).forEach(i => { if (i.statut === 'Annul\u00e9e' || !(i.techIds || []).includes(u) || !i.date || i.date < addDay(L.date, -1) || i.date > addDay(L.date, 2)) return; const it = {k: 'interv', id: i.id, date: i.date, heure: i.heure, titre: i.titre, sous: [i.client, i.lieu].filter(Boolean).join(' \u00b7 '), C: rapCodes(null, P)}; items.push(it); if (i.date === L.date) auj.push(it); });
     // Remarque 44 : rappel de pointage de sortie (9 h apres l'entree, puis a 21 h), meme pendant les heures calmes
     const pt = (((D.pointages || []).find(x => x.id === u) || {}).days || {})[L.date];
-    if (pt && pt.d && !pt.f) { const st = toMin(pt.d);
-      if (st != null) for (const [k, at] of [['ps1', st + 540], ['ps2', 1260]]) if (at > L.min - pas && at <= L.min && !(k === 'ps2' && st + 540 > 1260 && st + 540 - 1260 < 30)) out.push({u, key: k + '_' + u + '_' + L.date, titre: 'Pointage de sortie', corps: 'Vous \u00eates toujours point\u00e9 depuis ' + pt.d + '. N\'oubliez pas de pointer votre sortie (heure r\u00e9elle \u00e0 confirmer).', url: './#dash'}); }
+    if (pt && pt.d && !pt.f) { const st = toMin(pt.d), gaps = (pt.gaps || []).reduce((t, g) => t + Math.max(0, (toMin(g.d) || 0) - (toMin(g.f) || 0)), 0);
+      // Remarque 46 : rappel 30 min apres la sortie prevue (horaires generaux ou personnels), sinon 9 h de travail apres l'entree (horaires libres)
+      const r = (D.rh || []).find(x => x.id === u) || {}, S = (D.settings || []).find(x => x.id === 'company') || {}, dow = new Date(L.date + 'T12:00:00Z').getUTCDay(), src = r.horMode === 'perso' ? r : S, hf = r.horMode === 'libre' || dow === 0 ? null : toMin(dow === 6 ? src.hSorSam : src.hSor);
+      const r1 = hf != null ? hf + 30 : st + 540 + gaps;
+      if (st != null) for (const [k, at] of [['ps1', r1], ['ps2', 1260]]) if (at > L.min - pas && at <= L.min && !(k === 'ps1' && r1 >= 1260)) out.push({u, key: k + '_' + u + '_' + L.date, titre: 'Pointage de sortie', corps: 'Vous \u00eates toujours point\u00e9 depuis ' + pt.d + '. N\'oubliez pas de pointer votre sortie (heure r\u00e9elle \u00e0 confirmer).', url: './#dash'}); }
     const taches = (D.taches || []).filter(t => t.echeance === L.date && !['Termin\u00e9e', 'Faite'].includes(t.statut) && t.assigne && t.assigne.toLowerCase().trim() === nomOf[u]);
     if (!quiet(P, L.min)) {
       for (const it of items) for (const c of it.C) {
@@ -68,7 +71,7 @@ Deno.serve(async req => {
   if (req.headers.get('x-casa-cle') !== Deno.env.get('CRON_SECRET')) return new Response('refus\u00e9', {status: 401});
   const sb = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
   webpush.setVapidDetails('mailto:contact@casa-elect.tn', Deno.env.get('VAPID_PUBLIC'), Deno.env.get('VAPID_PRIVATE'));
-  const D = {}; for (const c of ['rdv', 'interventions', 'taches', 'agprefs', 'pushsubs', 'personnel', 'pointages']) { const {data, error} = await sb.from('docs').select('id,data').eq('col', c); if (error) return new Response(error.message, {status: 500}); D[c] = data.map(r => ({id: r.id, ...r.data})); }
+  const D = {}; for (const c of ['rdv', 'interventions', 'taches', 'agprefs', 'pushsubs', 'personnel', 'pointages', 'rh', 'settings']) { const {data, error} = await sb.from('docs').select('id,data').eq('col', c); if (error) return new Response(error.message, {status: 500}); D[c] = data.map(r => ({id: r.id, ...r.data})); }
   const envois = calc(D, new Date()); let n = 0;
   for (const e of envois) {
     const {data: deja} = await sb.from('docs').select('id').eq('col', 'pushlog').eq('id', e.key).maybeSingle(); if (deja) continue;
