@@ -180,7 +180,7 @@ body.ptlock #sb,body.ptlock .sr,body.ptlock #shade{display:none!important}body.p
     <div class="top-in gut">
       <button type="button" class="ib burger" data-a="menu" aria-label="Ouvrir le menu"><span data-ic="menu"></span></button>
       <div class="sr"><span data-ic="search"></span><input id="q" type="search" placeholder="Rechercher..." aria-label="Recherche" autocomplete="off"></div>
-      <button type="button" id="net" class="pill on" data-a="sync"></button>
+      <button type="button" id="net" class="pill on" data-a="sync"></button><button type="button" id="ptout" class="btn btn-p btn-sm" data-a="pend" hidden></button>
       <div class="flex items-center gap-2"><span id="av" class="av">?</span><div class="hidden md:block leading-tight"><div id="me-name" class="font-semibold text-[13px]"></div><div id="me-role" class="text-xs text-mute"></div></div></div>
     </div>
   </header>
@@ -5230,10 +5230,12 @@ function render(soft) {
   if (!ctx.ready) return;
   if (!ctx.db) { $('#nav').innerHTML = ''; $('#view').innerHTML = head('Base partagée indisponible', 'Cette vue ne peut pas utiliser la base de données.') + '<div class="banner bad">Ouvrez la page depuis son lien dans Claude, connecté à votre compte.</div>'; return; }
   if (!role) { $('#nav').innerHTML = ''; $('#view').innerHTML = vAccess(); return; }
+  { const po = $('#ptout'); if (po) po.hidden = true; }
   if (!ctx.admin && mtOn()) { document.body.classList.add('ptlock'); closeMenu(); closeModal(); $('#nav').innerHTML = ''; $('#view').innerHTML = vMaint(); return; }
   if (ctx.admin && mtOn()) $('#banner').insertAdjacentHTML('beforeend', `<div class="banner bad" style="margin-bottom:.6rem">Mode maintenance activé : les employés sont bloqués. <button type="button" class="btn btn-p btn-sm" data-a="mtoff">Rouvrir l'application</button></div>`);
   if (ptLocked()) { document.body.classList.add('ptlock'); closeMenu(); $('#nav').innerHTML = ''; $('#view').innerHTML = vPtLock(); return; }
   document.body.classList.remove('ptlock'); $('#banner').insertAdjacentHTML('beforeend', ptBanner());
+  { const po = $('#ptout'), pe = !ctx.admin && ctx.uid ? ptDays(ctx.uid)[ds()] : null; if (po) { po.hidden = !(pe && pe.d && !pe.f); if (!po.hidden) po.innerHTML = ic('check') + 'Pointer ma sortie'; } }
   const mods = MODULES.filter(m => modOk(m));
   if (!mods.some(m => m.id === cur)) cur = mods[0].id;
   $('#nav').innerHTML = mods.map(m => { const c = m.badge ? m.badge() : 0; return (m.sep ? `<div class="nav-sep">${m.sep}</div>` : '') + `<button type="button" class="mi ${m.id === cur ? 'on' : ''}" data-a="go" data-go="${m.id}"${m.id === cur ? ' aria-current="page"' : ''}>${ic(m.icon)}<span class="min-w-0 flex-1 truncate">${m.label}</span>${c ? `<span class="nb ${m.id === 'recus' ? 'red' : ''}">${c}</span>` : ''}</button>`; }).join('');
