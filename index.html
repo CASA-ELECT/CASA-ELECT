@@ -411,7 +411,7 @@ async function createRecu(p) {
   return withLock(async () => {
     const a = await alloc('rec', ['RC'], 'RC', 'recus');
     const doc = {type: 'RC', numero: a.numero, seq: a.seq, annee: a.y, date: p.date || ds(), client: {nom: p.client}, intervention: p.intervention, dossier: p.dossier || '', montant: r3(p.montant), mode: p.mode, note: p.note || '',
-      statut: 'À facturer', reverse: false, by: ctx.uid || '', at: new Date().toISOString(), ...(p.provisoire ? {provisoire: p.provisoire} : {}), ...(p.opId ? {opId: p.opId} : {})};
+      statut: p.statut || 'À facturer', reverse: false, by: ctx.uid || '', at: new Date().toISOString(), ...(p.extra || {}), ...(p.provisoire ? {provisoire: p.provisoire} : {}), ...(p.opId ? {opId: p.opId} : {})};
     await ctx.db.doc('recus/' + a.id).set(doc); await a.cref.set({last: a.seq});
     return {id: a.id, numero: a.numero, doc, conf: []};
   });
@@ -534,7 +534,7 @@ function coordLines(S) {
 function remTot(L) { let ht = 0, ttc = 0; (L || []).forEach(l => { const q = +l.qte || 0, pu = +l.pu || 0, k = 1 + (+l.tva || 0) / 100; const r = l.arr ? -q * pu : q * pu * (+l.rem || 0) / 100; if (r > 0) { ht += r; ttc += r * k; } }); return {ht: r3(ht), ttc: r3(ttc)}; }
 function docHtml(d) {
   const S = cfg(), ty = d.type, cl0 = d.client || {}, kc = (D.clients || []).find(c => normS(c.nom) === normS(cl0.nom || '')) || {}, cl = {...cl0, mf: cl0.mf || kc.mf || '', adresse: (!cl0.adresse || cl0.adresse === kc.adresse) ? (adrFull(kc) || cl0.adresse || '') : cl0.adresse, tel: cl0.tel || kc.tel || ''}, t = d.totals || calc(d.lignes || [], ty === 'DV' || ty === 'BC' ? 'FT' : ty, S);
-  const title = {FC: 'FACTURE', FT: 'FACTURE', DV: 'DEVIS', RC: 'REÇU', AV: 'AVOIR', TC: 'TICKET DE CAISSE', BC: 'BON DE COMMANDE', BL: 'BON DE LIVRAISON', CC: 'COMMANDE CLIENT', RF: 'BON DE RETOUR FOURNISSEUR'}[ty] || 'DOCUMENT';
+  const title = d.source === 'interv' && ty === 'RC' ? 'REÇU DE PAIEMENT' : {FC: 'FACTURE', FT: 'FACTURE', DV: 'DEVIS', RC: 'REÇU', AV: 'AVOIR', TC: 'TICKET DE CAISSE', BC: 'BON DE COMMANDE', BL: 'BON DE LIVRAISON', CC: 'COMMANDE CLIENT', RF: 'BON DE RETOUR FOURNISSEUR'}[ty] || 'DOCUMENT';
   const dos = d.dossier ? (D.dossiers || []).find(x => x.numero === d.dossier) : null, L = d.lignes || [], RT = remTot(L);
   const PCOL = ['#e5e7eb', '#3f3f46', '#15803d', '#c2410c', '#9f1239', '#0f766e', '#1d4ed8'], pc = PCOL.includes(cfg().docColor) ? cfg().docColor : '#e5e7eb', light = pc === '#e5e7eb';
   let h = '<div class="paper" style="--pc:' + pc + (light ? ';--pt:#111827;--pd:#374151' : '') + '">';
@@ -548,7 +548,7 @@ function docHtml(d) {
   if (regName(d)) refs.push('<b>Regroupement :</b> ' + esc(regName(d)));
   if (d.dossier) refs.push('<b>Dossier :</b> ' + esc(d.dossier) + (dos && dos.lieu ? '<br>' + esc(dos.lieu) : ''));
   if (d.mois) refs.push('<b>Facture globale</b> des tickets de caisse de ' + esc(monthLabel(d.mois)) + ' (' + (d.ticketIds || []).length + ' tickets)');
-  if (ty === 'RC') refs.push('<b>Mode de paiement :</b> ' + esc(d.mode));
+  if (ty === 'RC') refs.push('<b>Mode de paiement :</b> ' + esc(d.mode) + (d.chq && (d.chq.num || d.chq.banque) ? ' n° ' + esc(d.chq.num || '') + (d.chq.banque ? ' · ' + esc(d.chq.banque) : '') : ''));
   if (d.tkNums && d.tkNums.length) refs.push('<b>Tickets de caisse :</b> ' + d.tkNums.map(esc).join(', '));
   if (ty === 'AV' && d.ticketNumero) refs.push('<b>Ticket d\'origine :</b> ' + esc(d.ticketNumero) + (d.motif ? '<br><b>Motif :</b> ' + esc(d.motif) : ''));
   if (ty === 'AV' && d.factureNumero) refs.push('<b>Facture d\'origine :</b> ' + esc(d.factureNumero) + (d.motif ? '<br><b>Motif :</b> ' + esc(d.motif) : ''));
@@ -562,7 +562,7 @@ function docHtml(d) {
   if (box2) h += `<div class="meta">${box2}</div>`;
   if (ty === 'RC') {
     h += `<div class="box" style="margin:16px 0"><h4>Somme reçue</h4><div class="amt">${fmt(d.montant)}</div><div>Reçu de <b>${esc(cl.nom)}</b> au titre de : ${esc(d.intervention)}.</div>${d.note ? `<div class="note">${esc(d.note)}</div>` : ''}</div>
-      <div class="sign"><div>Signature du technicien</div><div>Signature du client</div></div><div class="note">Ce reçu n'est pas une facture. La facture sera établie par le service commercial.</div>`;
+      <div class="sign"><div>Signature du technicien</div><div>Signature du client</div></div><div class="note">${d.source === 'interv' ? 'Ce reçu de paiement n\'est pas une facture. Le montant reçu sera déduit de la facture des travaux.' : 'Ce reçu n\'est pas une facture. La facture sera établie par le service commercial.'}</div>`;
   } else if (ty === 'BC') {
     h += `<table><thead><tr><th>Code article</th><th>Désignation</th><th class="r">Quantité</th></tr></thead><tbody>${L.map(l => { const a = l.aid && (D.articles || []).find(x => x.id === l.aid); return `<tr><td>${esc((a && a.ref) || '')}</td><td>${esc(l.desig)}</td><td class="r">${l.qte}${a && a.unite === 'm' ? ' m' : ''}</td></tr>`; }).join('')}</tbody></table>${d.note ? `<p style="margin-top:10px"><b>Remarque :</b> ${esc(d.note)}</p>` : ''}<div class="sign"><div>Bon pour commande (cachet et signature)</div><div>Accusé de réception du fournisseur</div></div>`;
   } else if (ty === 'RF') {
@@ -633,7 +633,7 @@ function vDash() {
   if (can('admin', 'commercial', 'comptoir')) cards.push(kpi('Ventes comptoir du jour', fmt(caJ), tj.length + ' ticket(s), ' + fcj.length + ' facture(s) FC', 'cart', 't-ok'));
   if (can('admin', 'commercial')) { const bs = billedSet(), td = D.tickets.filter(t => t.statut !== 'Annulé' && !isBilled(t, bs)); cards.push(kpi('Tickets à facturer', td.length, fmt(td.reduce((s, t) => s + t.totals.ttc, 0)) + ' à regrouper en facture globale', 'receipt', td.length ? 't-warn' : 't-ok')); }
   if (can('admin', 'commercial')) cards.push(kpi('Facturé ce mois', fmt(caM), mois.length + ' facture(s)', 'doc', 't-info'));
-  cards.push(kpi('Reçus à facturer', aF.length, late.length ? late.length + ' en retard de plus de ' + S.delaiAlerte + ' jours' : 'Aucun retard', 'clip', late.length ? 't-bad' : 't-warn'));
+  if (role === 'technicien') { const M = encMine(); cards.push(kpi('Argent à remettre', fmt(r3(M.reduce((t, r) => t + (+r.montant || 0), 0))), M.length ? M.length + ' encaissement(s) à remettre au magasin' : 'Rien à remettre', 'euro', M.length ? 't-warn' : 't-ok')); } else cards.push(kpi('Reçus à facturer', aF.length, late.length ? late.length + ' en retard de plus de ' + S.delaiAlerte + ' jours' : 'Aucun retard', 'clip', late.length ? 't-bad' : 't-warn'));
   cards.push(kpi('En attente de synchro', Q.length, OFF ? 'Mode hors ligne simulé actif' : 'Tout est synchronisé', OFF ? 'wifioff' : 'wifi', Q.length ? 't-warn' : 't-ok'));
   if (can('admin', 'commercial')) { const n = new Date(), pd = new Date(n.getFullYear(), n.getMonth() - 1, 1), pm = pd.getFullYear() + '-' + pad(pd.getMonth() + 1), bs = billedSet(), late = D.tickets.filter(t => t.statut !== 'Annulé' && t.date.slice(0, 7) === pm && !isBilled(t, bs)); if (late.length) h += `<div class="banner" style="display:flex;justify-content:space-between;gap:.75rem;align-items:center;flex-wrap:wrap"><span>La facture globale de ${esc(monthLabel(pm))} n'est pas encore créée (${late.length} tickets, ${fmt(late.reduce((s, t) => s + t.totals.ttc, 0))}).</span>${smb('gotickets', 'Créer la facture globale', 'btn-o', 'data-m="' + pm + '"')}</div>`; }
   h += `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">${cards.join('')}</div>`;
@@ -716,14 +716,14 @@ function vRecus() {
   if (FILT.recu === 'afacturer') L = L.filter(r => r.statut === 'À facturer');
   const rows = L.map(r => {
     const late = r.statut === 'À facturer' && daysAgo(r.date) >= S.delaiAlerte;
-    return `<tr class="fi"><td class="font-semibold">${esc(r.numero)}${r.provisoire ? `<div class="text-xs text-mute">${esc(r.provisoire)}</div>` : ''}</td><td>${fdate(r.date)}</td><td>${esc(cname(r))}</td><td>${esc(r.intervention)}</td><td class="num font-semibold">${fmt(r.montant)}</td><td>${esc(r.mode)}</td><td>${bd(r.statut)}${late ? ' ' + bd('En retard', 'b-bad') : ''}${r.factureNumero ? `<div class="text-xs text-mute">${esc(r.factureNumero)}</div>` : ''}</td><td>${r.mode === 'Espèces' ? (boss ? `<button type="button" class="bd cy ${r.reverse ? 'b-ok' : 'b-warn'}" data-a="recurev" data-id="${r.id}" title="Cliquer pour changer">${r.reverse ? 'Reversé' : 'À reverser'}</button>` : bd(r.reverse ? 'Reversé' : 'À reverser', r.reverse ? 'b-ok' : 'b-warn')) : '<span class="text-mute">—</span>'}</td><td><div class="acts">${smb('viewdoc', 'Voir', 'btn-o', 'data-k="recu" data-id="' + r.id + '"', 'eye')}${boss && r.statut === 'À facturer' ? smb('recuToFT', 'Facturer (FT)', 'btn-ok', 'data-id="' + r.id + '"') : ''}</div></td></tr>`;
+    return `<tr class="fi"><td class="font-semibold">${esc(r.numero)}${r.provisoire ? `<div class="text-xs text-mute">${esc(r.provisoire)}</div>` : ''}</td><td>${fdate(r.date)}</td><td>${esc(cname(r))}</td><td>${esc(r.intervention)}</td><td class="num font-semibold">${fmt(r.montant)}</td><td>${esc(r.mode)}</td><td>${bd(r.statut)}${late ? ' ' + bd('En retard', 'b-bad') : ''}${r.factureNumero ? `<div class="text-xs text-mute">${esc(r.factureNumero)}</div>` : ''}</td><td>${encAremettre(r) || r.reverse ? (can('admin', 'commercial', 'comptoir') ? `<button type="button" class="bd cy ${r.reverse ? 'b-ok' : 'b-warn'}" data-a="recurev" data-id="${r.id}" title="${r.reverse ? 'Remis au magasin' : 'Confirmer la réception de l\'argent'}">${r.reverse ? 'Remis' + (r.reverseLe ? ' le ' + fdate(r.reverseLe.slice(0, 10)) : '') : 'À remettre'}</button>` : bd(r.reverse ? 'Remis' : 'À remettre', r.reverse ? 'b-ok' : 'b-warn')) : '<span class="text-mute">—</span>'}</td><td><div class="acts">${smb('viewdoc', 'Voir', 'btn-o', 'data-k="recu" data-id="' + r.id + '"', 'eye')}${boss && r.statut === 'À facturer' ? smb('recuToFT', 'Facturer (FT)', 'btn-ok', 'data-id="' + r.id + '"') : ''}</div></td></tr>`;
   }).join('') || emptyRow(9, 'Aucun reçu.');
   const sel = `<select class="in" style="width:auto" data-a="filt" data-f="recu"><option value="tous"${FILT.recu === 'tous' ? ' selected' : ''}>Tous les reçus</option><option value="afacturer"${FILT.recu === 'afacturer' ? ' selected' : ''}>À facturer</option></select>`;
   let h = head('Reçus', mine ? 'Vos reçus remis aux clients. La facture est établie par le service commercial.' : 'Le technico-commercial transforme chaque reçu en facture FT.', sel + btn('newrecu', 'Nouveau reçu')) + tbl('<th>N°</th><th>Date</th><th>Client</th><th>Intervention</th><th class="num">Montant</th><th>Mode</th><th>Statut</th><th>Caisse</th><th></th>', rows, 960);
-  if (boss) {
-    const by = {}; D.recus.filter(r => r.mode === 'Espèces' && !r.reverse).forEach(r => { by[r.by] = by[r.by] || {n: 0, s: 0}; by[r.by].n++; by[r.by].s = r3(by[r.by].s + r.montant); });
+  if (can('admin', 'commercial', 'comptoir')) {
+    const A = (D.recus || []).filter(encAremettre), by = {}; A.forEach(r => { (by[r.by] = by[r.by] || []).push(r); });
     ensureNames(Object.keys(by));
-    h += `<section class="card"><div class="bh"><h2>Espèces à reverser par technicien</h2></div><ul class="blist">${Object.keys(by).map(k => `<li class="row"><span class="font-medium">${esc(nameOf(k))}</span><span class="font-bold tnum">${fmt(by[k].s)} <span class="text-xs text-mute font-normal">(${by[k].n} reçu(s))</span></span></li>`).join('') || '<li class="text-center text-mute text-sm py-6">Aucune somme à reverser.</li>'}</ul></section>`;
+    h += `<section class="card" id="argtech"><div class="bh"><h2>Argent chez les techniciens (à remettre)</h2></div>${Object.keys(by).map(k => `<div style="padding:.5rem 1rem"><div class="flex justify-between"><b>${esc(nameOf(k) || '')}</b><b class="tnum">${fmt(r3(by[k].reduce((t, r) => t + (+r.montant || 0), 0)))}</b></div>${tbl('<th>Reçu</th><th>Date</th><th>Client</th><th>Mode</th><th class="num">Montant</th><th></th>', by[k].map(r => `<tr><td>${esc(r.numero)}</td><td>${fdate(r.date)}</td><td>${esc(cname(r))}</td><td>${esc(r.mode)}${r.chq && r.chq.num ? ' n° ' + esc(r.chq.num) : ''}${r.photo ? ` <button type="button" class="lk text-xs" data-a="encphoto" data-id="${r.id}">photo</button>` : ''}</td><td class="num">${fmt(r.montant)}</td><td>${smb('recurev', 'Reçu du technicien', 'btn-p', 'data-id="' + r.id + '"')}</td></tr>`).join(''), 620)}</div>`).join('') || '<div class="text-center text-mute text-sm py-6">Aucun argent à remettre.</div>'}</section>`;
   }
   return h;
 }
@@ -1485,7 +1485,9 @@ function vTaches() {
 }
 
 /* ---------- Recouvrement ---------- */
-function paidOf(x, kind = 'fact') { return r3(D.paiements.filter(p => !p.annule && ((p.docId === x.id && p.kind === kind) || (kind === 'fact' && p.factureId === x.id))).reduce((s, p) => s + p.montant, 0) + (x.recuId ? ((byId(D.recus, x.recuId) || {}).montant || 0) : 0) + (kind === 'fact' ? tkPaidForInv(x) + (+x.avoirTotal || 0) : (+x.avoirTotal || 0))); }
+function paidOf(x, kind = 'fact') { return r3(encForFact(x, kind) + D.paiements.filter(p => !p.annule && ((p.docId === x.id && p.kind === kind) || (kind === 'fact' && p.factureId === x.id))).reduce((s, p) => s + p.montant, 0) + (x.recuId ? ((byId(D.recus, x.recuId) || {}).montant || 0) : 0) + (kind === 'fact' ? tkPaidForInv(x) + (+x.avoirTotal || 0) : (+x.avoirTotal || 0))); }
+/* Remarque 54 : argent encaissé chez le client (fiche d'intervention) déduit de la facture faite depuis le BL de l'intervention */
+function encForFact(x, kind) { if (kind !== 'fact' || !x || !(x.blIds || []).length) return 0; const iv = new Set(x.blIds.map(b => (byId(D.livraisons, b) || {}).interventionId).filter(Boolean)); return iv.size ? (D.recus || []).filter(r => r.source === 'interv' && iv.has(r.ivId) && !/^Annul/.test(r.statut || '')).reduce((t, r) => t + (+r.montant || 0), 0) : 0; }
 async function addPay(kind, x, montant, mode, date, note, extra) { if (!(montant > 0)) return; if (mode === CREDIT) { const cl = ((x.client || {}).nom || '').trim(); if (!cl) throw new Error('Client inconnu : le crédit client ne peut pas être utilisé.'); if (montant > creditSolde(cl) + 0.0005) throw new Error('Crédit disponible insuffisant (' + fmt(creditSolde(cl)) + ').'); await creditMove(cl, -montant, 'Paiement ' + (x.numero || ''), x.numero); } const p = {...(extra || {}), kind, docId: x.id, ...(kind === 'fact' ? {factureId: x.id} : {}), numero: x.numero, dossier: x.dossier || '', montant: r3(montant), date: date || ds(), mode: mode || 'Espèces', note: note || '', ...stamp()}; D.paiements.push({id: 'tmp' + uid(), ...p}); await ctx.db.doc('paiements/' + uid()).set(p); }
 const payBadge = (x, kind) => { if (kind === 'tic' ? !x.suivi || x.statut === 'Annulé' : x.statut === 'Annulée' || (x.type === 'FC' && ['comptoir', 'globale'].includes(x.source) && !x.suivi)) return ''; const du = kind === 'tic' ? x.totals.ttc : (x.totals.net != null ? x.totals.net : x.totals.ttc), pay = paidOf(x, kind), re = r3(du - pay); return re <= 0.0005 ? bd('Payé', 'b-ok') : pay > 0 ? bd('Reste ' + fmt(re), 'b-warn') : bd('Impayé', 'b-info'); };
 function recouvList() {
@@ -1860,11 +1862,21 @@ function ivFicheOpen(id) {
   if (ivLocked(x)) { intCR(x); toast('Intervention terminée : seul le responsable peut modifier la fiche.'); return; }
   const rec = pp && ['Reçue', 'Bilan fait'].includes(pp.statut) ? pp.lignes.filter(l => !l.extra && (+l.qr || 0) > 0).map(l => ({aid: l.aid, ref: l.ref, desig: l.desig, qr: +l.qr, qu: f.mat ? ((f.mat.find(m => m.aid === l.aid && !m.extra) || {}).qu ?? +l.qr) : +l.qr})) : [];
   FIV = {id, arrivee: f.arrivee || hmOf(c.d), depart: f.depart || hmOf(c.f), travaux: f.travaux || '', observations: f.observations || '', resultat: f.resultat || 'Terminée', client: f.client || '',
+    enc: (() => { const r = encOfIv(id); return r ? {id: r.id, montant: r.montant, mode: r.mode, num: (r.chq || {}).num || '', banque: (r.chq || {}).banque || '', photo: r.photo || '', rev: !!r.reverse, numero: r.numero} : {montant: '', mode: 'Espèces', num: '', banque: '', photo: ''}; })(),
     mat: [...rec, ...((f.mat || []).filter(m => m.extra).map(m => ({...m})))], taches: (f.taches || (x.taches || []).map(t => ({...t, st: 'Réalisée', note: ''}))).map(t => ({...t})), ppId: pp ? pp.id : '', ppSt: pp ? pp.statut : ''};
   ivFicheDraw();
 }
+const encOfIv = id => (D.recus || []).find(r => r.source === 'interv' && r.ivId === id && !/^Annul/.test(r.statut || ''));
+function encFiche(F) {
+  const E = F.enc || {};
+  if (E.rev) return `<h3 class="sec" style="margin-top:.8rem">Encaissement chez le client</h3><div class="text-sm">${fmt(E.montant)} · ${esc(E.mode)} — <b style="color:#059669">remis au magasin</b> ${smb('viewdoc', 'Reçu de paiement', 'btn-o', 'data-k="recu" data-id="' + E.id + '"')}</div>`;
+  return `<h3 class="sec" style="margin-top:.8rem">Encaissement chez le client <span class="text-xs text-mute" style="font-weight:400">(si le client vous a payé)</span></h3><div class="grid grid-cols-2 gap-3"><div><label class="lb" for="fv-em">Montant reçu (DT)</label><input class="in" type="number" min="0" step="any" id="fv-em" value="${E.montant === '' ? '' : esc(String(E.montant))}" placeholder="0"></div><div><label class="lb" for="fv-emo">Mode</label><select class="in" id="fv-emo">${['Espèces', 'Chèque', 'Virement'].map(m => `<option${m === E.mode ? ' selected' : ''}>${m}</option>`).join('')}</select></div><div><label class="lb" for="fv-enum">N° du chèque</label><input class="in" id="fv-enum" value="${esc(E.num || '')}"></div><div><label class="lb" for="fv-eban">Banque</label><input class="in" id="fv-eban" value="${esc(E.banque || '')}"></div></div><div class="flex flex-wrap items-center gap-2" style="margin-top:.4rem"><label class="btn btn-o btn-sm" style="cursor:pointer">📷 Photo du chèque<input type="file" accept="image/*" capture="environment" id="fv-eph" hidden></label>${E.photo ? '<span class="text-xs" style="color:#059669">photo jointe ✓</span>' : ''}${E.id ? smb('viewdoc', 'Reçu de paiement ' + (E.numero || ''), 'btn-o', 'data-k="recu" data-id="' + E.id + '"') : ''}</div><p class="hint">L'argent reste sous votre responsabilité (indicateur orange) jusqu'à ce que le magasin confirme l'avoir reçu. Le montant sera déduit de la facture.</p>`;
+}
+document.addEventListener('change', e => { if (e.target.id !== 'fv-eph' || !e.target.files[0] || !FIV) return; const f = e.target.files[0], rd = new FileReader(); rd.onload = () => { const img = new Image(); img.onload = () => { const k = Math.min(1, 1100 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); let out = c.toDataURL('image/jpeg', .7); if (out.length > 200000) out = c.toDataURL('image/jpeg', .5); ivFicheGrab(); FIV.enc.photo = out; ivFicheDraw(); toast('Photo du chèque jointe'); }; img.src = rd.result; }; rd.readAsDataURL(f); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-a="encphoto"]'); if (!b) return; const r = byId(D.recus, b.dataset.id); if (r && r.photo) { pushModal(); showModal('Chèque · ' + r.numero, `<img src="${r.photo}" alt="Photo du chèque" style="max-width:100%;border-radius:.5rem"><div class="flex justify-end mt-3"><button type="button" class="btn btn-p" data-a="close">Fermer</button></div>`); } });
 function ivFicheGrab() {
-  const F = FIV; if (!F) return; ['arrivee', 'depart', 'travaux', 'observations', 'resultat', 'client'].forEach(k => { const el = document.getElementById('fv-' + k); if (el) F[k] = el.value; });
+  const F = FIV; if (!F) return;
+  if (F.enc && !F.enc.rev) { const g = i => document.getElementById(i); if (g('fv-em')) { F.enc.montant = g('fv-em').value === '' ? '' : Math.max(0, parseFloat(String(g('fv-em').value).replace(',', '.')) || 0); F.enc.mode = g('fv-emo').value; F.enc.num = g('fv-enum').value.trim(); F.enc.banque = g('fv-eban').value.trim(); } } ['arrivee', 'depart', 'travaux', 'observations', 'resultat', 'client'].forEach(k => { const el = document.getElementById('fv-' + k); if (el) F[k] = el.value; });
   $$('[data-fvm]').forEach(el => { const m = F.mat[+el.dataset.fvm]; if (m) m.qu = Math.max(0, parseFloat(String(el.value).replace(',', '.')) || 0); });
   $$('[data-fvt]').forEach(el => { const t = F.taches[+el.dataset.fvt]; if (t) t.st = el.value; });
   $$('[data-fvn]').forEach(el => { const t = F.taches[+el.dataset.fvn]; if (t) t.note = el.value; });
@@ -1880,6 +1892,7 @@ function ivFicheDraw() {
     <div class="flex gap-2" style="margin-top:.4rem"><input class="in" id="fv-tin" list="fv-tdl" placeholder="Ajouter une autre tâche…" style="flex:1;min-width:0"><button type="button" class="btn btn-o btn-sm" data-a="fvtadd">${ic('plus')}Ajouter</button></div><datalist id="fv-tdl">${ivtOpts().map(t => `<option value="${esc(tech ? t.nom : ivtLbl(t))}"></option>`).join('')}</datalist>
     <h3 class="sec" style="margin-top:.8rem">Matériel</h3>${pend}<div class="tw"><table class="tbl"><thead><tr><th>Article</th><th>Reçu</th><th>Utilisé</th><th></th></tr></thead><tbody>${matRows}</tbody></table></div>
     <div class="flex gap-2" style="margin-top:.4rem"><input class="in" id="fv-ain" list="fv-adl" placeholder="Ajouter un article utilisé (pris au magasin)…" style="flex:1;min-width:0"><input class="in" id="fv-aq" type="number" min="0" step="any" value="1" style="width:4.6rem"><button type="button" class="btn btn-o btn-sm" data-a="fvaadd">${ic('plus')}Ajouter</button></div><datalist id="fv-adl">${(D.articles || []).filter(a => a.actif !== false).map(a => `<option value="${esc(tech ? a.nom : (a.ref ? a.ref + ' · ' : '') + a.nom)}"></option>`).join('')}</datalist>
+    ${encFiche(F)}
     <label class="lb" style="margin-top:.8rem" for="fv-travaux">Travaux réalisés / compte rendu</label><textarea class="in" rows="2" id="fv-travaux">${esc(F.travaux)}</textarea>
     <label class="lb" for="fv-observations">Observations</label><textarea class="in" rows="2" id="fv-observations">${esc(F.observations)}</textarea>
     <div class="grid grid-cols-2 gap-3"><div><label class="lb" for="fv-resultat">Résultat</label><select class="in" id="fv-resultat">${Object.keys(FRES).map(r => `<option${r === F.resultat ? ' selected' : ''}>${r}</option>`).join('')}</select></div><div><label class="lb" for="fv-client">Réceptionné par (client)</label><input class="in" id="fv-client" value="${esc(F.client)}"></div></div>
@@ -1906,7 +1919,13 @@ async function ivFicheSave(valid) {
     if (moins.length) setTimeout(() => toast('Quantité réduite après facturation : corrigez le BL ' + ((x.facturation || {}).blNum || '') + ' à la main → ' + moins.join(', '), true), 1500);
     if (x.fiche && x.fiche.valide) fiche.modifs = [...((x.fiche || {}).modifs || []), {at: new Date().toISOString(), by: ctx.uid || ''}];
   }
+  const E = F.enc || {}, em = r3(+E.montant || 0);
+  if (E.mode === 'Chèque' && em > 0 && !E.num && !E.rev) { toast('Indiquez le n° du chèque.', true); return; }
   await ctx.db.doc('interventions/' + F.id).update(up);
+  if (!E.rev) { const chq = E.mode === 'Chèque' ? {num: E.num, banque: E.banque} : null, note = '';
+    if (E.id && em > 0) await ctx.db.doc('recus/' + E.id).update({montant: em, mode: E.mode, chq, photo: E.photo || '', client: {nom: x.client || ''}, intervention: x.titre || '', maj: new Date().toISOString()});
+    else if (E.id && !(em > 0)) await ctx.db.doc('recus/' + E.id).update({statut: 'Annulé', maj: new Date().toISOString()});
+    else if (em > 0) { const r = await createRecu({client: x.client || '', intervention: x.titre || '', dossier: x.dossier || '', montant: em, mode: E.mode, note, date: ds(), statut: 'Encaissé', opId: uid() + uid(), extra: {source: 'interv', ivId: F.id, chq, photo: E.photo || ''}}); setTimeout(() => toast('Encaissement noté : reçu de paiement ' + r.numero + ' (bouton dans la fiche et dans Mes demandes)'), 1800); } }
   if (valid && F.ppId) { const p = byId(D.prepas, F.ppId); if (p && ['Reçue', 'Bilan fait'].includes(p.statut)) { const lignes = p.lignes.map(l => { const m = fiche.mat.find(z => z.aid === l.aid && !z.extra); const qu = m ? m.qu : 0; return {...l, qu, qret: r3(Math.max(0, (+l.qr || 0) - qu))}; }); await ctx.db.doc('prepas/' + p.id).update({lignes, statut: 'Bilan fait', fromFiche: true, bilanLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Bilan fait')}); } }
   FIV = null; closeModal(); toast(valid ? 'Fiche validée : bon de livraison en cours de création' + (F.ppId ? ', remettez le matériel restant au magasin' : '') : 'Fiche enregistrée');
   if (valid) setTimeout(() => { try { ivBlAuto(F.id); } catch (e) {} }, 800);
@@ -1942,22 +1961,26 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
 /* Résumé clair du matériel sous la responsabilité du technicien (bandeau sur toutes ses pages + tableau de bord) */
 function ppRespSum() {
   let pos = 0, ret = 0, man = 0; ppMine().forEach(p => { if (p.statut === 'Reçue') (p.lignes || []).forEach(l => { pos += +l.qr || 0; }); else if (p.statut === 'Bilan fait') (p.lignes || []).forEach(l => { ret += +l.qret || 0; }); else if (p.statut === 'Écart') ecReste(p).forEach(x => { man += x.reste; }); });
-  return {pos: r3(pos), ret: r3(ret), man: r3(man), tot: r3(pos + ret + man)};
+  return {pos: r3(pos), ret: r3(ret), man: r3(man), tot: r3(pos + ret + man), arg: r3(encMine().reduce((t, r) => t + (+r.montant || 0), 0))};
 }
 /* Remarque 51 : indicateur vert / orange / rouge (liste seulement en appuyant) */
-const ppColor = S => S.man ? 'red' : S.tot ? 'orange' : 'green';
+const encAremettre = r => r && r.mode !== 'Virement' && !r.reverse && !/^Annul/.test(r.statut || '') && (r.source === 'interv' || r.mode === 'Espèces');
+const encMine = () => (D.recus || []).filter(r => r.by === ctx.uid && encAremettre(r));
+const ppColor = S => S.man ? 'red' : (S.tot || S.arg) ? 'orange' : 'green';
+const ppRespTxt = S => S.man ? S.man + ' manquant(s) à régulariser' + (S.arg ? ' · ' + fmt(S.arg) + ' à remettre' : '') : [S.tot ? S.tot + ' article(s)' : '', S.arg ? fmt(S.arg) + ' encaissé(s) à remettre' : ''].filter(Boolean).join(' · ');
+function encBlock() { const M = encMine(); if (!M.length) return ''; return `<h3 class="sec" style="margin-top:.6rem">💵 Argent encaissé à remettre au magasin</h3>` + tbl('<th>Client</th><th>Date</th><th>Mode</th><th class="num">Montant</th><th></th>', M.map(r => `<tr><td>${esc(cname(r))}<div class="text-xs text-mute">${esc(r.intervention || '')}</div></td><td>${fdate(r.date)}</td><td>${esc(r.mode)}${r.chq && r.chq.num ? ' n° ' + esc(r.chq.num) : ''}</td><td class="num">${fmt(r.montant)}</td><td>${smb('viewdoc', 'Reçu de paiement', 'btn-o', 'data-k="recu" data-id="' + r.id + '"')}</td></tr>`).join(''), 520); }
 const PPCOL = {green: ['#ecfdf5', '#065f46', '#059669'], orange: ['#fff7ed', '#9a3412', '#f59e0b'], red: ['#fef2f2', '#991b1b', '#dc2626']};
 function ppRespBanner(always) {
   if (myRole() !== 'technicien') return ''; const S = ppRespSum(), c = ppColor(S), [bg, fg] = PPCOL[c];
   if (!always) return '';
   if (c === 'green') return `<div class="banner" style="background:${bg};color:${fg};margin-top:1rem">🟢 <b>Aucun matériel sous ma responsabilité.</b></div>`;
-  return `<button type="button" class="banner" data-a="ppresp" style="background:${bg};color:${fg};margin-top:1rem;width:100%;text-align:left;border:0;cursor:pointer">${c === 'red' ? '🔴' : '🟠'} <b>Matériel sous ma responsabilité</b> — ${c === 'red' ? S.man + ' manquant(s) à régulariser' : S.tot + ' article(s)'} <span style="text-decoration:underline">Voir la liste</span></button>`;
+  return `<button type="button" class="banner" data-a="ppresp" style="background:${bg};color:${fg};margin-top:1rem;width:100%;text-align:left;border:0;cursor:pointer">${c === 'red' ? '🔴' : '🟠'} <b>${S.tot || S.man ? 'Matériel' + (S.arg ? ' et argent' : '') : 'Argent'} sous ma responsabilité</b> — ${ppRespTxt(S)} <span style="text-decoration:underline">Voir la liste</span></button>`;
 }
 /* pastille en haut de l'écran (toutes les pages du technicien) */
-function ppPill() { const el = $('#pppill'); if (!el) return; if (myRole() !== 'technicien' || ptLocked()) { el.hidden = true; return; } const S = ppRespSum(), c = ppColor(S), [bg, fg, bd_] = PPCOL[c]; el.hidden = false; el.style.cssText = `background:${bg};color:${fg};border:1px solid ${bd_};border-radius:999px;padding:.25rem .6rem;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap`; el.textContent = (c === 'red' ? '🔴 ' + S.man + ' manquant(s)' : c === 'orange' ? '🟠 Matériel : ' + S.tot : '🟢 Matériel'); }
+function ppPill() { const el = $('#pppill'); if (!el) return; if (myRole() !== 'technicien' || ptLocked()) { el.hidden = true; return; } const S = ppRespSum(), c = ppColor(S), [bg, fg, bd_] = PPCOL[c]; el.hidden = false; el.style.cssText = `background:${bg};color:${fg};border:1px solid ${bd_};border-radius:999px;padding:.25rem .6rem;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap`; el.textContent = (c === 'red' ? '🔴 ' + S.man + ' manquant(s)' : c === 'orange' ? '🟠 ' + [S.tot ? 'Matériel : ' + S.tot : '', S.arg ? (S.tot ? '' : 'Argent : ') + fmt(S.arg) : ''].filter(Boolean).join(' · ') : '🟢 Matériel'); }
 function ppRespModal() {
-  const S = ppRespSum(); if (!S.tot) { toast('🟢 Aucun matériel sous votre responsabilité.'); return; }
-  showModal('Matériel sous ma responsabilité', ppRespBlock(true) + `<div class="flex justify-end mt-3"><button type="button" class="btn btn-p" data-a="close">Fermer</button></div>`, true);
+  const S = ppRespSum(); if (!S.tot && !S.arg) { toast('🟢 Aucun matériel sous votre responsabilité.'); return; }
+  showModal(S.arg && !S.tot ? 'Argent sous ma responsabilité' : 'Matériel sous ma responsabilité', (S.tot ? ppRespBlock(true) : '') + encBlock() + `<div class="flex justify-end mt-3"><button type="button" class="btn btn-p" data-a="close">Fermer</button></div>`, true);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="ppresp"], #pppill'); if (!b) return; ppRespModal(); });
 
@@ -1967,7 +1990,7 @@ function ppRespBlock(inModal) {
   E.forEach(p => { ecReste(p).filter(x => x.reste > 0).forEach(x => erows.push(`<tr><td style="color:#dc2626">${esc(x.l.desig)}</td><td class="tnum" style="color:#dc2626">${x.reste}</td><td style="color:#dc2626"><b>manquant, à retrouver</b><div class="acts" style="margin-top:.25rem">${['retrouve', 'utilise', 'perdu'].map(t => smb('ecreg', REGT[t], t === 'retrouve' ? 'btn-p' : 'btn-o', 'data-id="' + p.id + '" data-aid="' + x.l.aid + '" data-t="' + t + '"')).join(' ')}</div></td><td class="text-xs text-mute">${esc(ppCtxLabel(p))}</td></tr>`)); ecPending(p).forEach(r => erows.push(`<tr><td>${esc(r.desig)}</td><td class="tnum">${r.qte}</td><td>${esc(REGT[r.type])} · ${bd(r.statut, REGB[r.statut])}</td><td class="text-xs text-mute">${esc(ppCtxLabel(p))}</td></tr>`)); });
   const rows = []; L.forEach(p => (p.lignes || []).forEach(l => { const q = p.statut === 'Reçue' ? +l.qr || 0 : +l.qret || 0; if (q > 0) rows.push(`<tr><td>${esc((tech ? '' : (l.ref ? l.ref + ' · ' : '')) + l.desig)}</td><td class="tnum">${q}</td><td>${p.statut === 'Reçue' ? 'en votre possession' : '<b>à remettre au magasin</b>'}</td><td class="text-xs text-mute">${esc(ppCtxLabel(p))}</td></tr>`); }));
   rows.push(...erows);
-  if (!inModal) { const S = ppRespSum(), c = ppColor(S), [bg, fg] = PPCOL[c]; return c === 'green' ? `<div class="banner" style="background:${bg};color:${fg};margin-top:1rem">🟢 <b>Aucun matériel sous ma responsabilité.</b></div>` : `<button type="button" class="banner" data-a="ppresp" style="background:${bg};color:${fg};margin-top:1rem;width:100%;text-align:left;border:0;cursor:pointer">${c === 'red' ? '🔴' : '🟠'} <b>Matériel sous ma responsabilité</b> — ${c === 'red' ? S.man + ' manquant(s) à régulariser' : S.tot + ' article(s)'} <span style="text-decoration:underline">Voir la liste</span></button>`; }
+  if (!inModal) { const S = ppRespSum(), c = ppColor(S), [bg, fg] = PPCOL[c]; return c === 'green' ? `<div class="banner" style="background:${bg};color:${fg};margin-top:1rem">🟢 <b>Aucun matériel sous ma responsabilité.</b></div>` : `<button type="button" class="banner" data-a="ppresp" style="background:${bg};color:${fg};margin-top:1rem;width:100%;text-align:left;border:0;cursor:pointer">${c === 'red' ? '🔴' : '🟠'} <b>${S.tot || S.man ? 'Matériel' + (S.arg ? ' et argent' : '') : 'Argent'} sous ma responsabilité</b> — ${ppRespTxt(S)} <span style="text-decoration:underline">Voir la liste</span></button>`; }
   return `<section style="padding:.2rem 0">${rows.length ? tbl('<th>Article</th><th>Qté</th><th>État</th><th>Pour</th>', rows.join(''), 560) : '<div class="text-sm" style="margin-top:.3rem;color:#059669">✓ Aucun matériel sous votre responsabilité.</div>'}</section>`;
 }
 
@@ -2040,7 +2063,7 @@ function vTechRetours() {
   const u = ctx.uid, P = D.problemes.filter(x => x.by === u).sort((a, b) => b.date.localeCompare(a.date)), B = D.besoins.filter(x => x.by === u).sort((a, b) => b.date.localeCompare(a.date));
   const pr = P.map(x => `<tr><td>${fdate(x.date)}</td><td class="font-semibold">${esc(x.titre)}<div class="text-xs text-mute">${esc(ivOf(x.interventionId).titre || '')}</div></td><td>${bd(x.gravite, GRB[x.gravite])}</td><td>${bd(x.statut, PRSB[x.statut])}${x.reponse ? `<div class="text-xs">${esc(x.reponse)}</div>` : ''}</td></tr>`).join('') || emptyRow(4, 'Aucun problème signalé.');
   const be = B.map(x => `<tr><td>${fdate(x.date)}</td><td>${esc(x.materiel).replace(/\n/g, '<br>')}<div class="text-xs text-mute">${esc(ivOf(x.interventionId).titre || '')}</div></td><td>${bd(x.urgence, x.urgence === 'Urgente' ? 'b-bad' : 'b-info')}</td><td>${bd(x.statut, BSB[x.statut])}${x.commande ? `<div class="text-xs text-mute">${esc(x.commande)}</div>` : ''}</td></tr>`).join('') || emptyRow(4, 'Aucune demande de matériel.');
-  return head('Mes demandes', 'Listes de matériel, besoins et problèmes : envoyez et suivez vos demandes.', btn('tprob', 'Déclarer un problème', 'btn-o') + btn('tbes', 'Autre besoin', 'btn-o') + btn('ppnew', 'Nouvelle liste de matériel')) + ppRespBlock() + otTechBlock() + ppTechBlock() +
+  return head('Mes demandes', 'Listes de matériel, besoins et problèmes : envoyez et suivez vos demandes.', btn('tprob', 'Déclarer un problème', 'btn-o') + btn('tbes', 'Autre besoin', 'btn-o') + btn('ppnew', 'Nouvelle liste de matériel')) + ppRespBlock() + encBlock() + otTechBlock() + ppTechBlock() +
     `<h2 class="sec">Mes problèmes</h2>` + tbl('<th>Date</th><th>Problème</th><th>Gravité</th><th>Suite</th>', pr, 560) + `<h2 class="sec">Mes demandes de matériel</h2>` + tbl('<th>Date</th><th>Matériel</th><th>Urgence</th><th>Suite</th>', be, 560);
 }
 
@@ -2429,7 +2452,7 @@ PF.caisse = {n: 'Opération de caisse', ok: 'Enregistrer', f: [{k: 'type', l: 'O
 function caisseLines() {
   const L = [];
   D.paiements.filter(p => p.mode === 'Espèces').forEach(p => L.push({date: p.date, lib: 'Encaissement ' + (p.numero || ''), m: +p.montant, src: 'Client'}));
-  D.recus.filter(r => r.mode === 'Espèces' && !/^Annul/.test(r.statut || '')).forEach(r => L.push({date: r.date, lib: 'Reçu technicien ' + r.numero + ' · ' + ((r.client || {}).nom || ''), m: +r.montant, src: 'Reçu'}));
+  D.recus.filter(r => r.mode === 'Espèces' && !/^Annul/.test(r.statut || '') && (r.source !== 'interv' || r.reverse)).forEach(r => L.push({date: r.source === 'interv' ? (r.reverseLe || r.date).slice(0, 10) : r.date, lib: (r.source === 'interv' ? 'Remis par le technicien · reçu ' : 'Reçu technicien ') + r.numero + ' · ' + ((r.client || {}).nom || ''), m: +r.montant, src: 'Reçu'}));
   D.depenses.filter(x => x.mode === 'Espèces' && depOk(x)).forEach(x => L.push({date: x.date, lib: x.categorie + ' · ' + x.libelle, m: -r3(x.montant - (+x.retenue || 0)), src: 'Dépense'}));
   D.reglfourn.filter(x => x.mode === 'Espèces').forEach(x => L.push({date: x.date, lib: 'Règlement ' + x.fournisseur + ' · ' + x.numero, m: -x.montant, src: 'Fournisseur'}));
   D.remboursements.filter(x => x.mode === 'Espèces').forEach(x => L.push({date: x.date, lib: 'Remboursement ' + x.client + ' · avoir ' + x.avoir, m: -x.montant, src: 'Avoir'}));
@@ -5606,7 +5629,7 @@ const MODULES = [
   {id: 'livraisons', label: 'Bons de livraison', icon: 'truck', roles: ['admin', 'commercial', 'comptoir'], render: vLivraisons, badge: () => D.livraisons.filter(b => b.statut === 'À facturer').length},
   {id: 'fidelite', label: 'Fidélité installateurs', icon: 'users', roles: ['admin'], render: vFidelite},
   {id: 'regroup', label: 'Factures regroupées', icon: 'clip', roles: ['admin', 'commercial', 'comptoir'], render: vRegroup, badge: () => D.regroupements.filter(r => r.statut === 'Ouvert').length},
-  {id: 'recus', label: 'Reçus', icon: 'clip', roles: ['admin', 'commercial', 'technicien'], render: vRecus, badge: () => D.recus.filter(r => r.statut === 'À facturer').length},
+  {id: 'recus', label: 'Reçus', icon: 'clip', roles: ['admin', 'commercial', 'comptoir'], render: vRecus, badge: () => D.recus.filter(r => r.statut === 'À facturer').length},
   {id: 'stock', label: 'Articles & stock', icon: 'box', roles: ['admin', 'commercial', 'comptoir'], render: vStock},
   {id: 'inventaire', label: 'Inventaire', icon: 'clip', roles: ['admin', 'commercial', 'comptoir'], render: vInventaire, badge: () => D.inventaires.filter(i => i.statut === 'En cours').length},
   {id: 'clients', label: 'Clients', icon: 'users', roles: ['admin', 'commercial', 'comptoir'], render: vClients},
@@ -5792,7 +5815,7 @@ document.addEventListener('click', e => {
     case 'devToFT': { if (!needOn()) break; const x = byId(D.devis, id); if (x) openEditor('FT', {client: x.client, lignes: x.lignes, dossier: x.dossier || '', from: {devisId: id}}); break; }
     case 'newrecu': openForm('recu'); break;
     case 'recuToFT': { if (!needOn()) break; const x = byId(D.recus, id), S = cfg(); if (x) openEditor('FT', {client: x.client, dossier: x.dossier || '', from: {recuId: id}, hint: 'Reçu ' + x.numero + ' : ' + fmt(x.montant) + ' encaissés. Le prix ci-dessous est un calcul à ajuster (HT = montant / (1 + TVA)).', lignes: [{desig: x.intervention, qte: 1, pu: r3(x.montant / (1 + S.tva1 / 100)), tva: S.tva1}]}); break; }
-    case 'recurev': { const x = byId(D.recus, id); if (x && needOn()) wr(() => ctx.db.doc('recus/' + id).update({reverse: !x.reverse})); break; }
+    case 'recurev': { const x = byId(D.recus, id); if (x && !x.reverse && !arm(b, 'Confirmer : argent reçu ?')) break; if (x && needOn()) wr(() => ctx.db.doc('recus/' + id).update(x.reverse ? {reverse: false, reverseLe: '', reversePar: ''} : {reverse: true, reverseLe: new Date().toISOString(), reversePar: ctx.uid || ''})); break; }
     case 'newart': openForm('article'); break;
     case 'editart': { const x = byId(D.articles, id); if (x) openForm('article', x); break; }
     case 'delart': if (!needOn()) break; if (!arm(b)) return; wr(() => ctx.db.doc('articles/' + id).delete()); break;
