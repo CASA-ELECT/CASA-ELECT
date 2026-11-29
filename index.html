@@ -5684,9 +5684,45 @@ function render(soft) {
   $('#nav').innerHTML = mods.map(m => { const c = m.badge ? m.badge() : 0; return (m.sep ? `<div class="nav-sep">${m.sep}</div>` : '') + `<button type="button" class="mi ${m.id === cur ? 'on' : ''}" data-a="go" data-go="${m.id}"${m.id === cur ? ' aria-current="page"' : ''}>${ic(m.icon)}<span class="min-w-0 flex-1 truncate">${m.label}</span>${c ? `<span class="nb ${m.id === 'recus' ? 'red' : ''}">${c}</span>` : ''}</button>`; }).join('');
   $('#view').innerHTML = mods.find(m => m.id === cur).render();
   if (cur === 'vente') cartReste();
+  { const qi = $('#q'); if (qi) qi.placeholder = cur === 'dash' ? 'Rechercher partout : client, n° de pièce, article…' : 'Filtrer cette page…'; }
   applySearch(); window.scrollTo(0, y);
 }
-function applySearch() { const q = ($('#q').value || '').trim().toLowerCase(); $$('#view .fi').forEach(e => { e.hidden = !!q && !e.textContent.toLowerCase().includes(q); }); }
+function applySearch() { const q = ($('#q').value || '').trim().toLowerCase(); if (cur === 'dash') { $$('#view .fi').forEach(e => { e.hidden = false; }); gsShow(); return; } gsHide(); $$('#view .fi').forEach(e => { e.hidden = !!q && !e.textContent.toLowerCase().includes(q); }); }
+/* Remarque 53 : recherche générale depuis le tableau de bord (chaque profil ne voit que ses menus autorisés) */
+const gsCn = x => (x.client && typeof x.client === 'object' ? x.client.nom : x.client) || (x.fournisseur && typeof x.fournisseur === 'object' ? x.fournisseur.nom : x.fournisseur) || '';
+const gsD = x => x.date || (x.at || '').slice(0, 10);
+const GSRC = [
+  {g: 'Clients', m: ['clients'], c: 'clients', t: x => x.nom, s: x => [x.tel, x.adresse].filter(Boolean).join(' · '), h: x => [x.nom, x.tel, x.mf, x.adresse, x.email], f: x => x.nom},
+  {g: 'Articles', m: ['stock', 'rechart'], c: 'articles', t: x => x.nom, s: x => [myRole() === 'technicien' ? '' : x.ref, x.marque, 'stock ' + (+x.stock || 0)].filter(Boolean).join(' · '), h: x => [x.nom, x.ref, x.marque, x.famille, x.sousFamille, ...((x.noms || []).map(n => n.old || n.de || ''))], f: x => x.nom},
+  {g: 'Fournisseurs', m: ['fournisseurs'], c: 'fournisseurs', t: x => x.nom, s: x => [x.tel, x.adresse].filter(Boolean).join(' · '), h: x => [x.nom, x.tel, x.mf, x.adresse], f: x => x.nom},
+  {g: 'Dossiers', m: ['dossiers'], c: 'dossiers', t: x => x.numero + (x.nom || x.titre ? ' · ' + (x.nom || x.titre) : ''), s: x => [gsCn(x), x.statut].filter(Boolean).join(' · '), h: x => [x.numero, x.nom, x.titre, gsCn(x)], f: x => x.numero},
+  {g: 'Interventions', m: ['interv', 'tplanning'], c: 'interventions', t: x => x.titre || x.type || 'Intervention', s: x => [fdate(x.date), gsCn(x), x.lieuComplet || x.lieu, x.statut].filter(Boolean).join(' · '), h: x => [x.titre, gsCn(x), x.lieu, x.lieuComplet, x.dossier, x.numero], f: x => x.titre || gsCn(x)},
+  {g: 'Factures', m: ['factures'], c: 'factures', doc: 1}, {g: 'Devis', m: ['devis'], c: 'devis', doc: 1}, {g: 'Bons de livraison', m: ['livraisons'], c: 'livraisons', doc: 1},
+  {g: 'Tickets', m: ['tickets'], c: 'tickets', doc: 1}, {g: 'Avoirs', m: ['avoirs'], c: 'avoirs', doc: 1}, {g: 'Commandes clients', m: ['cmdclients'], c: 'cmdclients', doc: 1},
+  {g: 'Reçus', m: ['recus'], c: 'recus', doc: 1}, {g: 'Factures fournisseurs', m: ['facfourn'], c: 'facfourn', doc: 1}, {g: 'Bons de réception', m: ['receptions'], c: 'receptions', doc: 1},
+  {g: 'Outillage', m: ['outils'], c: 'outils', t: x => x.nom, s: x => [x.serie ? 'n° ' + x.serie : '', x.statut, x.uid ? nameOf(x.uid) : ''].filter(Boolean).join(' · '), h: x => [x.nom, x.serie, x.marque, x.cat], f: x => x.serie || x.nom}];
+function gsRun(q) {
+  const w = normS(q).split(/\s+/).filter(Boolean); if (!w.length || normS(q).length < 2) return [];
+  const out = [];
+  GSRC.forEach(G => { const mod = G.m.map(id => MODULES.find(m => m.id === id)).find(m => m && modOk(m)); if (!mod) return;
+    const t = G.doc ? (x => x.numero || x.provisoire || '—') : G.t, sb = G.doc ? (x => [fdate(gsD(x)), gsCn(x), x.montant != null ? fmt(x.montant) : (x.totTTC != null ? fmt(x.totTTC) : ''), x.statut].filter(Boolean).join(' · ')) : G.s, h = G.doc ? (x => [x.numero, x.provisoire, gsCn(x), x.dossier, x.regroupement, x.intervention, x.refFourn]) : G.h, f = G.doc ? (x => x.numero || gsCn(x)) : G.f;
+    const L = (D[G.c] || []).filter(x => x && !x.supprime && w.every(k => normS(h(x).filter(Boolean).join(' ')).includes(k))).sort((a, b) => (gsD(b) || '').localeCompare(gsD(a) || ''));
+    if (L.length) out.push({g: G.g, mod: mod.id, n: L.length, items: L.slice(0, 5).map(x => ({t: t(x), s: sb(x), f: f(x)}))}); });
+  return out;
+}
+function gsShow() {
+  let el = $('#gsres'); const q = ($('#q').value || '').trim();
+  if (!q) { gsHide(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'gsres'; el.setAttribute('role', 'listbox'); el.style.cssText = 'position:absolute;left:0;top:calc(100% + .3rem);z-index:60;width:min(34rem,92vw);max-height:70vh;overflow:auto;background:#fff;border:1px solid #dbe2ee;border-radius:.8rem;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:.35rem'; $('#q').parentNode.appendChild(el); }
+  const R = gsRun(q);
+  el.innerHTML = q.length < 2 ? '<div class="hint" style="padding:.6rem">Tapez au moins 2 caractères…</div>' : R.length ? R.map(r => `<div style="padding:.35rem .6rem .15rem;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748b">${esc(r.g)} <span style="font-weight:500">(${r.n})</span></div>` + r.items.map(i => `<button type="button" class="gsi" data-a="gsgo" data-m="${r.mod}" data-f="${esc(i.f || '')}" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:.4rem .6rem;border-radius:.5rem;cursor:pointer"><div class="font-semibold" style="font-size:13.5px;color:#0f172a">${esc(i.t || '')}</div>${i.s ? `<div class="text-xs text-mute">${esc(i.s)}</div>` : ''}</button>`).join('') + (r.n > 5 ? `<button type="button" data-a="gsgo" data-m="${r.mod}" data-f="${esc(q)}" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:.2rem .6rem .4rem;color:#2563eb;font-size:12px;cursor:pointer">Voir les ${r.n} résultats →</button>` : '')).join('') : '<div class="hint" style="padding:.6rem">Aucun résultat.</div>';
+  el.hidden = false;
+}
+function gsHide() { const el = $('#gsres'); if (el) el.hidden = true; }
+document.addEventListener('click', e => { const b = e.target.closest('[data-a="gsgo"]'); if (b) { $('#q').value = b.dataset.f || ''; gsHide(); go(b.dataset.m); return; } if (!e.target.closest('#gsres') && e.target.id !== 'q') gsHide(); });
+document.addEventListener('keydown', e => { if (e.target.id !== 'q' || cur !== 'dash') return; if (e.key === 'Escape') gsHide(); else if (e.key === 'Enter') { e.preventDefault(); const f = $('#gsres .gsi'); if (f) f.click(); } else if (e.key === 'ArrowDown') { const f = $('#gsres .gsi'); if (f) { e.preventDefault(); f.focus(); } } });
+document.addEventListener('keydown', e => { if (!e.target.classList || !e.target.classList.contains('gsi')) return; const L = $$('#gsres .gsi'), i = L.indexOf(e.target); if (e.key === 'ArrowDown' && L[i + 1]) { e.preventDefault(); L[i + 1].focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (L[i - 1] || $('#q')).focus(); } });
+document.addEventListener('focusin', e => { if (e.target.id === 'q' && cur === 'dash' && e.target.value.trim()) gsShow(); });
 function go(id) { cur = id; closeMenu(); closeModal(); try { location.hash = id; } catch (e) {} render(); window.scrollTo(0, 0); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="kpigo"]'); if (!b) return;
   if (b.dataset.go) { go(b.dataset.go); return; }
@@ -5712,7 +5748,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a, id = b.dataset.id, d = b.dataset;
   switch (a) {
-    case 'go': go(d.go); break;
+    case 'go': if (d.go === 'dash') $('#q').value = ''; go(d.go); break;
     case 'menu': { const o = $('#sb').classList.toggle('open'); $('#shade').hidden = !o; break; }
     case 'close': closeModal(); break;
     case 'dl': if (SHOWN) downloadDoc(SHOWN); break;
