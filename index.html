@@ -628,7 +628,7 @@ function vDash() {
   const tj = D.tickets.filter(t => t.date === today && t.statut !== 'Annulé'), fcj = act.filter(f => f.date === today && f.type === 'FC' && f.source !== 'globale'), caJ = r3(tj.reduce((s, t) => s + t.totals.ttc, 0) + fcj.reduce((s, f) => s + f.totals.net, 0));
   const mois = act.filter(f => f.date.slice(0, 7) === today.slice(0, 7)), caM = r3(mois.reduce((s, f) => s + f.totals.net, 0));
   const aF = D.recus.filter(r => r.statut === 'À facturer' && (role !== 'technicien' || r.by === ctx.uid)), late = aF.filter(r => daysAgo(r.date) >= S.delaiAlerte);
-  let h = head('Tableau de bord', 'Bonjour ' + esc((ctx.me && ctx.me.name) || '') + ', voici l\'état de CASA-ELECT') + ptCard() + agToday();
+  let h = head('Tableau de bord', 'Bonjour ' + esc((ctx.me && ctx.me.name) || '') + ', voici l\'état de CASA-ELECT') + ptCard() + ppRespBanner('dash') + agToday();
   const cards = [];
   if (can('admin', 'commercial', 'comptoir')) cards.push(kpi('Ventes comptoir du jour', fmt(caJ), tj.length + ' ticket(s), ' + fcj.length + ' facture(s) FC', 'cart', 't-ok'));
   if (can('admin', 'commercial')) { const bs = billedSet(), td = D.tickets.filter(t => t.statut !== 'Annulé' && !isBilled(t, bs)); cards.push(kpi('Tickets à facturer', td.length, fmt(td.reduce((s, t) => s + t.totals.ttc, 0)) + ' à regrouper en facture globale', 'receipt', td.length ? 't-warn' : 't-ok')); }
@@ -1931,13 +1931,24 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
   else if (a === 'fvtadd') { ivFicheGrab(); const v = (($('#fv-tin') || {}).value || '').trim(); if (!v) return; const o = ivtOpts().find(t => t.nom === v || ivtLbl(t) === v || normS(t.nom) === normS(v)); FIV.taches.push({...(o || {nom: v, unite: '', pu: 0, tva: 19}), id: uid(), qte: 1, st: 'Réalisée', note: '', ajoutee: true}); ivFicheDraw(); }
 });
 /* Matériel sous la responsabilité du technicien (Mes demandes) */
+/* Résumé clair du matériel sous la responsabilité du technicien (bandeau sur toutes ses pages + tableau de bord) */
+function ppRespSum() {
+  let pos = 0, ret = 0, man = 0; ppMine().forEach(p => { if (p.statut === 'Reçue') (p.lignes || []).forEach(l => { pos += +l.qr || 0; }); else if (p.statut === 'Bilan fait') (p.lignes || []).forEach(l => { ret += +l.qret || 0; }); else if (p.statut === 'Écart') ecReste(p).forEach(x => { man += x.reste; }); });
+  return {pos: r3(pos), ret: r3(ret), man: r3(man), tot: r3(pos + ret + man)};
+}
+function ppRespBanner(always) {
+  if (myRole() !== 'technicien' && !(ctx.admin && always === 'dash' && false)) return ''; const S = ppRespSum();
+  if (!S.tot) return always ? `<div class="banner" style="background:#ecfdf5;color:#065f46;margin-top:1rem">✓ <b>Aucun matériel sous votre responsabilité.</b></div>` : '';
+  const parts = [S.pos ? S.pos + ' article(s) en votre possession' : '', S.ret ? '<b>' + S.ret + ' à remettre au magasin</b>' : '', S.man ? '<b style="color:#b91c1c">' + S.man + ' manquant(s) à régulariser</b>' : ''].filter(Boolean).join(' · ');
+  return `<div class="banner" style="${S.man ? 'background:#fef2f2;color:#991b1b' : ''};margin:${always ? '1rem 0 0' : '0 0 .6rem'};display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between"><span>📦 <b>Matériel sous votre responsabilité :</b> ${parts}</span><button type="button" class="btn btn-p btn-sm" data-a="go" data-go="tretours">Voir le détail</button></div>`;
+}
 function ppRespBlock() {
   const L = ppMine().filter(p => ['Reçue', 'Bilan fait'].includes(p.statut)), tech = myRole() === 'technicien';
   const E = ppMine().filter(p => p.statut === 'Écart'), erows = [];
   E.forEach(p => { ecReste(p).filter(x => x.reste > 0).forEach(x => erows.push(`<tr><td style="color:#dc2626">${esc(x.l.desig)}</td><td class="tnum" style="color:#dc2626">${x.reste}</td><td style="color:#dc2626"><b>manquant, à retrouver</b><div class="acts" style="margin-top:.25rem">${['retrouve', 'utilise', 'perdu'].map(t => smb('ecreg', REGT[t], t === 'retrouve' ? 'btn-p' : 'btn-o', 'data-id="' + p.id + '" data-aid="' + x.l.aid + '" data-t="' + t + '"')).join(' ')}</div></td><td class="text-xs text-mute">${esc(ppCtxLabel(p))}</td></tr>`)); ecPending(p).forEach(r => erows.push(`<tr><td>${esc(r.desig)}</td><td class="tnum">${r.qte}</td><td>${esc(REGT[r.type])} · ${bd(r.statut, REGB[r.statut])}</td><td class="text-xs text-mute">${esc(ppCtxLabel(p))}</td></tr>`)); });
   const rows = []; L.forEach(p => (p.lignes || []).forEach(l => { const q = p.statut === 'Reçue' ? +l.qr || 0 : +l.qret || 0; if (q > 0) rows.push(`<tr><td>${esc((tech ? '' : (l.ref ? l.ref + ' · ' : '')) + l.desig)}</td><td class="tnum">${q}</td><td>${p.statut === 'Reçue' ? 'en votre possession' : '<b>à remettre au magasin</b>'}</td><td class="text-xs text-mute">${esc(ppCtxLabel(p))}</td></tr>`); }));
   rows.push(...erows);
-  return `<section class="card" style="padding:.8rem 1rem;margin-top:1rem"><b>Matériel sous ma responsabilité</b>${rows.length ? tbl('<th>Article</th><th>Qté</th><th>État</th><th>Pour</th>', rows.join(''), 560) : '<div class="text-sm" style="margin-top:.3rem;color:#059669">✓ Aucun matériel sous votre responsabilité.</div>'}</section>`;
+  return `<section class="card" style="padding:.8rem 1rem;margin-top:1rem;border-left:5px solid ${rows.length ? (erows.length ? '#dc2626' : '#f59e0b') : '#059669'}"><b style="font-size:1.05rem">📦 Matériel sous ma responsabilité</b>${rows.length ? tbl('<th>Article</th><th>Qté</th><th>État</th><th>Pour</th>', rows.join(''), 560) : '<div class="text-sm" style="margin-top:.3rem;color:#059669">✓ Aucun matériel sous votre responsabilité.</div>'}</section>`;
 }
 /* ---------- Problèmes et besoins en matériel ---------- */
 const GRAV = ['Faible', 'Moyenne', 'Urgente'], GRB = {'Faible': 'b-info', 'Moyenne': 'b-warn', 'Urgente': 'b-bad'};
@@ -5598,7 +5609,7 @@ function render(soft) {
   if (!ctx.admin && mtOn()) { document.body.classList.add('ptlock'); closeMenu(); closeModal(); $('#nav').innerHTML = ''; $('#view').innerHTML = vMaint(); return; }
   if (ctx.admin && mtOn()) $('#banner').insertAdjacentHTML('beforeend', `<div class="banner bad" style="margin-bottom:.6rem">Mode maintenance activé : les employés sont bloqués. <button type="button" class="btn btn-p btn-sm" data-a="mtoff">Rouvrir l'application</button></div>`);
   if (ptLocked()) { document.body.classList.add('ptlock'); closeMenu(); $('#nav').innerHTML = ''; $('#view').innerHTML = vPtLock(); return; }
-  document.body.classList.remove('ptlock'); $('#banner').insertAdjacentHTML('beforeend', ptBanner());
+  document.body.classList.remove('ptlock'); $('#banner').insertAdjacentHTML('beforeend', ptBanner()); if (cur !== 'tretours' && cur !== 'dash') $('#banner').insertAdjacentHTML('beforeend', ppRespBanner(false));
   { const po = $('#ptout'), pe = !ctx.admin && ctx.uid ? ptDays(ctx.uid)[ds()] : null; if (po) { po.hidden = !(pe && pe.d && !pe.f); if (!po.hidden) po.innerHTML = ic('check') + 'Pointer ma sortie'; } }
   const mods = MODULES.filter(m => modOk(m));
   if (!mods.some(m => m.id === cur)) cur = mods[0].id;
