@@ -143,6 +143,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .pill{display:inline-flex;align-items:center;gap:.4rem;padding:.35rem .7rem;border-radius:999px;font-size:.75rem;font-weight:600;border:1px solid var(--line);background:var(--surface-2);white-space:nowrap}
 .pill.on{background:var(--ok-bg);color:var(--ok-fg);border-color:transparent}
 .pill.off{background:var(--warn-bg);color:var(--warn-fg);border-color:transparent}
+body.ptlock #sb,body.ptlock .sr,body.ptlock #shade{display:none!important}body.ptlock .main{margin-left:0!important}
 .banner{padding:.7rem 1rem;border-radius:.7rem;font-size:.8125rem;font-weight:500;background:var(--warn-bg);color:var(--warn-fg)}
 .banner.bad{background:var(--bad-bg);color:var(--bad-fg)}
 .lr{display:grid;gap:.4rem;grid-template-columns:minmax(0,3fr) 4.5rem minmax(0,1.3fr) 4.5rem 2rem;align-items:center;margin-bottom:.4rem}
@@ -471,7 +472,7 @@ function startSubs() {
     quiet(db.collection('appareils'), s => { D.appareils = s.docs.map(d => ({id: d.id, ...d.data()})); });
     [['rhformations', 'formations'], ['rhrecrut', 'recrut'], ['depenses', 'depenses'], ['facfourn', 'facfourn'], ['reglfourn', 'reglfourn'], ['caisse', 'caisse'], ['avoirsfourn', 'avoirsfourn'], ['clotures', 'clotures'], ['contactsadm', 'contactsadm'], ['historique', 'historique'], ['retoursfourn', 'retoursfourn'], ['prixhist', 'prixhist']].forEach(([c, k]) => quiet(db.collection(c), s => { D[k] = s.docs.map(d => ({id: d.id, ...d.data()})); }));
   } else if (ctx.uid) {
-    ['pointages', 'demandes', 'rh', 'requests'].forEach(c => quiet(db.doc(c + '/' + ctx.uid), s => { D[c] = s.exists ? {[ctx.uid]: s.data()} : {}; }));
+    ['pointages', 'demandes', 'rh', 'requests'].forEach(c => quiet(db.doc(c + '/' + ctx.uid), s => { D[c] = s.exists ? {[ctx.uid]: s.data()} : {}; if (c === 'pointages') PTLD = true; }));
   }
 }
 async function ensureNames(ids) {
@@ -1713,6 +1714,31 @@ async function ptAutoFirst() {
   try { for (const a of D.appareils) { if (ptApps(a.uid).length) continue; await rhWrite(a.uid, {appareils: [{dev: a.dev, nom: a.nom || 'Appareil', le: a.le || new Date().toISOString(), auto: true}]}); await ctx.db.doc('appareils/' + a.id).delete(); } } catch (e) {} finally { PTAUTO = false; }
 }
 setInterval(() => { try { ptAutoFirst(); } catch (e) {} }, 8000);
+/* ---------- Remarque 44 : accès seulement entre le pointage d'entrée et le pointage de sortie ----------
+   Rappel « sortie » 9 h après l'entrée puis à 21 h ; sortie pointée après le rappel : heure réelle à confirmer (jamais plus tard que le pointage) ;
+   sortie oubliée : déclarée avant de pointer l'entrée suivante. L'administrateur n'est jamais bloqué. */
+let PTLD = false;
+const PT_R1 = 9 * 60, PT_R2 = 21 * 60;
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const ptLate = e => !!(e && e.d && !e.f) && (nowMin() - toMin(e.d) >= PT_R1 || nowMin() >= PT_R2);
+function ptOublie() { if (ctx.admin || !ctx.uid) return null; const days = ptDays(ctx.uid), t = ds(); const k = Object.keys(days).filter(x => x < t && x >= dAdd(t, -31) && days[x] && days[x].d && !days[x].f).sort().pop(); return k ? {date: k, ...days[k]} : null; }
+function ptLocked() { if (!ctx.ready || ctx.admin || !ctx.uid) return false; const e = ptDays(ctx.uid)[ds()]; return !(PTLD && e && e.d && !e.f); }
+function vPtLock() {
+  const nm = ((ctx.me && ctx.me.name) || '').split(' ')[0], t = ds(), e = ptDays(ctx.uid)[t] || {}, ob = PTLD ? ptOublie() : null;
+  const card = h => `<div style="max-width:30rem;margin:8vh auto 0;padding:0 1rem"><section class="card" style="padding:1.5rem;text-align:center"><div class="text-xs text-mute" style="text-transform:uppercase;letter-spacing:.06em">Pointage · ${fdate(t)}</div>${h}</section><p class="hint" style="text-align:center;margin-top:1rem">L'application s'ouvre après le pointage d'entrée et se ferme au pointage de sortie. Pointez avec votre téléphone habituel.</p></div>`;
+  if (!PTLD) return card('<p style="margin:1rem 0">Chargement de votre pointage…</p>');
+  if (ob) return card(`<h2 style="font-size:1.15rem;font-weight:700;margin:.6rem 0">Sortie non pointée</h2><p class="text-sm">Le <b>${fdate(ob.date)}</b>, vous avez pointé l'entrée à <b>${esc(ob.d)}</b> mais pas la sortie.<br>À quelle heure êtes-vous sorti ?</p><div class="flex justify-center gap-2" style="margin-top:.8rem"><input type="time" class="in" id="ptob-h" style="width:auto" min="${esc(ob.d)}" max="23:59"><button type="button" class="btn btn-p" data-a="ptobok" data-date="${ob.date}">Enregistrer</button></div><p class="hint">Cette heure sera vérifiée par l'administrateur.</p>`);
+  if (e.d && e.f) return card(`<h2 style="font-size:1.15rem;font-weight:700;margin:.6rem 0">Journée terminée</h2><p class="text-sm">Entrée <b>${esc(e.d)}</b> · sortie <b>${esc(e.f)}</b> · ${hmTxt(dayMin(ctx.uid, e))} travaillées.</p><p class="text-sm text-mute">Votre accès est fermé jusqu'à votre prochain pointage d'entrée. Bonne soirée${nm ? ', ' + esc(nm) : ''} !</p>`);
+  return card(`<h2 style="font-size:1.15rem;font-weight:700;margin:.6rem 0">Bonjour${nm ? ' ' + esc(nm) : ''}, commencez votre journée</h2><p class="text-sm text-mute">Pointez votre entrée pour ouvrir l'application.</p><div style="margin-top:1rem">${btn('pstart', 'Commencer le travail', 'btn-p', '', 'check')}</div>`);
+}
+function ptBanner() { if (ctx.admin || !ctx.uid) return ''; const e = ptDays(ctx.uid)[ds()]; if (!ptLate(e)) return ''; return `<div class="banner" style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between;margin-bottom:.6rem"><span>⏰ Vous êtes toujours pointé depuis ${esc(e.d)}. N'oubliez pas de pointer votre sortie.</span><button type="button" class="btn btn-p btn-sm" data-a="pend">Pointer ma sortie</button></div>`; }
+async function ptFinish(hDecl) {
+  const t = ds(), cur = ptDays(ctx.uid)[t], h = nowHM();
+  if (!(await ptCheckDev())) return; const pos = ptIsTech() ? await ptPos() : null, f = hDecl && hDecl < h ? hDecl : h;
+  await ptSave(ctx.uid, t, {...cur, f, fv: ptDev(), ...(f !== h ? {fpt: h, fdecl: 1} : {}), ...(pos ? {gf: pos} : {}), ...(ptIsTech() && !pos ? {gfx: 1} : {})});
+  closeModal(); toast('Sortie enregistrée à ' + f + (f !== h ? ' (déclarée, pointée à ' + h + ')' : '') + '. Bonne soirée !');
+}
+setInterval(() => { try { if (ctx.ready && !ctx.admin) render(true); } catch (e) {} }, 60000);
 const ptPending = () => (D.appareils || []).filter(a => ptApps(a.uid).length && !ptDevOk(a.uid, a.dev));
 const ptSave = async (u, date, val) => { const days = {...ptDays(u)}; if (val) days[date] = val; else delete days[date]; await ctx.db.doc('pointages/' + u).set({days}); };
 
@@ -1781,7 +1807,8 @@ function vRH() {
       body = `<div class="flex flex-wrap items-center gap-2" style="margin-top:1rem">${btn('rhback', 'Retour', 'btn-o', '', '')}${btn('rhpt', 'Ajouter / corriger un pointage', 'btn-p', 'data-u="' + u + '"')}<b>${esc(nameOf(u))}</b></div>` +
         (() => { const A = ptApps(u); return `<div class="card" style="padding:.7rem 1rem;margin-top:.8rem"><b>Téléphones enregistrés</b>${A.length ? A.map(a => `<div class="flex flex-wrap items-center gap-2 text-sm" style="margin-top:.25rem"><span>${esc(a.nom || 'Appareil')} · depuis le ${a.le ? fdate(a.le.slice(0, 10)) : '—'}</span>${smb('ptdevdel', 'Retirer', 'btn-o', 'data-u="' + u + '" data-id="' + esc(a.dev) + '"')}</div>`).join('') : '<div class="hint">Aucun : le premier téléphone utilisé pour pointer sera enregistré automatiquement.</div>'}</div>`; })() +
         tbl('<th>Date</th><th>Début</th><th>Fin</th><th>Heures</th><th>Semaine</th><th>Contrôle</th><th></th>', ks.map(k => { const e = days[k], dup = (ptDupAlerts(ym)[u] || {})[k], mag = cfg().posMagasin, okd = v => !v ? '' : ptDevOk(u, v) ? '' : ' ⚠ autre téléphone', gp = (g, x) => g ? `<a href="https://www.google.com/maps?q=${g.lat},${g.lng}" target="_blank" rel="noopener">carte</a>${mag ? ' (' + distKm(mag, g).toFixed(1) + ' km du magasin)' : ''}` : x ? 'position refusée' : '';
-          const ctl = [e.dv ? 'début : ' + [okd(e.dv), gp(e.gd, e.gdx)].filter(Boolean).join(' ') : '', e.fv ? 'fin : ' + [okd(e.fv), gp(e.gf, e.gfx)].filter(Boolean).join(' ') : '', dup ? '<b style="color:#dc2626">⚠ même téléphone que ' + esc(dup.join(', ')) + '</b>' : ''].filter(x => x && !/^(début|fin) : $/.test(x)).join('<br>');
+          const decl = e.fob ? '<b style="color:#b45309">sortie oubliée, déclarée ensuite : ' + esc(e.f) + '</b>' : e.fdecl ? '<b style="color:#b45309">sortie déclarée ' + esc(e.f) + ' (pointée à ' + esc(e.fpt || '') + ')</b>' : '';
+          const ctl = [decl, e.dv ? 'début : ' + [okd(e.dv), gp(e.gd, e.gdx)].filter(Boolean).join(' ') : '', e.fv ? 'fin : ' + [okd(e.fv), gp(e.gf, e.gfx)].filter(Boolean).join(' ') : '', dup ? '<b style="color:#dc2626">⚠ même téléphone que ' + esc(dup.join(', ')) + '</b>' : ''].filter(x => x && !/^(début|fin) : $/.test(x)).join('<br>');
           return `<tr class="fi"><td>${fdate(k)}</td><td>${esc(e.d || '')}</td><td>${esc(e.f || '')}${e.d && !e.f && k < ds() ? ' ⚠' : ''}</td><td class="tnum">${hmTxt(dayMin(u, e))}${e.corr ? ' <span class="text-xs text-mute">(corrigé)</span>' : ''}</td><td class="tnum text-mute">${hmTxt(weekMin(u, k))}</td><td class="text-xs">${ctl}</td><td><div class="acts">${smb('rhpt', 'Corriger', 'btn-o', 'data-u="' + u + '" data-date="' + k + '"')}<button type="button" class="ib" data-a="rhptdel" data-u="${u}" data-date="${k}" aria-label="Supprimer">${ic('trash')}</button></div></td></tr>`; }).join('') || emptyRow(7, 'Aucun pointage ce mois.'), 760);
     } else {
       const DUP = ptDupAlerts(ym), PEN = ptPending(), mag = cfg().posMagasin;
@@ -1830,8 +1857,12 @@ function rhFicheHtmlOld(u, ym) {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, id = b.dataset.id, u = b.dataset.u, date = b.dataset.date;
   switch (a) {
-    case 'pstart': { if (!needOn()) return; const t = ds(), cur = ptDays(ctx.uid)[t]; if (cur && cur.d) { toast('Déjà commencé à ' + cur.d); return; } wr(async () => { if (!(await ptCheckDev())) return; const h = nowHM(), pos = ptIsTech() ? await ptPos() : null; await ptSave(ctx.uid, t, {d: h, f: '', dv: ptDev(), ...(pos ? {gd: pos} : {}), ...(ptIsTech() && !pos ? {gdx: 1} : {})}); toast('Bon travail ! Début enregistré à ' + h + (ptIsTech() && !pos ? ' (position non disponible : activez la localisation)' : '')); }); break; }
-    case 'pend': { if (!needOn()) return; const t = ds(), cur = ptDays(ctx.uid)[t]; if (!cur || !cur.d) { toast('Commencez d\'abord la journée.', true); return; } if (cur.f) { toast('Journée déjà terminée.'); return; } wr(async () => { if (!(await ptCheckDev())) return; const h = nowHM(), pos = ptIsTech() ? await ptPos() : null; await ptSave(ctx.uid, t, {...cur, f: h, fv: ptDev(), ...(pos ? {gf: pos} : {}), ...(ptIsTech() && !pos ? {gfx: 1} : {})}); toast('Fin enregistrée à ' + h); }); break; }
+    case 'pstart': { if (!needOn()) return; if (!ctx.admin && !PTLD) { toast('Chargement du pointage, réessayez dans un instant.', true); return; } if (ptOublie()) { render(); return; } const t = ds(), cur = ptDays(ctx.uid)[t]; if (cur && cur.d) { toast('Déjà commencé à ' + cur.d); return; } wr(async () => { if (!(await ptCheckDev())) return; const h = nowHM(), pos = ptIsTech() ? await ptPos() : null; await ptSave(ctx.uid, t, {d: h, f: '', dv: ptDev(), ...(pos ? {gd: pos} : {}), ...(ptIsTech() && !pos ? {gdx: 1} : {})}); toast('Bon travail ! Début enregistré à ' + h + (ptIsTech() && !pos ? ' (position non disponible : activez la localisation)' : '')); }); break; }
+    case 'pend': { if (!needOn()) return; const t = ds(), cur = ptDays(ctx.uid)[t]; if (!cur || !cur.d) { toast('Commencez d\'abord la journée.', true); return; } if (cur.f) { toast('Journée déjà terminée.'); return; }
+      if (ptLate(cur)) { const h = nowHM(); showModal('Pointer ma sortie', `<p class="text-sm">Vous avez été rappelé : à quelle heure êtes-vous <b>réellement</b> sorti ?</p><p class="hint">L'heure du pointage (${h}) est proposée. Vous pouvez la garder ou mettre une heure plus tôt (pas avant votre entrée à ${esc(cur.d)}), jamais plus tard.</p><div class="flex flex-wrap items-center gap-2" style="margin-top:.6rem"><input type="time" class="in" id="ptend-h" style="width:auto" value="${h}" min="${esc(cur.d)}" max="${h}"><button type="button" class="btn btn-p" data-a="pendok">Confirmer la sortie</button><button type="button" class="btn btn-o" data-a="close">Annuler</button></div>`); return; }
+      wr(() => ptFinish('')); break; }
+    case 'pendok': { const v = (($('#ptend-h') || {}).value || '').trim(), cur = ptDays(ctx.uid)[ds()] || {}, h = nowHM(); if (!/^\d{2}:\d{2}$/.test(v)) { toast('Indiquez l\'heure de sortie.', true); return; } if (v > h) { toast('L\'heure de sortie ne peut pas être après l\'heure du pointage (' + h + ').', true); return; } if (cur.d && v <= cur.d) { toast('L\'heure de sortie doit être après votre entrée (' + cur.d + ').', true); return; } wr(() => ptFinish(v)); break; }
+    case 'ptobok': { const dt = b.dataset.date, v = (($('#ptob-h') || {}).value || '').trim(), cur = ptDays(ctx.uid)[dt] || {}; if (!/^\d{2}:\d{2}$/.test(v)) { toast('Indiquez l\'heure de sortie.', true); return; } if (cur.d && v <= cur.d) { toast('L\'heure de sortie doit être après l\'entrée (' + cur.d + ').', true); return; } wr(async () => { await ptSave(ctx.uid, dt, {...cur, f: v, fob: 1, fdecl: 1, fdeclLe: new Date().toISOString()}); toast('Sortie du ' + fdate(dt) + ' enregistrée à ' + v + '. Vous pouvez pointer votre entrée.'); }); break; }
     case 'rhdemc': openPF('demconge'); break;
     case 'rhdema': openPF('demavance'); break;
     case 'rhtab': FILT.rhTab = id; FILT.rhEmp = ''; render(); break;
@@ -5187,6 +5218,8 @@ function render(soft) {
   if (!ctx.ready) return;
   if (!ctx.db) { $('#nav').innerHTML = ''; $('#view').innerHTML = head('Base partagée indisponible', 'Cette vue ne peut pas utiliser la base de données.') + '<div class="banner bad">Ouvrez la page depuis son lien dans Claude, connecté à votre compte.</div>'; return; }
   if (!role) { $('#nav').innerHTML = ''; $('#view').innerHTML = vAccess(); return; }
+  if (ptLocked()) { document.body.classList.add('ptlock'); closeMenu(); $('#nav').innerHTML = ''; $('#view').innerHTML = vPtLock(); return; }
+  document.body.classList.remove('ptlock'); $('#banner').insertAdjacentHTML('beforeend', ptBanner());
   const mods = MODULES.filter(m => modOk(m));
   if (!mods.some(m => m.id === cur)) cur = mods[0].id;
   $('#nav').innerHTML = mods.map(m => { const c = m.badge ? m.badge() : 0; return (m.sep ? `<div class="nav-sep">${m.sep}</div>` : '') + `<button type="button" class="mi ${m.id === cur ? 'on' : ''}" data-a="go" data-go="${m.id}"${m.id === cur ? ' aria-current="page"' : ''}>${ic(m.icon)}<span class="min-w-0 flex-1 truncate">${m.label}</span>${c ? `<span class="nb ${m.id === 'recus' ? 'red' : ''}">${c}</span>` : ''}</button>`; }).join('');
