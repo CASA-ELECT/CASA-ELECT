@@ -616,7 +616,7 @@ const btn = (a, label, cls = 'btn-p', extra = '', icon = 'plus') => `<button typ
 const smb = (a, label, cls, extra = '', icon = '') => `<button type="button" class="btn ${cls} btn-sm" data-a="${a}" ${extra}>${icon ? ic(icon) : ''}${label}</button>`;
 const tbl = (cols, rows, min = 700) => `<section class="card"><div class="tw"><table class="tbl" style="min-width:${min}px"><thead><tr>${cols}</tr></thead><tbody>${rows}</tbody></table></div></section>`;
 /* Remarque 48 : compteur cliquable → affiche la liste liée (page, filtre, ou défilement jusqu'à la liste) */
-const KPIGO = {'Ventes comptoir du jour': 'tickets', 'Tickets à facturer': 'tickets', 'Facturé ce mois': 'factures', 'Reçus à facturer': 'recus', 'En attente de synchro': ''};
+const KPIGO = {'Argent à recevoir des techniciens': 'recus', 'Ventes comptoir du jour': 'tickets', 'Tickets à facturer': 'tickets', 'Facturé ce mois': 'factures', 'Reçus à facturer': 'recus', 'En attente de synchro': ''};
 const kpi = (label, val, sub, icon, tone, act) => `<div class="card p-4 kpi-c" role="button" tabindex="0" style="cursor:pointer" title="Afficher la liste" data-a="kpigo" data-l="${esc(String(label).replace(/<[^>]*>/g, ''))}" ${act || (KPIGO[label] ? 'data-go="' + KPIGO[label] + '"' : '')}><div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="text-xs font-semibold uppercase tracking-wider text-mute">${label}</div><div class="kv text-[1.55rem] font-bold leading-tight mt-1">${val}</div></div><span class="ico ${tone}">${ic(icon)}</span></div><div class="text-xs text-mute mt-2">${sub}</div></div>`;
 const sorted = a => [...a].sort((x, y) => (y.at || '').localeCompare(x.at || ''));
 const cname = d => (d.client && d.client.nom) || 'Client comptoir';
@@ -634,9 +634,11 @@ function vDash() {
   if (can('admin', 'commercial')) { const bs = billedSet(), td = D.tickets.filter(t => t.statut !== 'Annulé' && !isBilled(t, bs)); cards.push(kpi('Tickets à facturer', td.length, fmt(td.reduce((s, t) => s + t.totals.ttc, 0)) + ' à regrouper en facture globale', 'receipt', td.length ? 't-warn' : 't-ok')); }
   if (can('admin', 'commercial')) cards.push(kpi('Facturé ce mois', fmt(caM), mois.length + ' facture(s)', 'doc', 't-info'));
   if (role === 'technicien') { const M = encMine(); cards.push(kpi('Argent à remettre', fmt(r3(M.reduce((t, r) => t + (+r.montant || 0), 0))), M.length ? M.length + ' encaissement(s) à remettre au magasin' : 'Rien à remettre', 'euro', M.length ? 't-warn' : 't-ok')); } else cards.push(kpi('Reçus à facturer', aF.length, late.length ? late.length + ' en retard de plus de ' + S.delaiAlerte + ' jours' : 'Aucun retard', 'clip', late.length ? 't-bad' : 't-warn'));
+  if (can('admin', 'commercial', 'comptoir')) { const A = (D.recus || []).filter(encAremettre), nt = new Set(A.map(r => r.by)).size; cards.push(kpi('Argent à recevoir des techniciens', fmt(r3(A.reduce((t, r) => t + (+r.montant || 0), 0))), A.length ? A.length + ' encaissement(s) · ' + nt + ' technicien(s)' : 'Rien à recevoir', 'euro', A.length ? 't-warn' : 't-ok')); }
   cards.push(kpi('En attente de synchro', Q.length, OFF ? 'Mode hors ligne simulé actif' : 'Tout est synchronisé', OFF ? 'wifioff' : 'wifi', Q.length ? 't-warn' : 't-ok'));
   if (can('admin', 'commercial')) { const n = new Date(), pd = new Date(n.getFullYear(), n.getMonth() - 1, 1), pm = pd.getFullYear() + '-' + pad(pd.getMonth() + 1), bs = billedSet(), late = D.tickets.filter(t => t.statut !== 'Annulé' && t.date.slice(0, 7) === pm && !isBilled(t, bs)); if (late.length) h += `<div class="banner" style="display:flex;justify-content:space-between;gap:.75rem;align-items:center;flex-wrap:wrap"><span>La facture globale de ${esc(monthLabel(pm))} n'est pas encore créée (${late.length} tickets, ${fmt(late.reduce((s, t) => s + t.totals.ttc, 0))}).</span>${smb('gotickets', 'Créer la facture globale', 'btn-o', 'data-m="' + pm + '"')}</div>`; }
   h += `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">${cards.join('')}</div>`;
+  if (can('admin', 'commercial', 'comptoir') && (D.recus || []).some(encAremettre)) h += argTechBlock(true);
   if (ctx.admin && rfLate().length) { const rl = rfLate(); h += `<div class="banner" style="display:flex;justify-content:space-between;gap:.75rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem"><span><b>${rl.length} retour(s) fournisseur à relancer</b> : ${fmt(sumBy(rl, r => r.totals.ht))} HT en attente depuis plus de ${rfRelance()} jours.</span><button type="button" class="btn btn-p" data-a="go" data-go="retfourn">Voir les retours</button></div>`; }
   if (ctx.admin) {
     const rqs = Object.keys(D.requests).length;
@@ -710,6 +712,11 @@ function vDevis() {
 document.addEventListener('change', e => { if (e.target.id === 'fc-fmt' && SHOWN) showDoc(SHOWN, e.target.value === 'complet'); });
 
 /* ---------- Reçus (technicien) ---------- */
+function argTechBlock(dash) {
+    const A = (D.recus || []).filter(encAremettre), by = {}; A.forEach(r => { (by[r.by] = by[r.by] || []).push(r); });
+    ensureNames(Object.keys(by));
+    return `<section class="card" id="argtech"><div class="bh"><h2>Argent chez les techniciens (à remettre)</h2></div>${Object.keys(by).map(k => `<div style="padding:.5rem 1rem"><div class="flex justify-between"><b>${esc(nameOf(k) || '')}</b><b class="tnum">${fmt(r3(by[k].reduce((t, r) => t + (+r.montant || 0), 0)))}</b></div>${tbl('<th>Reçu</th><th>Date</th><th>Client</th><th>Mode</th><th class="num">Montant</th><th></th>', by[k].map(r => `<tr><td>${esc(r.numero)}</td><td>${fdate(r.date)}</td><td>${esc(cname(r))}</td><td>${esc(r.mode)}${r.chq && r.chq.num ? ' n° ' + esc(r.chq.num) : ''}${r.photo ? ` <button type="button" class="lk text-xs" data-a="encphoto" data-id="${r.id}">photo</button>` : ''}</td><td class="num">${fmt(r.montant)}</td><td>${smb('recurev', 'Reçu du technicien', 'btn-p', 'data-id="' + r.id + '"')}</td></tr>`).join(''), 620)}</div>`).join('') || '<div class="text-center text-mute text-sm py-6">Aucun argent à remettre.</div>'}</section>`;
+}
 function vRecus() {
   const role = myRole(), mine = role === 'technicien', S = cfg(), boss = can('admin', 'commercial');
   let L = sorted(D.recus).filter(r => !mine || r.by === ctx.uid);
@@ -720,11 +727,7 @@ function vRecus() {
   }).join('') || emptyRow(9, 'Aucun reçu.');
   const sel = `<select class="in" style="width:auto" data-a="filt" data-f="recu"><option value="tous"${FILT.recu === 'tous' ? ' selected' : ''}>Tous les reçus</option><option value="afacturer"${FILT.recu === 'afacturer' ? ' selected' : ''}>À facturer</option></select>`;
   let h = head('Reçus', mine ? 'Vos reçus remis aux clients. La facture est établie par le service commercial.' : 'Le technico-commercial transforme chaque reçu en facture FT.', sel + btn('newrecu', 'Nouveau reçu')) + tbl('<th>N°</th><th>Date</th><th>Client</th><th>Intervention</th><th class="num">Montant</th><th>Mode</th><th>Statut</th><th>Caisse</th><th></th>', rows, 960);
-  if (can('admin', 'commercial', 'comptoir')) {
-    const A = (D.recus || []).filter(encAremettre), by = {}; A.forEach(r => { (by[r.by] = by[r.by] || []).push(r); });
-    ensureNames(Object.keys(by));
-    h += `<section class="card" id="argtech"><div class="bh"><h2>Argent chez les techniciens (à remettre)</h2></div>${Object.keys(by).map(k => `<div style="padding:.5rem 1rem"><div class="flex justify-between"><b>${esc(nameOf(k) || '')}</b><b class="tnum">${fmt(r3(by[k].reduce((t, r) => t + (+r.montant || 0), 0)))}</b></div>${tbl('<th>Reçu</th><th>Date</th><th>Client</th><th>Mode</th><th class="num">Montant</th><th></th>', by[k].map(r => `<tr><td>${esc(r.numero)}</td><td>${fdate(r.date)}</td><td>${esc(cname(r))}</td><td>${esc(r.mode)}${r.chq && r.chq.num ? ' n° ' + esc(r.chq.num) : ''}${r.photo ? ` <button type="button" class="lk text-xs" data-a="encphoto" data-id="${r.id}">photo</button>` : ''}</td><td class="num">${fmt(r.montant)}</td><td>${smb('recurev', 'Reçu du technicien', 'btn-p', 'data-id="' + r.id + '"')}</td></tr>`).join(''), 620)}</div>`).join('') || '<div class="text-center text-mute text-sm py-6">Aucun argent à remettre.</div>'}</section>`;
-  }
+  if (can('admin', 'commercial', 'comptoir')) h += argTechBlock();
   return h;
 }
 
