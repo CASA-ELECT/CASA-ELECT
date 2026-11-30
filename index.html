@@ -108,6 +108,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .kpi{display:block;width:100%;padding:1rem;text-align:left;transition:border-color .15s,transform .15s}
 .kpi:hover{border-color:var(--accent);transform:translateY(-1px)}
 .tw{overflow-x:auto}
+.selc{position:relative;flex:1 1 auto;min-width:0}.selc>.in{width:100%}.selc-h{position:absolute!important;left:0;bottom:0;width:1px!important;height:1px!important;opacity:0;pointer-events:none}.selc-l{position:absolute;left:0;right:0;top:calc(100% + 2px);z-index:80;max-height:16rem;overflow:auto;background:var(--surface,#fff);border:1px solid var(--line,#dbe2ee);border-radius:.6rem;box-shadow:0 10px 28px rgba(15,23,42,.16);padding:.25rem}.selc-o{padding:.45rem .6rem;border-radius:.4rem;cursor:pointer;font-size:13.5px;line-height:1.3}.selc-o:hover,.selc-o.on{background:rgba(37,99,235,.10)}.selc-g{padding:.35rem .6rem .15rem;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mute,#64748b)}
 .tbl{width:100%;min-width:620px;font-size:.8125rem;border-collapse:collapse}
 .tbl th{padding:.6rem .75rem;text-align:left;font-size:.68rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600;background:var(--surface-2);border-bottom:1px solid var(--line);white-space:nowrap}
 .tbl td{padding:.6rem .75rem;border-bottom:1px solid var(--line);vertical-align:middle}
@@ -5945,31 +5946,44 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a="k
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.a === 'kpigo') { e.preventDefault(); e.target.click(); } });
 function closeMenu() { $('#sb').classList.remove('open'); $('#shade').hidden = true; }
 
-/* ================= 30/11 : champ « Rechercher… » sur toutes les longues listes de choix =================
-   Toute liste déroulante de plus de 15 choix (fournisseur, article, client, salarié…) reçoit un petit champ de recherche
-   juste au-dessus : désignation, référence, code… accents ignorés, plusieurs mots possibles. Entrée = choisir le premier. */
-const SELQ_MIN = 15;
-function selqFilter(sel, q) {
-  if (!sel._all) return; const w = normS(q).split(/\s+/).filter(Boolean), cur = sel.value;
-  const keep = o => !w.length || o.value === '' || o.value === cur || w.every(k => normS(o.textContent).includes(k));
-  sel.innerHTML = '';
-  sel._all.forEach(n => { if (n.tagName === 'OPTGROUP') { const kids = n._kids.filter(keep); if (kids.length) { const g = n.cloneNode(false); kids.forEach(o => g.appendChild(o)); sel.appendChild(g); } } else if (keep(n)) sel.appendChild(n); });
-  sel.value = cur;
-  const nb = sel.querySelectorAll('option:not([value=""])').length, h = sel._qi && sel._qi.nextElementSibling && sel._qi.nextElementSibling.classList.contains('selq-n') ? sel._qi.nextElementSibling : null; if (h) h.textContent = w.length ? nb + ' résultat(s)' : '';
+/* ================= 30/11 : listes longues = un seul champ « choisir ou rechercher » =================
+   Toute liste déroulante de plus de 15 choix devient un champ unique : on tape (désignation, référence, code…,
+   plusieurs mots, accents ignorés) et on choisit dans la liste qui s'ouvre dessous. La vraie liste reste cachée
+   derrière (valeur, formulaires et actions inchangés). Flèches + Entrée au clavier, Échap pour fermer. */
+const SELQ_MIN = 15, SELC = new Set();
+const selcTxt = sel => { const o = sel.options[sel.selectedIndex]; return o && o.value !== '' ? o.textContent.trim() : ''; };
+const selcPh = sel => { const o = [...sel.options].find(x => x.value === ''); return (o && o.textContent.trim().replace(/^—\s*|\s*—$/g, '')) || 'Choisir'; };
+function selcOpen(sel, q) {
+  const C = sel._selc, w = normS(q || '').split(/\s+/).filter(Boolean); let n = 0, h = '', grp = null; C.hi = 0;
+  const all = [...sel.querySelectorAll('option')].filter(o => o.value !== '' && !o.disabled), hits = all.filter(o => !w.length || w.every(k => normS(o.textContent).includes(k)));
+  hits.slice(0, 80).forEach(o => { const g = o.parentNode.tagName === 'OPTGROUP' ? o.parentNode.label : null; if (g !== grp) { grp = g; if (g) h += `<div class="selc-g">${esc(g)}</div>`; } h += `<div class="selc-o${n === 0 ? ' on' : ''}" data-v="${esc(o.value)}" role="option">${esc(o.textContent.trim())}</div>`; n++; });
+  C.list.innerHTML = h + (hits.length > 80 ? `<div class="selc-g">${hits.length - 80} autre(s) : précisez la recherche…</div>` : '') + (!hits.length ? '<div class="selc-g">Aucun résultat</div>' : '');
+  C.list.hidden = false;
 }
+function selcClose(sel, keep) { const C = sel._selc; if (!C) return; C.list.hidden = true; if (!keep) C.in.value = selcTxt(sel); }
+function selcPick(sel, v) { sel.value = v; sel._selc.in.value = selcTxt(sel); selcClose(sel, true); sel.dispatchEvent(new Event('input', {bubbles: true})); sel.dispatchEvent(new Event('change', {bubbles: true})); }
 function selqEnhance(root) {
   (root || document).querySelectorAll('select').forEach(sel => {
-    if (sel._qi || sel.multiple || +sel.size > 1 || sel.dataset.nosearch != null || sel.closest('[data-nosearch]') || sel.options.length <= SELQ_MIN) return;
-    sel._all = [...sel.children].map(n => { if (n.tagName === 'OPTGROUP') n._kids = [...n.children]; return n; });
-    const wrap = document.createElement('div'); wrap.className = 'selq';
-    const qi = document.createElement('input'); qi.type = 'search'; qi.className = 'in'; qi.placeholder = 'Rechercher…'; qi.setAttribute('aria-label', 'Rechercher dans la liste'); qi.autocomplete = 'off'; qi.style.cssText = 'margin-bottom:.3rem;padding-top:.35rem;padding-bottom:.35rem;font-size:13px';
-    const hn = document.createElement('div'); hn.className = 'selq-n text-xs text-mute'; hn.style.cssText = 'margin:-.15rem 0 .25rem;min-height:0';
-    const par = sel.parentNode, anc = par && par !== document.body && /flex|grid/.test(getComputedStyle(par).display) && par.children.length > 1 && !par.matches('label') ? par : sel; anc.parentNode.insertBefore(qi, anc); anc.parentNode.insertBefore(hn, anc); sel._qi = qi;
-    qi.addEventListener('input', () => selqFilter(sel, qi.value));
-    qi.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const o = [...sel.options].find(x => x.value !== ''); if (o) { sel.value = o.value; sel.dispatchEvent(new Event('change', {bubbles: true})); sel.dispatchEvent(new Event('input', {bubbles: true})); if (sel.value === '' || !sel.isConnected) { qi.value = ''; } } });
-    sel.addEventListener('change', () => { if (qi.value && sel.isConnected) { qi.value = ''; selqFilter(sel, ''); } });
+    if (sel._selc || sel.multiple || +sel.size > 1 || sel.dataset.nosearch != null || sel.closest('[data-nosearch]') || sel.options.length <= SELQ_MIN) return;
+    const box = document.createElement('div'); box.className = 'selc';
+    const inp = document.createElement('input'); inp.type = 'text'; inp.className = sel.className || 'in'; inp.autocomplete = 'off'; inp.placeholder = selcPh(sel) + ' (taper pour rechercher)'; inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-label', sel.getAttribute('aria-label') || selcPh(sel)); if (sel.style.width) inp.style.width = sel.style.width;
+    const list = document.createElement('div'); list.className = 'selc-l'; list.hidden = true; list.setAttribute('role', 'listbox');
+    sel.parentNode.insertBefore(box, sel); box.appendChild(inp); box.appendChild(list); box.appendChild(sel); sel.classList.add('selc-h'); sel.tabIndex = -1;
+    sel._selc = {in: inp, list, hi: 0}; inp.value = selcTxt(sel); SELC.add(sel);
+    inp.addEventListener('focus', () => { inp.select(); selcOpen(sel, ''); });
+    inp.addEventListener('input', () => selcOpen(sel, inp.value));
+    inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp) selcClose(sel); }, 180));
+    inp.addEventListener('keydown', e => { const O = [...list.querySelectorAll('.selc-o')], C = sel._selc;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (list.hidden) selcOpen(sel, inp.value); if (!O.length) return; C.hi = Math.max(0, Math.min(O.length - 1, C.hi + (e.key === 'ArrowDown' ? 1 : -1))); O.forEach((o, i) => o.classList.toggle('on', i === C.hi)); O.at(C.hi).scrollIntoView({block: 'nearest'}); }
+      else if (e.key === 'Enter') { e.preventDefault(); const o = O.at(C.hi) || O.at(0); if (o && !list.hidden) selcPick(sel, o.dataset.v); }
+      else if (e.key === 'Escape') { if (!list.hidden) { e.stopPropagation(); selcClose(sel); } } });
+    list.addEventListener('mousedown', e => e.preventDefault());
+    list.addEventListener('click', e => { const o = e.target.closest('.selc-o'); if (o) selcPick(sel, o.dataset.v); });
+    sel.addEventListener('focus', () => inp.focus());
+    sel.addEventListener('change', () => { if (document.activeElement !== inp) inp.value = selcTxt(sel); });
   });
 }
+setInterval(() => { SELC.forEach(sel => { if (!sel.isConnected) { SELC.delete(sel); return; } const C = sel._selc; if (C && document.activeElement !== C.in && C.list.hidden) { const t = selcTxt(sel); if (C.in.value !== t) C.in.value = t; } }); }, 600);
 let SELQT = 0; new MutationObserver(() => { clearTimeout(SELQT); SELQT = setTimeout(() => { try { selqEnhance(document); } catch (e) {} }, 60); }).observe(document.body, {childList: true, subtree: true});
 function showModal(t, html, wide) { $('#mt').textContent = t; $('#mb').innerHTML = html; $('#mdl').classList.toggle('wide', !!wide); $('#ov').hidden = false; }
 function closeModal() { if (MSTACK.length) return popModal(); $('#ov').hidden = true; $('#mb').innerHTML = ''; ED = null; }
