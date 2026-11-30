@@ -4310,7 +4310,7 @@ function rentab(num) {
   const ventesHT = r3(sumBy(F, f => +f.totals.ht || 0) - sumBy(D.avoirs.filter(a => a.dossier === num), a => +(a.totals || {}).ht || 0)), aFact = sumBy(BLn, b => +(b.totals || {}).ht || 0);
   const coutArt = r3(sumBy([...F, ...BLn], d => sumBy(d.lignes || [], l => l.aid ? (+l.qte || 0) * coutL(l) : 0)));
   const achats = r3(sumBy(D.facfourn.filter(x => x.dossier === num && x.statut !== 'Annulée'), x => +x.ht || 0)), dep = r3(sumBy(D.depenses.filter(x => x.dossier === num && depOk(x)), x => +x.montant || 0));
-  const IV = D.interventions.filter(x => x.dossier === num), heures = r3(sumBy(IV, iv => hFiche(iv.fiche) * Math.max(1, (iv.techs || iv.techniciens || []).length || 1))), mo = r3(heures * ch);
+  const IV = D.interventions.filter(x => x.dossier === num), heures = r3(sumBy(IV, iv => hFiche(iv.fiche) * Math.max(1, (iv.techIds || []).length + String(iv.techniciens || '').split(',').map(x => x.trim()).filter(Boolean).length))), mo = r3(heures * ch);
   const couts = r3(coutArt + achats + dep + mo), marge = r3(ventesHT + aFact - couts);
   return {ventesHT, aFact, coutArt, achats, dep, heures, mo, ch, couts, marge, taux: ventesHT + aFact ? Math.round(marge / (ventesHT + aFact) * 1000) / 10 : null};
 }
