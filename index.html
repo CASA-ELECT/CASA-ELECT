@@ -5838,7 +5838,13 @@ function vAccess() {
   return head('Accès en attente', 'Votre profil n\'est pas encore attribué.') + `<section class="card p-4 flex flex-col gap-3 items-start"><p>L'administrateur doit vous attribuer un profil (technicien, vente comptoir, technico-commercial ou RH) avant que vous puissiez travailler.</p>${!ctx.uid ? '<p class="text-mute">Votre identité n\'est pas disponible dans cette vue. Ouvrez la page connecté à votre compte.</p>' : sent ? bd('Demande envoyée, en attente de l\'administrateur', 'b-warn') : btn('reqaccess', 'Demander l\'accès', 'btn-p', '', 'check')}</section>`;
 }
 function setText(sel, t) { const e = $(sel); if (e) e.textContent = t; }
+/* Correction 30/11 : sur téléphone, un tableau glissé vers la droite revenait à gauche à chaque mise à jour automatique :
+   on garde la position de défilement des tableaux, et on attend la fin du geste avant de redessiner. */
+let TOUCHAT = 0, RVPAGE = '', RVRETRY = null;
+['touchstart', 'touchmove', 'wheel'].forEach(t => document.addEventListener(t, () => { TOUCHAT = Date.now(); }, {passive: true}));
+document.addEventListener('scroll', e => { if (e.target && e.target.classList && e.target.classList.contains('tw')) TOUCHAT = Date.now(); }, {passive: true, capture: true});
 function render(soft) {
+  if (soft && Date.now() - TOUCHAT < 1500) { clearTimeout(RVRETRY); RVRETRY = setTimeout(() => render(true), 1600); return; }
   const a = document.activeElement;
   if (soft && a && a.closest && a.closest('#view') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { DIRTY = true; return; }
   DIRTY = false;
@@ -5862,7 +5868,9 @@ function render(soft) {
   const mods = MODULES.filter(m => modOk(m));
   if (!mods.some(m => m.id === cur)) cur = mods[0].id;
   $('#nav').innerHTML = mods.map(m => { const c = m.badge ? m.badge() : 0; return (m.sep ? `<div class="nav-sep">${m.sep}</div>` : '') + `<button type="button" class="mi ${m.id === cur ? 'on' : ''}" data-a="go" data-go="${m.id}"${m.id === cur ? ' aria-current="page"' : ''}>${ic(m.icon)}<span class="min-w-0 flex-1 truncate">${m.label}</span>${c ? `<span class="nb ${m.id === 'recus' ? 'red' : ''}">${c}</span>` : ''}</button>`; }).join('');
-  $('#view').innerHTML = mods.find(m => m.id === cur).render();
+  const twx = RVPAGE === cur ? $$('#view .tw').map(e => e.scrollLeft) : [];
+  $('#view').innerHTML = mods.find(m => m.id === cur).render(); RVPAGE = cur;
+  if (twx.some(Boolean)) $$('#view .tw').forEach((e, i) => { if (twx[i]) e.scrollLeft = twx[i]; });
   if (cur === 'vente') cartReste();
   { const qi = $('#q'); if (qi) qi.placeholder = cur === 'dash' ? 'Rechercher partout : client, n° de pièce, article…' : 'Filtrer cette page…'; }
   applySearch(); window.scrollTo(0, y);
