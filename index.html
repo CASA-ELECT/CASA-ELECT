@@ -2060,6 +2060,61 @@ function ppRespBlock(inModal) {
 }
 
 
+/* ================= Remarque 67 : prévision de trésorerie 30 / 60 / 90 / 120 / 180 jours ================= */
+const TPH = [30, 60, 90, 120, 180];
+function tpMouvements() {
+  const today = ds(), lim = addD(today, 180), M = [], ret = [];
+  const add = (date, m, lib, src, cat) => { if (!(Math.abs(m) > 0.0005)) return; const d = date < today ? today : date; if (d > lim) return; M.push({date: d, m: r3(m), lib, src, cat, late: date < today}); };
+  // clients : factures et tickets suivis non soldés, par tranche si échéancier
+  recouvList().filter(x => x.reste > 0.0005).forEach(x => { const f = x.f, T = f.modalite && f.modalite.tranches, lib = (x.kind === 'tic' ? 'Ticket ' : 'Facture ') + f.numero + ' · ' + cname(f);
+    const push = (dt, m) => { if (dt < today) ret.push({date: dt, m, lib, src: 'Client'}); else add(dt, m, lib, 'Client', 'enc'); };
+    if (T && T.length) { let cum = 0, pay = x.pay; T.forEach(t => { const a = cum, b = r3(cum + (+t.montant || 0)); cum = b; const due = r3(Math.max(0, b - Math.max(a, pay))); if (due > 0.0005) push(t.date || x.ech, due); }); } else push(x.ech, x.reste); });
+  // chèques et traites clients pas encore encaissés
+  effets().filter(p => !p.annule && ['En portefeuille', 'Remis à la banque'].includes(efSt(p))).forEach(p => add(p.echeance || p.date, +p.montant || 0, p.mode + ' client' + (p.piece ? ' n° ' + p.piece : '') + ' · ' + (p.numero || ''), 'Effet client', 'enc'));
+  // fournisseurs : factures non réglées + effets émis à débiter
+  D.facfourn.filter(x => x.statut !== 'Annulée' && ffReste(x) > 0.0005).forEach(x => { const dt = x.echeance || x.date, o = {date: dt, m: -ffReste(x), lib: 'Facture ' + x.numero + ' · ' + x.fournisseur, src: 'Fournisseur'}; if (dt < today) ret.push(o); else add(dt, o.m, o.lib, o.src, 'dec'); });
+  effFourn().filter(p => !p.debite).forEach(p => add(p.echeance, -(+p.montant || 0), p.mode + (p.ref ? ' n° ' + p.ref : '') + ' émis · ' + p.fournisseur, 'Effet fournisseur', 'dec'));
+  // charges fixes et salaires des mois à venir (mois en cours : seulement si pas encore payés)
+  const yms = []; for (let i = 0; i <= 6; i++) { const d = new Date(today + 'T00:00:00'); d.setDate(1); d.setMonth(d.getMonth() + i); yms.push(d.getFullYear() + '-' + pad(d.getMonth() + 1)); }
+  const depPaid = id => { const x = byId(D.depenses, id); return x && depOk(x); };
+  yms.forEach(ym => {
+    D.modeles.filter(x => x.kind === 'depense' && x.recurrent && x.actif !== false && chfDue(x, ym)).forEach(m => { if (depPaid('fx_' + m.id + '_' + ym)) return; const dt = ym + '-' + pad(Math.min(28, +m.jour || 1)); if (dt >= today) add(dt, -r3((+m.data.montant || 0) - (+m.data.tauxRS > 0 ? (+m.data.montant || 0) * m.data.tauxRS / 100 : 0)), 'Charge fixe · ' + (m.data.libelle || m.data.categorie || m.nom || ''), 'Charges fixes', 'dec'); });
+    const last = ym + '-' + pad(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate());
+    if (last >= today) empIds().forEach(u => { const r = rhOf(u); if (!(+r.salaire > 0) || depPaid('sal_' + u + '_' + ym)) return; add(last, -r3(+r.salaire), 'Salaire ' + (nameOf(u) || '') + ' · ' + ym, 'Salaires', 'dec'); });
+  });
+  // prévisions saisies à la main (TVA, gros encaissement attendu, échéance de prêt…)
+  (cfg().tresoPrev || []).forEach(x => add(x.date, (x.sens === 'sortie' ? -1 : 1) * (+x.montant || 0), x.lib + ' (prévision saisie)', 'Saisie', x.sens === 'sortie' ? 'dec' : 'enc'));
+  return {M: M.sort((a, b) => a.date.localeCompare(b.date) || b.m - a.m), ret};
+}
+function tpDepart() { const cs = r3(caisseLines().reduce((t, l) => t + l.m, 0)), bk = comptes().map(c => ({nom: c.nom, s: r3(bankLines(c.id).reduce((t, l) => t + l.m, 0))})); return {cs, bk, tot: r3(cs + bk.reduce((t, b) => t + b.s, 0))}; }
+function vTreso() {
+  const today = ds(), Dp = tpDepart(), {M, ret} = tpMouvements(), incl = FILT.tpRet === 'oui', hz = +(FILT.tpHz || 30);
+  const retC = r3(ret.filter(x => x.m > 0).reduce((t, x) => t + x.m, 0)), retF = r3(ret.filter(x => x.m < 0).reduce((t, x) => t + x.m, 0));
+  const base = Dp.tot; // les dettes fournisseurs en retard sont toujours comptées (à payer tout de suite) ; les créances en retard seulement si on le choisit
+  const M2 = [...(retF ? [{date: today, m: retF, lib: 'Factures fournisseurs en retard (' + ret.filter(x => x.m < 0).length + ') : à payer tout de suite', src: 'Fournisseur', cat: 'dec'}] : []), ...(incl && retC ? [{date: today, m: retC, lib: 'Créances clients en retard (' + ret.filter(x => x.m > 0).length + ') : supposées encaissées', src: 'Client', cat: 'enc'}] : []), ...M].sort((a, b) => a.date.localeCompare(b.date) || b.m - a.m);
+  let cum = base; const rows = M2.map(x => { cum = r3(cum + x.m); return {...x, cum}; });
+  const at = h => { const lim = addD(today, h), L = rows.filter(x => x.date <= lim); return {enc: r3(L.filter(x => x.m > 0).reduce((t, x) => t + x.m, 0)), dec: r3(L.filter(x => x.m < 0).reduce((t, x) => t + x.m, 0)), sol: L.length ? L.at(-1).cum : base}; };
+  const neg = rows.find(x => x.cum < 0), H = TPH.map(h => ({h, ...at(h)}));
+  // courbe du solde jour par jour
+  const days = Array.from({length: 181}, (_, i) => addD(today, i)), sv = days.map(d => { const L = rows.filter(x => x.date <= d); return L.length ? L.at(-1).cum : base; });
+  const mn = Math.min(0, ...sv), mx = Math.max(1, ...sv), W = 720, Hh = 190, X = i => 48 + i / 180 * (W - 64), Y = v => 16 + (mx - v) / (mx - mn || 1) * (Hh - 40);
+  const path = sv.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join('');
+  const svg = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Solde de trésorerie prévu sur 180 jours" style="width:100%;height:auto;display:block"><line x1="48" x2="${W - 16}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--bad-fg,#b91c1c)" stroke-dasharray="4 4" stroke-width="1"/>${TPH.map(h => `<line x1="${X(h)}" x2="${X(h)}" y1="12" y2="${Hh - 22}" stroke="var(--line,#e2e8f0)"/><text x="${X(h)}" y="${Hh - 6}" text-anchor="middle" font-size="11" fill="var(--mute,#64748b)">${h} j</text>`).join('')}<text x="44" y="${Y(mx) + 4}" text-anchor="end" font-size="10.5" fill="var(--mute,#64748b)">${Math.round(mx)}</text><text x="44" y="${Y(0) + 4}" text-anchor="end" font-size="10.5" fill="var(--mute,#64748b)">0</text>${mn < 0 ? `<text x="44" y="${Y(mn) + 4}" text-anchor="end" font-size="10.5" fill="var(--bad-fg,#b91c1c)">${Math.round(mn)}</text>` : ''}<path d="${path}" fill="none" stroke="#2563eb" stroke-width="2"/></svg>`;
+  const card = x => `<div class="card" style="padding:.8rem 1rem;${x.sol < 0 ? 'border-left:4px solid #dc2626' : ''}"><div class="text-xs text-mute" style="text-transform:uppercase;letter-spacing:.05em">Dans ${x.h} jours · ${fdate(addD(today, x.h))}</div><div style="font-size:1.35rem;font-weight:800;color:${x.sol < 0 ? '#b91c1c' : 'inherit'}">${fmt(x.sol)}</div><div class="text-xs text-mute">+ ${fmt(x.enc)} encaissements<br>− ${fmt(-x.dec)} décaissements</div></div>`;
+  const lim = addD(today, hz), det = rows.filter(x => x.date <= lim);
+  const selH = `<select class="in" style="width:auto" data-a="filt" data-f="tpHz">${TPH.map(h => `<option value="${h}"${h === hz ? ' selected' : ''}>Détail sur ${h} jours</option>`).join('')}</select>`, selR = `<select class="in" style="width:auto" data-a="filt" data-f="tpRet"><option value="non"${incl ? '' : ' selected'}>Créances en retard : non comptées</option><option value="oui"${incl ? ' selected' : ''}>Créances en retard : comptées</option></select>`;
+  return head('Prévision de trésorerie', 'Solde d\'aujourd\'hui (caisse + banques) + ce qui doit rentrer − ce qui doit sortir, à 30, 60, 90, 120 et 180 jours. Indicatif : la TVA et les dépenses imprévues ne sont comptées que si vous les ajoutez.', selR + selH + btn('tpadd', 'Ajouter une prévision', 'btn-o')) +
+    `<div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:1rem"><div class="card" style="padding:.8rem 1rem"><div class="text-xs text-mute" style="text-transform:uppercase;letter-spacing:.05em">Aujourd'hui</div><div style="font-size:1.35rem;font-weight:800">${fmt(Dp.tot)}</div><div class="text-xs text-mute">caisse ${fmt(Dp.cs)}${Dp.bk.map(b => '<br>' + esc(b.nom) + ' ' + fmt(b.s)).join('')}</div></div>${H.map(card).join('')}</div>` +
+    (neg ? `<div class="banner bad" style="margin-top:1rem">⚠️ Le solde prévu devient <b>négatif le ${fdate(neg.date)}</b> (${fmt(neg.cum)}) : ${esc(neg.lib)}. Anticipez : relance des clients, report d'un paiement, découvert à négocier.</div>` : '') +
+    `<section class="card" style="margin-top:1rem;padding:.8rem 1rem"><b>Solde prévu jour par jour (180 jours)</b>${svg}</section>` +
+    `<div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:1rem"><div class="card" style="padding:.7rem 1rem"><b>Créances clients en retard</b><div style="font-size:1.1rem;font-weight:700">${fmt(retC)}</div><div class="text-xs text-mute">${ret.filter(x => x.m > 0).length} pièce(s) · ${incl ? 'comptées dans la prévision' : 'non comptées (incertaines) : à relancer dans Recouvrement'}</div></div><div class="card" style="padding:.7rem 1rem"><b>Dettes fournisseurs en retard</b><div style="font-size:1.1rem;font-weight:700">${fmt(-retF)}</div><div class="text-xs text-mute">${ret.filter(x => x.m < 0).length} facture(s) · comptées comme à payer tout de suite</div></div></div>` +
+    tbl('<th>Date</th><th>Origine</th><th>Libellé</th><th class="num">Entrée</th><th class="num">Sortie</th><th class="num">Solde prévu</th>', det.map(x => `<tr class="fi"><td>${fdate(x.date)}</td><td class="text-xs">${esc(x.src)}</td><td>${esc(x.lib)}${x.src === 'Saisie' ? ` <button type="button" class="ib" data-a="tpdel" data-lib="${esc(x.lib)}" data-date="${x.date}" aria-label="Supprimer">${ic('trash')}</button>` : ''}</td><td class="num">${x.m > 0 ? fmt(x.m) : ''}</td><td class="num">${x.m < 0 ? fmt(-x.m) : ''}</td><td class="num"><b style="color:${x.cum < 0 ? '#b91c1c' : 'inherit'}">${fmt(x.cum)}</b></td></tr>`).join('') || emptyRow(6, 'Aucun mouvement prévu sur ' + hz + ' jours.'), 760) +
+    `<p class="hint">Entrées : factures et tickets suivis non soldés (à leur échéance ou par tranche), chèques et traites clients pas encore encaissés. Sorties : factures fournisseurs non réglées, chèques et traites émis à débiter, charges fixes (Modèles), salaires de base (Gestion RH). Ajoutez à la main ce qui n'est pas dans l'application : TVA à payer, échéance de prêt, gros encaissement attendu.</p>`;
+}
+PF.tresoprev = {n: 'Ajouter une prévision', ok: 'Ajouter', f: [{k: 'sens', l: 'Sens', t: 'select', o: [['sortie', 'Sortie (à payer)'], ['entree', 'Entrée (à recevoir)']], d: 'sortie'}, {k: 'lib', l: 'Libellé (ex. TVA de novembre, échéance prêt BTS)', req: 1, w: 1}, {k: 'date', l: 'Date prévue', t: 'date', d: () => ds()}, {k: 'montant', l: 'Montant (DT)', t: 'number', d: 0}],
+  save: async v => { if (!v.lib || !(+v.montant > 0)) { toast('Libellé et montant obligatoires.', true); return false; } await ctx.db.doc('settings/company').update({tresoPrev: [...(cfg().tresoPrev || []), {sens: v.sens, lib: v.lib, date: v.date, montant: r3(+v.montant), at: new Date().toISOString()}]}); toast('Prévision ajoutée'); }};
+document.addEventListener('click', e => { const b = e.target.closest('[data-a="tpadd"], [data-a="tpdel"]'); if (!b) return; if (b.dataset.a === 'tpadd') openPF('tresoprev', null, null); else { if (!arm(b, 'Supprimer ?')) return; const lib = b.dataset.lib.replace(/ \(prévision saisie\)$/, ''); wr(() => ctx.db.doc('settings/company').update({tresoPrev: (cfg().tresoPrev || []).filter(x => !(x.lib === lib && (x.date < ds() ? ds() : x.date) === b.dataset.date))})); } });
+
 /* ================= Remarque 61 : dossier mensuel du comptable (Excel + synthèse PDF) ================= */
 const actOf = f => f.type === 'FT' ? 'Travaux' : 'Commerce';
 const dcSt = ym => ((cfg().dossierCompta || {})[ym]) || {};
@@ -5838,6 +5893,7 @@ const MODULES = [
   {id: 'retfourn', label: 'Retours fournisseur', icon: 'truck', roles: ['admin'], render: vRetFourn, badge: () => rfLate().length + D.retoursfourn.filter(r => r.statut === 'À envoyer').length},
   {id: 'reappro', label: 'Réapprovisionnement', icon: 'box', roles: ['admin', 'commercial'], render: vReappro, badge: () => D.articles.filter(a => a.reappro !== 'Non' && sous(a) && enCommande(a.id).q <= 0).length},
   {id: 'facfourn', label: 'Factures fournisseurs', icon: 'doc', roles: ['admin'], render: vFacf, badge: () => D.facfourn.filter(x => x.statut !== 'Annulée' && ffReste(x) > 0 && x.echeance < ds()).length},
+  {id: 'treso', label: 'Prévision de trésorerie', icon: 'chart', roles: ['admin'], render: vTreso, badge: () => { try { const today = ds(), D0 = tpDepart(), {M, ret} = tpMouvements(); let c = r3(D0.tot + ret.filter(x => x.m < 0).reduce((t, x) => t + x.m, 0)); return M.filter(x => x.date <= addD(today, 30)).some(x => (c = r3(c + x.m)) < 0) ? 1 : 0; } catch (e) { return 0; } }},
   {id: 'echfourn', label: 'Échéancier fournisseurs', icon: 'cal', roles: ['admin'], render: vEchFourn, badge: () => [...D.facfourn.filter(x => x.statut !== 'Annulée' && ffReste(x) > 0.0005 && (x.echeance || x.date) < ds()), ...effFourn().filter(p => !p.debite && p.echeance < ds())].length},
   {id: 'dossiercompta', label: 'Dossier du comptable', icon: 'clip', roles: ['admin'], render: vDossierCompta},
   {id: 'retenues', label: 'Retenues à la source', icon: 'receipt', roles: ['admin'], render: vRetenues, badge: () => rsItems('', true).length},
