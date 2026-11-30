@@ -5944,6 +5944,33 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a="k
   setTimeout(() => { const t = [...document.querySelectorAll('#view .tw, #view table, #view .grid.gap-3:not(.lg\\:grid-cols-4)')].find(x => !x.closest('.kpi-c') && x.getBoundingClientRect().top > b.getBoundingClientRect().bottom - 5); if (t) { t.scrollIntoView({behavior: 'smooth', block: 'start'}); t.style.outline = '2px solid #3b82f6'; setTimeout(() => { t.style.outline = ''; }, 1200); } }, 60); });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.a === 'kpigo') { e.preventDefault(); e.target.click(); } });
 function closeMenu() { $('#sb').classList.remove('open'); $('#shade').hidden = true; }
+
+/* ================= 30/11 : champ « Rechercher… » sur toutes les longues listes de choix =================
+   Toute liste déroulante de plus de 15 choix (fournisseur, article, client, salarié…) reçoit un petit champ de recherche
+   juste au-dessus : désignation, référence, code… accents ignorés, plusieurs mots possibles. Entrée = choisir le premier. */
+const SELQ_MIN = 15;
+function selqFilter(sel, q) {
+  if (!sel._all) return; const w = normS(q).split(/\s+/).filter(Boolean), cur = sel.value;
+  const keep = o => !w.length || o.value === '' || o.value === cur || w.every(k => normS(o.textContent).includes(k));
+  sel.innerHTML = '';
+  sel._all.forEach(n => { if (n.tagName === 'OPTGROUP') { const kids = n._kids.filter(keep); if (kids.length) { const g = n.cloneNode(false); kids.forEach(o => g.appendChild(o)); sel.appendChild(g); } } else if (keep(n)) sel.appendChild(n); });
+  sel.value = cur;
+  const nb = sel.querySelectorAll('option:not([value=""])').length, h = sel._qi && sel._qi.nextElementSibling && sel._qi.nextElementSibling.classList.contains('selq-n') ? sel._qi.nextElementSibling : null; if (h) h.textContent = w.length ? nb + ' résultat(s)' : '';
+}
+function selqEnhance(root) {
+  (root || document).querySelectorAll('select').forEach(sel => {
+    if (sel._qi || sel.multiple || +sel.size > 1 || sel.dataset.nosearch != null || sel.closest('[data-nosearch]') || sel.options.length <= SELQ_MIN) return;
+    sel._all = [...sel.children].map(n => { if (n.tagName === 'OPTGROUP') n._kids = [...n.children]; return n; });
+    const wrap = document.createElement('div'); wrap.className = 'selq';
+    const qi = document.createElement('input'); qi.type = 'search'; qi.className = 'in'; qi.placeholder = 'Rechercher…'; qi.setAttribute('aria-label', 'Rechercher dans la liste'); qi.autocomplete = 'off'; qi.style.cssText = 'margin-bottom:.3rem;padding-top:.35rem;padding-bottom:.35rem;font-size:13px';
+    const hn = document.createElement('div'); hn.className = 'selq-n text-xs text-mute'; hn.style.cssText = 'margin:-.15rem 0 .25rem;min-height:0';
+    const par = sel.parentNode, anc = par && par !== document.body && /flex|grid/.test(getComputedStyle(par).display) && par.children.length > 1 && !par.matches('label') ? par : sel; anc.parentNode.insertBefore(qi, anc); anc.parentNode.insertBefore(hn, anc); sel._qi = qi;
+    qi.addEventListener('input', () => selqFilter(sel, qi.value));
+    qi.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const o = [...sel.options].find(x => x.value !== ''); if (o) { sel.value = o.value; sel.dispatchEvent(new Event('change', {bubbles: true})); sel.dispatchEvent(new Event('input', {bubbles: true})); if (sel.value === '' || !sel.isConnected) { qi.value = ''; } } });
+    sel.addEventListener('change', () => { if (qi.value && sel.isConnected) { qi.value = ''; selqFilter(sel, ''); } });
+  });
+}
+let SELQT = 0; new MutationObserver(() => { clearTimeout(SELQT); SELQT = setTimeout(() => { try { selqEnhance(document); } catch (e) {} }, 60); }).observe(document.body, {childList: true, subtree: true});
 function showModal(t, html, wide) { $('#mt').textContent = t; $('#mb').innerHTML = html; $('#mdl').classList.toggle('wide', !!wide); $('#ov').hidden = false; }
 function closeModal() { if (MSTACK.length) return popModal(); $('#ov').hidden = true; $('#mb').innerHTML = ''; ED = null; }
 let tt;
