@@ -4043,7 +4043,7 @@ async function avfSave() {
   if (!num) return toast('Indiquez le n° de l\'avoir du fournisseur.', true);
   const L = AVF.type === 'Retour' ? AVF.lignes.filter(l => l.qte > 0) : [], id = uid() + uid();
   await ctx.db.doc('avoirsfourn/' + id).set({fournId: fid || '', fournisseur: fo ? fo.nom : AVF.fournisseur, factureId: AVF.factureId || '', numero: num, date, motif, nature: AVF.type, lignes: L, ...t, stockSortie: !!(L.length && AVF.stock), statut: 'Valide', retourId: AVF.retourId || '', ...stamp()});
-  if (AVF.retourId) await ctx.db.doc('retoursfourn/' + AVF.retourId).update({statut: 'Clôturé', solution: 'Avoir', clotureLe: ds(), avoirId: id, avoirNumero: num, avoirTTC: t.ttc});
+  if (AVF.retourId) { const rr = byId(D.retoursfourn, AVF.retourId); if (rr) { const parts = AVF.retourParts || rr.lignes.map((l, i) => ({i, qte: rfReste(l)})).filter(x => x.qte > 0); await rfMark(AVF.retourId, parts, 'Avoir', {avoirNumero: num, top: {avoirId: id, avoirNumero: [rr.avoirNumero, num].filter(Boolean).join(', '), avoirTTC: r3((+rr.avoirTTC || 0) + t.ttc)}}); } }
   if (L.length && AVF.stock) await applyStock(L, 'Avoir fournisseur ' + num, -1);
   toast('Avoir fournisseur enregistré : ' + fmt(t.ttc) + (AVF.factureId ? ' déduit de la facture' : ' à imputer')); closeModal(); render();
 }
@@ -4432,9 +4432,9 @@ const rfEnCours = fid => (D.retoursfourn || []).filter(r => r.fournId === fid &&
 /* 30/11 : le bon de retour imprimé ne montre ni le nom du client ni le n° d'avoir (gardés à l'écran) */
 const rfNotePub = n => String(n || '').replace(/Rapporté par le client [^·]*?\(avoir [^)]*\)/g, 'Article rapporté par un client').replace(/\s*\(avoir AV[^)]*\)/g, '').split(' · ').filter((v, i, a) => v && a.indexOf(v) === i).join(' · ');
 const rfInterne = r => { const av = [...new Set([r.avoirClient, ...(r.avoirsClient || []), ...(r.lignes || []).map(l => l.avoirClient)].filter(Boolean))], cl = [...new Set((r.lignes || []).map(l => l.clientRetour).concat(((r.note || '').match(/Rapporté par le client ([^(·]*)/) || [])[1] || '').map(x => (x || '').trim()).filter(Boolean))]; return av.length || cl.length ? `<div class="text-xs" style="color:#2563eb">Interne : ${cl.length ? 'client ' + esc(cl.join(', ')) + ' · ' : ''}${av.length ? 'avoir ' + esc(av.join(', ')) : ''}</div>` : ''; };
-const rfOpen = () => D.retoursfourn.filter(r => ['À envoyer', 'Envoyé'].includes(r.statut));
+const rfOpen = () => D.retoursfourn.filter(r => ['À envoyer', 'Envoyé', 'Partiellement traité'].includes(r.statut));
 const rfRelance = () => +cfg().relanceRetour || 15;
-const rfLate = () => D.retoursfourn.filter(r => r.statut === 'Envoyé' && daysAgo(r.envoyeLe || r.date) >= rfRelance());
+const rfLate = () => D.retoursfourn.filter(r => ['Envoyé', 'Partiellement traité'].includes(r.statut) && daysAgo((r.reponses || []).length ? r.reponses.at(-1).date : r.envoyeLe || r.date) >= rfRelance());
 const enRetour = aid => r3(sumBy(rfOpen(), r => sumBy((r.lignes || []).filter(l => l.aid === aid), l => +l.qte || 0)));
 function rfTot(L) {
   const by = {}; L.forEach(l => { by[+l.tva || 0] = (by[+l.tva || 0] || 0) + (+l.qte || 0) * (+l.pu || 0); });
@@ -4512,55 +4512,61 @@ async function rfSave1() {
 }
 
 /* ---------- Clôture d'un retour ---------- */
+/* Remarque 66 (30/11) : réponse du fournisseur ligne par ligne — une partie traitée (échange, avoir, réparé, refusé),
+   le reste reste « en attente » dans le même bon (« Partiellement traité ») jusqu'à ce que tout soit traité. */
+const rfReste = l => r3((+l.qte || 0) - (+l.traite || 0));
+const RFSOLS = ['Échange', 'Avoir', 'Réparé', 'Refusé'];
 function rfCloseModal(r) {
-  const sol = r.demande === 'Réparation' ? 'Réparé' : r.demande || 'Avoir';
-  showModal('Réponse du fournisseur · ' + r.numero, `<div class="grid gap-3"><p class="hint" style="margin-top:0">${esc(r.fournisseur.nom)} · ${esc(r.motif)} · ${fmt(r.totals.ht)} HT · solution demandée : <b>${esc(r.demande || 'Avoir')}</b></p>
-    <div class="grid gap-1">${[['Avoir', 'Avoir reçu : saisir l\'avoir du fournisseur (déduit de ses factures)'], ['Échange', 'Échange : les articles de remplacement entrent en stock vendable'], ['Réparé', 'Réparé : les articles reviennent en stock vendable'], ['Refusé', 'Refusé par le fournisseur']].map(([v, l]) => `<label class="chk"><input type="radio" name="rf-sol" value="${v}"${v === sol ? ' checked' : ''}> ${l}</label>`).join('')}</div>
-    <div id="rf-cl"></div>
-    <div class="flex justify-end gap-2"><button type="button" class="btn btn-o" data-a="close">Annuler</button><button type="button" class="btn btn-p" data-a="rfclok" data-id="${r.id}">Continuer</button></div></div>`, true);
-  rfClBody(r, sol);
+  const def = r.demande === 'Réparation' ? 'Réparé' : RFSOLS.includes(r.demande) ? r.demande : 'Avoir';
+  const opt = cur => D.articles.slice().sort((a, b) => a.nom.localeCompare(b.nom)).map(a => `<option value="${a.id}"${a.id === cur ? ' selected' : ''}>${esc((a.ref ? a.ref + ' · ' : '') + a.nom)}</option>`).join('');
+  const rows = r.lignes.map((l, i) => rfReste(l) > 0.0005 ? `<tr><td>${esc(l.desig)}<div class="text-xs text-mute">${esc(l.ref || '')}${+l.traite ? ' · déjà traité ' + l.traite : ''}</div></td><td class="num">${rfReste(l)}</td><td class="num"><input class="in" style="width:5.5rem" type="number" step="any" min="0" max="${rfReste(l)}" data-rfq2="${i}" value="${rfReste(l)}" aria-label="Quantité traitée"></td><td><select class="in" data-rfs2="${i}" aria-label="Solution">${RFSOLS.map(v => `<option${v === def ? ' selected' : ''}>${v}</option>`).join('')}</select><div data-rfxw="${i}" ${def === 'Échange' ? '' : 'hidden'} style="margin-top:.3rem"><label class="lb" style="font-size:11px">Article reçu en échange</label><select class="in" data-rfx2="${i}" aria-label="Article reçu">${opt(l.aid)}</select></div></td></tr>` : '').join('');
+  showModal('Réponse du fournisseur · ' + r.numero, `<div class="grid gap-3"><p class="hint" style="margin-top:0">${esc(r.fournisseur.nom)} · ${esc(r.motif)} · solution demandée : <b>${esc(r.demande || 'Avoir')}</b>. Indiquez pour chaque article la quantité que le fournisseur a traitée <b>maintenant</b> et la solution ; mettez 0 pour ce qui reste en attente : le bon reste ouvert pour le reste.</p>
+    ${tbl('<th>Article</th><th class="num">Reste</th><th class="num">Traité maintenant</th><th>Solution</th>', rows, 640)}
+    <div id="rf-refw" hidden class="grid gap-1"><b class="text-sm">Articles refusés</b><label class="chk"><input type="radio" name="rf-ref" value="stock" checked> Remettre en stock vendable (en bon état)</label><label class="chk"><input type="radio" name="rf-ref" value="perte"> Passer en perte (inutilisables)</label><div><label class="lb" for="rf-rm">Motif du refus</label><input id="rf-rm" class="in" placeholder="ex. hors délai, emballage manquant"></div></div>
+    <p class="hint" style="margin:0">Échange et réparé : les articles entrent en stock vendable. Avoir : l'écran de l'avoir fournisseur s'ouvre ensuite avec ces lignes (saisir le n° de l'avoir reçu).</p>
+    <div class="flex justify-end gap-2"><button type="button" class="btn btn-o" data-a="close">Annuler</button><button type="button" class="btn btn-p" data-a="rfclok" data-id="${r.id}">Enregistrer la réponse</button></div></div>`, true);
+  rfRefShow();
 }
-function rfClBody(r, sol) {
-  const el = $('#rf-cl'); if (!el) return;
-  if (sol === 'Échange') { const opt = cur => D.articles.slice().sort((a, b) => a.nom.localeCompare(b.nom)).map(a => `<option value="${a.id}"${a.id === cur ? ' selected' : ''}>${esc((a.ref ? a.ref + ' · ' : '') + a.nom)}</option>`).join('');
-    el.innerHTML = `<p class="text-sm" style="margin:0">Article reçu en remplacement de chaque ligne (par défaut le même ; pour une erreur de livraison, choisissez le bon article) :</p>` + tbl('<th>Retourné</th><th>Reçu en échange</th><th class="num">Qté reçue</th>', r.lignes.map((l, i) => `<tr><td>${esc(l.desig)} × ${l.qte}</td><td><select class="in" data-rfx="${i}" aria-label="Article reçu">${opt(l.aid)}</select></td><td class="num"><input class="in" style="width:5rem" type="number" step="any" min="0" value="${l.qte}" data-rfxq="${i}" aria-label="Quantité reçue"></td></tr>`).join(''), 560); }
-  else if (sol === 'Refusé') el.innerHTML = `<div class="grid gap-1"><label class="chk"><input type="radio" name="rf-ref" value="stock" checked> Remettre les articles en stock vendable (ils sont en bon état)</label><label class="chk"><input type="radio" name="rf-ref" value="perte"> Passer en perte (articles défectueux, inutilisables) : ${fmt(r.totals.ht)} HT</label></div><div><label class="lb" for="rf-rm">Motif du refus</label><input id="rf-rm" class="in" placeholder="ex. hors délai, emballage manquant"></div>`;
-  else if (sol === 'Avoir') el.innerHTML = `<p class="text-sm" style="margin:0">L'écran de l'avoir fournisseur s'ouvre, déjà rempli avec les articles. Saisissez le n° de l'avoir reçu et corrigez le prix si le fournisseur applique une décote.</p>`;
-  else el.innerHTML = `<p class="text-sm" style="margin:0">Les ${r.lignes.length} article(s) reviennent en stock vendable.</p>`;
+function rfRefShow() { const w = $('#rf-refw'); if (w) w.hidden = !$$('[data-rfs2]').some(x => x.value === 'Refusé' && +(($(`[data-rfq2="${x.dataset.rfs2}"]`) || {}).value || 0) > 0); }
+document.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.rfs2 != null) { const w = $(`[data-rfxw="${t.dataset.rfs2}"]`); if (w) w.hidden = t.value !== 'Échange'; rfRefShow(); } if (t.dataset && t.dataset.rfq2 != null) rfRefShow(); });
+/* marque des quantités traitées ; clôture le bon quand tout est traité */
+async function rfMark(rid, parts, sol, extra = {}) {
+  const r = byId(D.retoursfourn, rid); if (!r) return;
+  const L = r.lignes.map((l, i) => { const p = parts.filter(x => x.i === i).reduce((t, x) => t + x.qte, 0); return p ? {...l, traite: r3((+l.traite || 0) + p)} : l; });
+  const done = L.every(l => rfReste(l) <= 0.0005), reps = [...(r.reponses || []), {date: ds(), by: ctx.uid || '', solution: sol, lignes: parts.map(x => ({i: x.i, desig: r.lignes[x.i].desig, qte: x.qte})), ...extra}];
+  const sols = [...new Set(reps.map(x => x.solution))];
+  r.lignes = L; r.reponses = reps;
+  await ctx.db.doc('retoursfourn/' + rid).update({lignes: L, reponses: reps, statut: done ? 'Clôturé' : 'Partiellement traité', ...(done ? {clotureLe: ds(), solution: sols.length > 1 ? 'Mixte' : sols[0]} : {}), ...(extra.top || {})});
+  r.statut = done ? 'Clôturé' : 'Partiellement traité';
 }
-document.addEventListener('change', e => { if (e.target.name !== 'rf-sol') return; const b = $('[data-a="rfclok"]'), r = b && byId(D.retoursfourn, b.dataset.id); if (r) rfClBody(r, e.target.value); });
 async function rfCloseOk(r) {
-  const sol = ($('input[name="rf-sol"]:checked') || {}).value || 'Avoir', base = {statut: 'Clôturé', solution: sol, clotureLe: ds()};
-  if (sol === 'Avoir') {
-    closeModal();
-    avfModal(null, {fournId: r.fournId, fournisseur: r.fournisseur.nom, type: 'Retour', lignes: r.lignes.map(l => ({aid: l.aid, ref: l.ref, desig: l.desig, qte: l.qte, pu: l.pu, tva: l.tva})), stock: false, retourId: r.id, retourNumero: r.numero});
-    const m = $('#avf-mo'); if (m) m.value = 'Bon de retour ' + r.numero + ' · ' + r.motif;
-    return;
+  const P = []; r.lignes.forEach((l, i) => { const q = Math.min(rfReste(l), Math.max(0, parseFloat(String(($(`[data-rfq2="${i}"]`) || {}).value || '0').replace(',', '.')) || 0)); if (q > 0.0005) P.push({i, qte: r3(q), sol: ($(`[data-rfs2="${i}"]`) || {}).value || 'Avoir', xa: ($(`[data-rfx2="${i}"]`) || {}).value || l.aid}); });
+  if (!P.length) return toast('Indiquez au moins une quantité traitée.', true);
+  const by = s => P.filter(x => x.sol === s), ln = x => ({...r.lignes[x.i], qte: x.qte});
+  const ref = by('Refusé'), perte = (($('input[name="rf-ref"]:checked') || {}).value || 'stock') === 'perte', motif = (($('#rf-rm') || {}).value || '').trim();
+  if (ref.length && !motif) return toast('Indiquez le motif du refus.', true);
+  const msg = [];
+  if (by('Échange').length) { const R = by('Échange').map(x => { const a = byId(D.articles, x.xa) || {}; return {aid: a.id, ref: a.ref || '', desig: a.nom || r.lignes[x.i].desig, qte: x.qte, pu: r3(+a.paDernier || +a.pa || 0), tva: +a.tva || 0}; }).filter(l => l.aid);
+    const ecart = r3(sumBy(R, l => l.qte * l.pu) - sumBy(by('Échange'), x => x.qte * (+r.lignes[x.i].pu || 0)));
+    await applyStock(R, 'Échange ' + r.numero, 1); await rfMark(r.id, by('Échange'), 'Échange', {recu: R, ecart, top: {recu: [...(r.recu || []), ...R], ecart: r3((+r.ecart || 0) + ecart)}}); msg.push(sumBy(R, l => l.qte) + ' échangé(s)' + (Math.abs(ecart) >= 0.0005 ? ' (écart ' + fmt(ecart) + ' HT)' : '')); }
+  if (by('Réparé').length) { await applyStock(by('Réparé').map(ln), 'Réparation ' + r.numero, 1); await rfMark(r.id, by('Réparé'), 'Réparé'); msg.push(sumBy(by('Réparé'), x => x.qte) + ' réparé(s)'); }
+  if (ref.length) {
+    if (perte) await withLock(async () => { for (const x of ref) { const l = r.lignes[x.i], s2 = await alloc('so', ['SO'], 'SO', 'sorties'); await ctx.db.doc('sorties/' + s2.id).set({type: 'SO', numero: s2.numero, seq: s2.seq, annee: s2.y, date: ds(), aid: l.aid, ref: l.ref || '', desig: l.desig, qte: x.qte, nature: 'Perte', motif: 'Retour refusé ' + r.numero + ' : ' + motif, cout: l.pu, valeur: r3(x.qte * l.pu), retourId: r.id, ...stamp()}); await s2.cref.set({last: s2.seq}); } });
+    else await applyStock(ref.map(ln), 'Retour refusé ' + r.numero, 1);
+    await rfMark(r.id, ref, 'Refusé', {refus: motif, perte, top: {refus: [r.refus, motif].filter(Boolean).join(' ; '), perte: !!(r.perte || perte)}}); msg.push(sumBy(ref, x => x.qte) + ' refusé(s)' + (perte ? ' (perte)' : ' (remis en stock)'));
   }
-  if (sol === 'Échange') {
-    const R = r.lignes.map((l, i) => { const a = byId(D.articles, ($(`[data-rfx="${i}"]`) || {}).value || l.aid) || {}, q = parseFloat(String(($(`[data-rfxq="${i}"]`) || {}).value || '0').replace(',', '.')) || 0; return {aid: a.id, ref: a.ref || '', desig: a.nom || l.desig, qte: r3(q), pu: r3(+a.paDernier || +a.pa || 0), tva: +a.tva || 0}; }).filter(l => l.aid && l.qte > 0);
-    const ecart = r3(sumBy(R, l => l.qte * l.pu) - r.totals.ht);
-    await applyStock(R, 'Échange ' + r.numero, 1);
-    await ctx.db.doc('retoursfourn/' + r.id).update({...base, recu: R, ecart});
-    closeModal(); render();
-    return toast(Math.abs(ecart) < 0.0005 ? 'Échange enregistré : articles en stock' : `Échange enregistré. Écart de prix ${fmt(Math.abs(ecart))} HT : ${ecart > 0 ? 'le fournisseur va facturer un complément' : 'demandez un avoir au fournisseur'}.`, Math.abs(ecart) >= 0.0005);
-  }
-  if (sol === 'Réparé') { await applyStock(r.lignes, 'Réparation ' + r.numero, 1); await ctx.db.doc('retoursfourn/' + r.id).update(base); closeModal(); render(); return toast('Articles réparés remis en stock'); }
-  const perte = (($('input[name="rf-ref"]:checked') || {}).value || 'stock') === 'perte', motif = (($('#rf-rm') || {}).value || '').trim();
-  if (!motif) return toast('Indiquez le motif du refus.', true);
-  if (perte) await withLock(async () => { for (const l of r.lignes) { const s = await alloc('so', ['SO'], 'SO', 'sorties'); await ctx.db.doc('sorties/' + s.id).set({type: 'SO', numero: s.numero, seq: s.seq, annee: s.y, date: ds(), aid: l.aid, ref: l.ref || '', desig: l.desig, qte: l.qte, nature: 'Perte', motif: 'Retour refusé ' + r.numero + ' : ' + motif, cout: l.pu, valeur: r3(l.qte * l.pu), retourId: r.id, ...stamp()}); await s.cref.set({last: s.seq}); } });
-  else await applyStock(r.lignes, 'Retour refusé ' + r.numero, 1);
-  await ctx.db.doc('retoursfourn/' + r.id).update({...base, refus: motif, perte}); closeModal(); render(); toast(perte ? 'Retour refusé : passé en perte (Casse & pertes)' : 'Retour refusé : articles remis en stock');
+  const av = by('Avoir'); closeModal(); render();
+  if (av.length) { avfModal(null, {fournId: r.fournId, fournisseur: r.fournisseur.nom, type: 'Retour', lignes: av.map(x => { const l = r.lignes[x.i]; return {aid: l.aid, ref: l.ref, desig: l.desig, qte: x.qte, pu: l.pu, tva: l.tva}; }), stock: false, retourId: r.id, retourNumero: r.numero, retourParts: av.map(x => ({i: x.i, qte: x.qte}))}); const m = $('#avf-mo'); if (m) m.value = 'Bon de retour ' + r.numero + ' · ' + r.motif; }
+  toast((msg.length ? msg.join(' · ') + '. ' : '') + (av.length ? 'Saisissez maintenant l\'avoir du fournisseur.' : (byId(D.retoursfourn, r.id) || {}).statut === 'Clôturé' ? 'Bon de retour clôturé.' : 'Le reste reste en attente dans le bon.'));
 }
-
 /* ---------- Vue ---------- */
 function vRetFourn() {
   const st = FILT.rfst || 'cours', O = rfOpen(), late = rfLate(), y = ds().slice(0, 4), C = D.retoursfourn.filter(r => r.statut === 'Clôturé' && (r.clotureLe || r.date).slice(0, 4) === y);
-  const L = D.retoursfourn.filter(r => st === 'tous' ? true : st === 'clos' ? ['Clôturé', 'Annulé'].includes(r.statut) : ['À envoyer', 'Envoyé'].includes(r.statut)).sort((a, b) => (b.numero || '').localeCompare(a.numero || ''));
-  const SB = {'À envoyer': 'b-warn', 'Envoyé': 'b-info', 'Clôturé': 'b-ok', 'Annulé': 'b-mute'};
-  const rows = L.map(r => { const n = daysAgo(r.envoyeLe || r.date), lt = r.statut === 'Envoyé' && n >= rfRelance();
-    const res = r.statut === 'Clôturé' ? `<div class="text-xs text-mute">${esc(r.solution)}${r.solution === 'Avoir' && r.avoirNumero ? ' ' + esc(r.avoirNumero) : ''}${r.ecart ? ' · écart ' + fmt(r.ecart) : ''}${r.refus ? ' · ' + esc(r.refus) : ''}</div>` : r.statut === 'Envoyé' ? `<div class="text-xs ${lt ? '' : 'text-mute'}">${lt ? bd('à relancer', 'b-bad') + ' ' : ''}envoyé il y a ${n} j</div>` : '';
-    const acts = [smb('rfshow', 'Bon', 'btn-o', 'data-id="' + r.id + '"', 'eye'), r.statut === 'À envoyer' ? smb('rfsend', 'Envoyé', 'btn-p', 'data-id="' + r.id + '"', 'truck') : '', r.statut === 'Envoyé' ? smb('rfclose', 'Réponse', 'btn-p', 'data-id="' + r.id + '"', 'check') : '', ['À envoyer', 'Envoyé'].includes(r.statut) ? smb('rfann', 'Annuler', 'btn-o', 'data-id="' + r.id + '"') : ''].join('');
+  const L = D.retoursfourn.filter(r => st === 'tous' ? true : st === 'clos' ? ['Clôturé', 'Annulé'].includes(r.statut) : ['À envoyer', 'Envoyé', 'Partiellement traité'].includes(r.statut)).sort((a, b) => (b.numero || '').localeCompare(a.numero || ''));
+  const SB = {'À envoyer': 'b-warn', 'Envoyé': 'b-info', 'Partiellement traité': 'b-warn', 'Clôturé': 'b-ok', 'Annulé': 'b-mute'};
+  const rows = L.map(r => { const n = daysAgo((r.reponses || []).length ? r.reponses.at(-1).date : r.envoyeLe || r.date), lt = ['Envoyé', 'Partiellement traité'].includes(r.statut) && n >= rfRelance(), part = (r.reponses || []).map(x => fdate(x.date).slice(0, 5) + ' : ' + x.lignes.reduce((t, l) => t + l.qte, 0) + ' ' + x.solution.toLowerCase()).join(' · '), rest = r3(r.lignes.reduce((t, l) => t + rfReste(l), 0));
+    const res = r.statut === 'Clôturé' ? `<div class="text-xs text-mute">${esc(r.solution)}${r.avoirNumero ? ' ' + esc(r.avoirNumero) : ''}${r.ecart ? ' · écart ' + fmt(r.ecart) : ''}${r.refus ? ' · ' + esc(r.refus) : ''}${part ? '<br>' + esc(part) : ''}</div>` : r.statut === 'Partiellement traité' ? `<div class="text-xs">${lt ? bd('à relancer', 'b-bad') + ' ' : ''}<b>${rest} article(s) en attente</b><br><span class="text-mute">${esc(part)}</span></div>` : r.statut === 'Envoyé' ? `<div class="text-xs ${lt ? '' : 'text-mute'}">${lt ? bd('à relancer', 'b-bad') + ' ' : ''}envoyé il y a ${n} j</div>` : '';
+    const acts = [smb('rfshow', 'Bon', 'btn-o', 'data-id="' + r.id + '"', 'eye'), r.statut === 'À envoyer' ? smb('rfsend', 'Envoyé', 'btn-p', 'data-id="' + r.id + '"', 'truck') : '', ['Envoyé', 'Partiellement traité'].includes(r.statut) ? smb('rfclose', 'Réponse', 'btn-p', 'data-id="' + r.id + '"', 'check') : '', r.statut === 'Partiellement traité' ? smb('rfrest', 'Bon du reste', 'btn-o', 'data-id="' + r.id + '"', 'eye') : '', ['À envoyer', 'Envoyé'].includes(r.statut) ? smb('rfann', 'Annuler', 'btn-o', 'data-id="' + r.id + '"') : ''].join('');
     return `<tr class="fi"><td class="font-semibold">${esc(r.numero)}<div class="text-xs text-mute">${fdate(r.date)}</div></td><td>${esc(r.fournisseur.nom)}</td><td>${esc(r.motif)}<div class="text-xs text-mute">${r.lignes.length} article(s) · demande : ${esc(r.demande || 'Avoir')}</div>${rfInterne(r)}</td><td class="num">${fmt(r.totals.ht)}</td><td>${bd(r.statut, SB[r.statut])}${res}</td><td><div class="acts">${acts}</div></td></tr>`; }).join('') || emptyRow(6, st === 'cours' ? 'Aucun retour en cours.' : 'Aucun retour.');
   const byF = Object.values(O.reduce((m, r) => { const k = r.fournisseur.nom; (m[k] = m[k] || {f: k, n: 0, v: 0, old: ''}); m[k].n++; m[k].v += r.totals.ht; const d0 = r.envoyeLe || r.date; if (!m[k].old || d0 < m[k].old) m[k].old = d0; return m; }, {})).sort((a, b) => b.v - a.v);
   const sel = `<select class="in" style="width:auto" data-a="filt" data-f="rfst">${[['cours', 'Retours en cours'], ['clos', 'Retours clôturés'], ['tous', 'Tous les retours']].map(([v, l]) => `<option value="${v}"${v === st ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -4579,6 +4585,7 @@ document.addEventListener('click', e => {
     case 'rfdel': RTF.lignes.splice(+b.dataset.i, 1); rfBody(); break;
     case 'rfok': if (!needOn()) return; wr(rfSave); break;
     case 'rfshow': { const r = byId(D.retoursfourn, id); if (r) showDoc(r); break; }
+    case 'rfrest': { const r = byId(D.retoursfourn, id); if (!r) break; const L2 = r.lignes.filter(l => rfReste(l) > 0.0005).map(l => ({...l, qte: rfReste(l)})); showDoc({...r, lignes: L2, totals: rfTot(L2), note: [rfNotePub(r.note), 'Relance : articles restant à traiter'].filter(Boolean).join(' · ')}); break; }
     case 'rfsend': { const r = byId(D.retoursfourn, id); if (!r || !arm(b, 'Remis au fournisseur ?')) return; wr(async () => { await ctx.db.doc('retoursfourn/' + id).update({statut: 'Envoyé', envoyeLe: ds()}); toast('Retour ' + r.numero + ' marqué envoyé'); }); break; }
     case 'rfclose': { const r = byId(D.retoursfourn, id); if (r) rfCloseModal(r); break; }
     case 'rfclok': { const r = byId(D.retoursfourn, id); if (!r || !needOn()) return; wr(() => rfCloseOk(r)); break; }
