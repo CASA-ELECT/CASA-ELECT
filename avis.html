@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Votre avis · CASA-ELECT</title>
+<link rel="icon" href="logo-192.png">
+<style>
+:root{--ink:#0f172a;--mute:#64748b;--line:#e2e8f0;--navy:#13294b;--acc:#f97316;--bg:#f1f5f9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding:16px}
+.wrap{max-width:640px;margin:0 auto}
+.paper{background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(15,23,42,.08);padding:22px}
+.hd{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:2px solid var(--navy);padding-bottom:12px}
+.hd img{max-width:170px;height:auto;display:block}
+.co{font-size:12.5px;color:var(--mute)}
+.ti{text-align:right}
+.ti b{display:block;font-size:19px;color:var(--navy);letter-spacing:.04em}
+.box{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:14px}
+.box h4{margin:0 0 6px;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+.amt{font-size:30px;font-weight:800;color:var(--navy)}
+.note{font-size:12.5px;color:var(--mute);margin-top:14px}
+.bar{display:flex;gap:8px;justify-content:center;margin:16px 0}
+button{font:inherit;border:0;border-radius:10px;padding:10px 16px;background:var(--navy);color:#fff;font-weight:600;cursor:pointer}
+.msg{text-align:center;padding:40px 16px;color:var(--mute)}
+.ann{background:#fef2f2;color:#991b1b;border-radius:8px;padding:8px 12px;margin-top:12px;font-weight:700;text-align:center}
+.stars{display:flex;gap:6px;justify-content:center;margin:14px 0}.stars button{background:none;color:#cbd5e1;font-size:42px;line-height:1;padding:0 2px;border:0;cursor:pointer}.stars button.on{color:#f59e0b}textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;min-height:90px}.lnk{display:block;text-align:center;margin:8px 0;padding:11px;border-radius:10px;background:#f1f5f9;color:var(--navy);font-weight:700;text-decoration:none}.ok{background:#ecfdf5;color:#065f46;border-radius:10px;padding:12px;margin-top:12px;text-align:center}
+@media print{body{background:#fff;padding:0}.bar{display:none}.paper{box-shadow:none}}
+</style>
+</head>
+<body>
+<div class="wrap"><div id="out" class="msg">Chargement…</div></div>
+<script>
+(function () {
+  var CFG = window.CASA_CFG || {url: 'https://yefptplgdjaqttbdplbl.supabase.co', key: 'sb_publishable_p1PW96wGie5wnB28qc0pQw_jsjX0NP8'};
+  var out = document.getElementById('out'), note = 0, D = null;
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
+  var fdate = function (s) { return s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : ''; };
+  var k = (location.hash.match(/k=([A-Za-z0-9]+)/) || [])[1] || '';
+  var rpc = function (fn, body) { return fetch(CFG.url + '/rest/v1/rpc/' + fn, {method: 'POST', headers: {'Content-Type': 'application/json', apikey: CFG.key}, body: JSON.stringify(body)}).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); };
+  if (k.length < 24) { out.textContent = 'Lien incomplet. Vérifiez le lien reçu par mail ou WhatsApp.'; return; }
+  function liens(S) { var L = []; if (S.google) L.push('<a class="lnk" href="' + esc(S.google) + '" target="_blank" rel="noopener">⭐ Donner votre avis sur Google</a>'); if (S.facebook) L.push('<a class="lnk" href="' + esc(S.facebook) + '" target="_blank" rel="noopener">Nous suivre sur Facebook</a>'); if (S.instagram) L.push('<a class="lnk" href="' + esc(S.instagram) + '" target="_blank" rel="noopener">Nous suivre sur Instagram</a>'); return L.join(''); }
+  function merci(n) { var S = D.societe || {}; return '<div class="ok">' + (n >= 4 ? '<b>Merci pour votre confiance !</b><br>Votre avis compte beaucoup pour nous. Si vous le souhaitez, partagez-le aussi : il aide d\'autres clients à nous trouver.' : '<b>Merci pour votre retour.</b><br>Nous sommes désolés que tout ne vous ait pas satisfait. Nous vous rappelons très vite pour trouver une solution.' + (S.tel ? '<br>Vous pouvez aussi nous joindre au ' + esc(S.tel) + '.' : '') + '<br>Vous pouvez également donner votre avis public :') + '</div>' + liens(S); }
+  function draw() {
+    var S = D.societe || {}, A = D.avis;
+    out.className = '';
+    out.innerHTML = '<div class="paper"><div class="hd"><div><img src="' + esc(S.logo || 'logo-documents.png') + '" alt="' + esc(S.raison || 'CASA-ELECT') + '"></div><div class="ti"><b>VOTRE AVIS</b><div class="co">' + esc(D.titre || 'Intervention') + '<br>' + fdate(D.date) + '</div></div></div>' +
+      '<p style="margin:16px 0 0">Bonjour' + (D.client ? ' ' + esc(D.client) : '') + ', comment s\'est passée notre intervention ?</p>' +
+      '<div class="stars" id="st">' + [1, 2, 3, 4, 5].map(function (i) { return '<button type="button" data-n="' + i + '" aria-label="' + i + ' étoile(s)">★</button>'; }).join('') + '</div>' +
+      '<label for="cm" style="font-size:13px;color:var(--mute)">Un commentaire (facultatif)</label><textarea id="cm" maxlength="1000">' + esc(A && A.commentaire || '') + '</textarea>' +
+      '<div class="bar"><button type="button" id="go">Envoyer mon avis</button></div><div id="res"></div></div>';
+    note = A && A.note || 0; paint();
+    document.getElementById('st').onclick = function (e) { var b = e.target.closest('button'); if (b) { note = +b.dataset.n; paint(); } };
+    document.getElementById('go').onclick = send;
+    if (A && A.note) document.getElementById('res').innerHTML = '<div class="co" style="text-align:center;margin-top:8px">Vous avez déjà donné votre avis : vous pouvez le modifier pendant 7 jours.</div>';
+  }
+  function paint() { [].forEach.call(document.querySelectorAll('#st button'), function (b) { b.classList.toggle('on', +b.dataset.n <= note); }); }
+  function send() {
+    if (!note) { document.getElementById('res').innerHTML = '<div class="ann">Choisissez de 1 à 5 étoiles.</div>'; return; }
+    var b = document.getElementById('go'); b.disabled = true; b.textContent = 'Envoi…';
+    rpc('avis_public_set', {k: k, note: note, commentaire: document.getElementById('cm').value}).then(function (r) {
+      if (r && r.ok) { out.querySelector('.paper').innerHTML = out.querySelector('.hd').outerHTML + merci(note); }
+      else { b.disabled = false; b.textContent = 'Envoyer mon avis'; document.getElementById('res').innerHTML = '<div class="ann">' + (r && r.erreur === 'delai' ? 'Le délai de 7 jours pour modifier votre avis est dépassé.' : 'Envoi impossible. Réessayez plus tard.') + '</div>'; }
+    }).catch(function () { b.disabled = false; b.textContent = 'Envoyer mon avis'; document.getElementById('res').innerHTML = '<div class="ann">Envoi impossible. Vérifiez votre connexion.</div>'; });
+  }
+  rpc('avis_public', {k: k}).then(function (d) { if (!d) { out.textContent = 'Ce lien n\'est plus valable. Contactez CASA-ELECT.'; return; } D = d; draw(); })
+    .catch(function () { out.textContent = 'Page momentanément indisponible. Réessayez plus tard.'; });
+})();
+</script>
+</body>
+</html>

@@ -79,6 +79,10 @@ function calc(D, nowUtc, pas = 5) {
   // Remarque 68 : chaque lundi a 8 h, l'administrateur est prevenu que le resume de la semaine est pret
   { const dow = new Date(L.date + 'T00:00:00Z').getUTCDay(), adm = ((D.settings.find(x => x.id === 'company') || {}).agAdmins || []).map(x => x.uid).filter(Boolean);
     if (dow === 1 && L.min >= 480 && L.min < 480 + pas) for (const u of adm) out.push({u, key: 'lundi_' + u + '_' + L.date, titre: 'R\u00e9sum\u00e9 de la semaine', corps: 'Chiffre d\'affaires, encaissements, retards, tr\u00e9sorerie : ouvrez le tableau de bord.', url: './#dash'}); }
+  // Remarque 69 : un client donne 1 ou 2 etoiles -> l'administrateur est prevenu tout de suite
+  { const adm = ((D.settings.find(x => x.id === 'company') || {}).agAdmins || []).map(x => x.uid).filter(Boolean);
+    for (const i of D.interventions || []) { const a = i.avisClient || {}; if (!a.note || +a.note > 2 || !a.le || nowUtc.getTime() - Date.parse(a.le) > 864e5) continue;
+      for (const u of adm) out.push({u, key: 'avbas_' + i.id + '_' + u, titre: 'Client m\u00e9content : ' + a.note + '/5', corps: (i.client || '') + ' \u00b7 ' + (i.titre || '') + (a.commentaire ? ' \u00b7 ' + String(a.commentaire).slice(0, 80) : '') + ' : rappelez-le vite.', url: './#taches'}); } }
   // Remarque 60 : recu de paiement a envoyer au client par WhatsApp (telephone du magasin)
   for (const r of D.recus || []) {
     if (r.source !== 'interv' || /^Annul/.test(r.statut || '') || (r.envoi || {}).wa !== '\u00e0 envoyer' || !r.at || nowUtc.getTime() - Date.parse(r.at) > 864e5) continue;
@@ -125,6 +129,15 @@ Deno.serve(async req => {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {method: 'POST', headers: {'api-key': BK, 'Content-Type': 'application/json', accept: 'application/json'}, body: JSON.stringify({sender: {name: S.raison || 'CASA-ELECT', email: EXP}, to: [{email: to, name: c.nom}], subject: m.subject, htmlContent: m.html})});
       const {id, ...data} = r; data.envoi = {...(r.envoi || {}), mail: res.ok ? 'envoy\u00e9' : 'erreur', mailLe: new Date().toISOString(), ...(res.ok ? {} : {mailErr: (await res.text()).slice(0, 200)})};
       await sb.from('docs').update({data}).eq('col', 'recus').eq('id', id); if (res.ok) mails++;
+    } }
+  // Remarque 69 : mail de demande d'avis apres une intervention terminee
+  if (BK && EXP) { const S = (D.settings.find(x => x.id === 'company') || {}), norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    for (const i of D.interventions.filter(x => x.avisLien && x.statut === 'Termin\u00e9e' && (x.avisEnvoi || {}).mail === '\u00e0 envoyer' && !(x.avisClient || {}).note)) {
+      const c = D.clients.find(k => norm(k.nom) === norm(i.client)), to = c && c.email; if (!to) continue; const url = SITE + 'avis.html#k=' + i.avisLien;
+      const html = '<div style="font-family:Arial,sans-serif;max-width:560px;color:#0f172a"><h2 style="color:#13294b;margin:0 0 12px">' + escH(S.raison || 'CASA-ELECT') + '</h2><p>Bonjour ' + escH(i.client || '') + ',</p><p>Merci de nous avoir fait confiance pour <b>' + escH(i.titre || 'votre intervention') + '</b>. Votre avis nous aide \u00e0 progresser : il ne prend qu\'une minute.</p><p style="margin:18px 0"><a href="' + escH(url) + '" style="background:#13294b;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Donner mon avis (1 \u00e0 5 \u00e9toiles)</a></p></div>';
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {method: 'POST', headers: {'api-key': BK, 'Content-Type': 'application/json', accept: 'application/json'}, body: JSON.stringify({sender: {name: S.raison || 'CASA-ELECT', email: EXP}, to: [{email: to, name: c.nom}], subject: (S.raison || 'CASA-ELECT') + ' \u00b7 Votre avis sur notre intervention', htmlContent: html})});
+      const {id, ...data} = i; data.avisEnvoi = {...(i.avisEnvoi || {}), mail: res.ok ? 'envoy\u00e9' : 'erreur', mailLe: new Date().toISOString()};
+      await sb.from('docs').update({data}).eq('col', 'interventions').eq('id', id); if (res.ok) mails++;
     } }
   await sb.from('docs').delete().eq('col', 'pushlog').lt('modifie_le', new Date(Date.now() - 3 * 864e5).toISOString());
   return new Response(JSON.stringify({envois: envois.length, notifications: n, mails}), {headers: {'Content-Type': 'application/json'}});
