@@ -4425,8 +4425,9 @@ const RFSOL = ['Avoir', 'Échange', 'Réparation'];
 const rfSolDef = m => m === 'Erreur de livraison' ? 'Échange' : m === 'Garantie' ? 'Réparation' : 'Avoir';
 /* Correction 30/11 : un même avoir ne doit pas produire deux bons de retour pour les mêmes articles */
 const rfOfAv = x => (D.retoursfourn || []).filter(r => r.statut !== 'Annulé' && ((r.avoirClient || '') === x.numero || (r.avoirsClient || []).includes(x.numero)));
-function rfDejaAv(x) { const m = {}; rfOfAv(x).forEach(r => (r.lignes || []).forEach(l => { if ((l.avoirClient || r.avoirClient || '') === x.numero) m[l.aid] = r3((m[l.aid] || 0) + (+l.qte || 0)); })); return m; }
+function rfDejaAv(x) { const m = {}; rfOfAv(x).forEach(r => (r.lignes || []).forEach(l => { if ((('avoirClient' in l) ? l.avoirClient : (r.avoirClient || '')) === x.numero) m[l.aid] = r3((m[l.aid] || 0) + (+l.qte || 0)); })); return m; }
 const rfAvReste = x => { const dj = rfDejaAv(x); return r3((x.lignes || []).filter(l => l.aid).reduce((t, l) => t + Math.max(0, (+l.qte || 0) - (dj[l.aid] || 0)), 0)); };
+const rfEnCours = fid => (D.retoursfourn || []).filter(r => r.fournId === fid && r.statut === 'À envoyer').sort((a, b) => (a.numero || '').localeCompare(b.numero || '')).at(-1) || null;
 const rfOpen = () => D.retoursfourn.filter(r => ['À envoyer', 'Envoyé'].includes(r.statut));
 const rfRelance = () => +cfg().relanceRetour || 15;
 const rfLate = () => D.retoursfourn.filter(r => r.statut === 'Envoyé' && daysAgo(r.envoyeLe || r.date) >= rfRelance());
@@ -4465,9 +4466,11 @@ function rfBody() {
   const fo = byId(D.fournisseurs, RTF.fournId), mine = D.articles.filter(a => fo && a.fournId === fo.id).sort((a, b) => a.nom.localeCompare(b.nom)), oth = D.articles.filter(a => !fo || a.fournId !== fo.id).sort((a, b) => a.nom.localeCompare(b.nom));
   const opt = a => `<option value="${a.id}">${esc((a.ref ? a.ref + ' · ' : '') + a.nom)} (stock ${+a.stock || 0})</option>`;
   const dl = fo && +fo.delaiRetour > 0 ? +fo.delaiRetour : 0;
-  $('#rf-hint').innerHTML = fo ? `<div class="text-sm text-mute">${dl ? `${esc(fo.nom)} accepte les retours sous <b>${dl} jours</b> après la livraison.` : 'Délai de retour de ce fournisseur non renseigné (fiche fournisseur).'}${RTF.motif === 'Article dormant' ? ' <b>Dormant :</b> faites d\'abord accepter le retour par téléphone (souvent en échange ou avec une décote).' : ''}</div>` : '';
+  const ex = fo ? rfEnCours(fo.id) : null;
+  $('#rf-hint').innerHTML = (ex ? `<div class="banner" style="margin-bottom:.4rem">📦 Ces articles seront <b>ajoutés au bon ${esc(ex.numero)}</b> en cours pour ${esc(fo.nom)} (pas encore envoyé, ${(ex.lignes || []).length} ligne(s)). <label style="display:inline-flex;gap:.35rem;align-items:center;margin-left:.4rem;cursor:pointer"><input type="checkbox" id="rf-new"${RTF.nouveau ? ' checked' : ''}> Créer quand même un nouveau bon</label></div>` : '') + (fo ? `<div class="text-sm text-mute">${dl ? `${esc(fo.nom)} accepte les retours sous <b>${dl} jours</b> après la livraison.` : 'Délai de retour de ce fournisseur non renseigné (fiche fournisseur).'}${RTF.motif === 'Article dormant' ? ' <b>Dormant :</b> faites d\'abord accepter le retour par téléphone (souvent en échange ou avec une décote).' : ''}</div>` : '');
   b.innerHTML = `<div><label class="lb" for="rf-a">Ajouter un article retourné</label><select id="rf-a" class="in"><option value="">— Choisir —</option>${mine.length ? `<optgroup label="Articles de ce fournisseur">${mine.map(opt).join('')}</optgroup><optgroup label="Autres articles">${oth.map(opt).join('')}</optgroup>` : oth.map(opt).join('')}</select></div>` +
     (RTF.lignes.length ? tbl('<th>Article</th><th>BR d\'origine</th><th class="num">Qté</th><th class="num">PU HT achat</th><th class="num">TVA</th><th></th>', RTF.lignes.map((l, i) => { const a = byId(D.articles, l.aid) || {}, B = rfSetBR(l, fo), cur = B.find(b => b.numero === l.br), old = dl && l.brDate && daysAgo(l.brDate) > dl, over = l.qte > (+a.stock || 0), plus = cur && l.qte > cur.q; return `<tr><td>${esc(l.desig)}<div class="text-xs text-mute">${esc(l.ref)}${old ? ' ' + bd('hors délai de retour', 'b-warn') : ''}${over ? ' ' + bd('stock ' + (+a.stock || 0), 'b-warn') : ''}${plus ? ' ' + bd('plus que reçu sur ce BR (' + cur.q + ')', 'b-warn') : ''}</div></td><td>${B.length ? `<select class="in" style="min-width:11rem" data-rfbr="${i}" aria-label="Bon de réception d'origine">${B.map(b => `<option value="${esc(b.numero)}"${b.numero === l.br ? ' selected' : ''}>${esc(b.numero)} du ${fdate(b.date)} (reçu ${b.q})</option>`).join('')}<option value=""${!l.br ? ' selected' : ''}>— Non précisé —</option></select>` : '<span class="text-xs text-mute">aucun BR trouvé' + (fo ? ' chez ce fournisseur' : '') + '</span>'}</td><td class="num"><input class="in" style="width:5rem" type="number" step="any" min="0" value="${l.qte}" data-rfq="${i}" aria-label="Quantité"></td><td class="num"><input class="in" style="width:7rem" type="number" step="any" min="0" value="${l.pu}" data-rfp="${i}" aria-label="Prix unitaire HT"></td><td class="num">${l.tva} %</td><td><button type="button" class="ib" data-a="rfdel" data-i="${i}" aria-label="Retirer">${ic('trash')}</button></td></tr>`; }).join(''), 560) : '');
+  { const k = $('[data-a="rfok"]'); if (k) k.textContent = ex && !RTF.nouveau ? 'Ajouter au bon ' + ex.numero : 'Créer le bon de retour'; }
   rfTotal();
 }
 function rfTotal() { const t = rfTot(RTF.lignes), el = $('#rf-tot'); if (el) el.innerHTML = RTF.lignes.length ? `Valeur du retour : HT <b>${fmt(t.ht)}</b> · TVA ${fmt(t.tva)} · TTC <b>${fmt(t.ttc)}</b>` : ''; }
@@ -4476,6 +4479,7 @@ document.addEventListener('change', e => {
   if (t.id === 'rf-f') { RTF.fournId = t.value; rfBody(); }
   else if (t.id === 'rf-m') { RTF.motif = t.value; RTF.demande = rfSolDef(t.value); const s = $('#rf-s'); if (s) s.value = RTF.demande; rfBody(); }
   else if (t.id === 'rf-s') RTF.demande = t.value;
+  else if (t.id === 'rf-new') { RTF.nouveau = t.checked; const k = $('[data-a="rfok"]'); if (k) { const x = rfEnCours(RTF.fournId); k.textContent = x && !RTF.nouveau ? 'Ajouter au bon ' + x.numero : 'Créer le bon de retour'; } }
   else if (t.id === 'rf-a' && t.value) { const a = byId(D.articles, t.value); if (a && !RTF.lignes.some(l => l.aid === a.id)) RTF.lignes.push(rfLine(a)); if (a && !RTF.fournId && a.fournId) { RTF.fournId = a.fournId; const f = $('#rf-f'); if (f) f.value = a.fournId; } rfBody(); }
 });
 document.addEventListener('input', e => { const t = e.target; if (!RTF) return; if (t.dataset.rfbr != null) { const l = RTF.lignes[+t.dataset.rfbr]; if (t.value) { l.br = t.value; l.brDate = ''; l.noBR = false; rfBody(); } else { l.br = ''; l.brDate = ''; l.noBR = true; } } else if (t.dataset.rfq != null) { RTF.lignes[+t.dataset.rfq].qte = parseFloat(String(t.value).replace(',', '.')) || 0; rfTotal(); } else if (t.dataset.rfp != null) { RTF.lignes[+t.dataset.rfp].puManuel = true; RTF.lignes[+t.dataset.rfp].pu = parseFloat(String(t.value).replace(',', '.')) || 0; rfTotal(); } });
@@ -4483,8 +4487,17 @@ let RFBUSY = false;
 async function rfSave() { if (RFBUSY) return; RFBUSY = true; try { await rfSave1(); } finally { RFBUSY = false; } }
 async function rfSave1() {
   const fo = byId(D.fournisseurs, RTF.fournId); if (!fo) return toast('Choisissez le fournisseur.', true);
-  const L = RTF.lignes.filter(l => l.qte > 0).map(({puManuel, noBR, ...l}) => ({...l, qte: r3(l.qte), pu: r3(l.pu), ...(RTF.avoirClient ? {avoirClient: RTF.avoirClient} : {})})); if (!L.length) return toast('Ajoutez au moins un article avec une quantité.', true);
+  const L = RTF.lignes.filter(l => l.qte > 0).map(({puManuel, noBR, ...l}) => ({...l, qte: r3(l.qte), pu: r3(l.pu), avoirClient: RTF.avoirClient || ''})); if (!L.length) return toast('Ajoutez au moins un article avec une quantité.', true);
   const origine = (($('#rf-o') || {}).value || '').trim(), note = (($('#rf-n') || {}).value || '').trim(); let doc = null;
+  const ex = rfEnCours(fo.id);
+  if (ex && !RTF.nouveau) {
+    const NL = (ex.lignes || []).map(l => ({...l, avoirClient: ('avoirClient' in l) ? l.avoirClient : (ex.avoirClient || '')}));
+    L.forEach(l => { const m = NL.find(k => k.aid === l.aid && (k.br || '') === (l.br || '') && (k.avoirClient || '') === (l.avoirClient || '') && +k.pu === +l.pu); if (m) m.qte = r3(m.qte + l.qte); else NL.push(l); });
+    const avs = [...new Set([...(ex.avoirsClient || []), ex.avoirClient, RTF.avoirClient].filter(Boolean))];
+    await ctx.db.doc('retoursfourn/' + ex.id).update({lignes: NL, totals: rfTot(NL), avoirsClient: avs, origine: [ex.origine, origine].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' ; '), note: [ex.note, note].filter(Boolean).join(' · '), ajouts: [...(ex.ajouts || []), {le: new Date().toISOString(), by: ctx.uid || '', lignes: L.length, avoir: RTF.avoirClient || ''}]});
+    await applyStock(L, ex.numero, -1);
+    RTF = null; closeModal(); toast(L.length + ' article(s) ajouté(s) au bon de retour ' + ex.numero + ' (articles mis de côté)'); render(); return;
+  }
   await withLock(async () => {
     const a = await alloc('rf', ['RF'], 'RF', 'retoursfourn');
     doc = {type: 'RF', numero: a.numero, seq: a.seq, annee: a.y, date: ds(), fournId: fo.id, fournisseur: {nom: fo.nom, mf: fo.mf || '', adresse: adrFull(fo) || fo.adresse || '', tel: fo.tel || ''}, motif: RTF.motif, demande: RTF.demande, origine, note, avoirClient: RTF.avoirClient || '', lignes: L, totals: rfTot(L), statut: 'À envoyer', ...stamp()};
