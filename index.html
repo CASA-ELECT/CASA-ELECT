@@ -580,7 +580,9 @@ function docHtml(d) {
     h += `<table><thead><tr><th>Code</th><th>Désignation</th><th class="r">Qté</th><th class="r">PU TTC</th><th class="r">Total TTC</th></tr></thead><tbody>${L.filter(l => !l.arr).map(l => ({...l, rem: 0})).map(l => `<tr><td>${esc(refOf(l))}</td><td>${esc(l.desig)}</td><td class="r">${l.qte}</td><td class="r">${fmt(ttcU(l))}</td><td class="r">${fmt(r3(l.qte * l.pu * (1 - (+l.rem || 0) / 100) * (1 + l.tva / 100)))}</td></tr>`).join('')}</tbody></table>
       ${ty === 'FC' ? `<div class="bas"><div class="lft">${lettresHtml(ty, t.net)}${cachetHtml(ty)}</div>` : ''}<div class="tt">${(() => { const br = r3(L.filter(l => !l.arr).reduce((s, l) => s + r3(l.qte * l.pu * (1 + l.tva / 100)), 0)), rm = r3(br - t.ttc); return (rm > 0.0005 ? `<div><span>Total remises</span><span>-${fmt(rm)}</span></div>` : '') + (ty === 'FC' && t.timbre ? `<div><span>Timbre fiscal</span><span>${fmt(t.timbre)}</span></div>` : '') + `<div class="big"><span>Total TTC</span><span>${fmt(ty === 'TC' ? t.ttc : t.net)}</span></div>`; })()}${payLines(d, t)}</div>${ty === 'FC' ? '</div>' : ''}`;
   } else {
-    h += `<table><thead><tr><th>Code</th><th>Désignation</th><th class="r">Qté</th><th class="r">PU HT</th>${L.some(l => +l.rem > 0) ? '<th class="r">Remise</th>' : ''}<th class="r">TVA</th><th class="r">Total HT</th></tr></thead><tbody>${L.map(l => `<tr><td>${esc(refOf(l))}</td><td>${esc(l.desig)}</td><td class="r">${l.qte}</td><td class="r">${fmt(l.pu)}</td>${L.some(x => +x.rem > 0) ? `<td class="r">${+l.rem > 0 ? l.rem + ' %' : ''}</td>` : ''}<td class="r">${l.tva} %</td><td class="r">${fmt(r3(l.qte * l.pu * (1 - (+l.rem || 0) / 100)))}</td></tr>`).join('')}</tbody></table>
+    /* Remarque 71 : factures et avoirs sans remise dans le tableau des articles (prix normal, remises seulement dans les totaux) ; le devis et la commande gardent la colonne Remise */
+    const nr = ty === 'FC' || ty === 'FT' || ty === 'AV', LA = nr ? L.filter(l => !l.arr || +l.pu > 0).map(l => ({...l, rem: 0})) : L, hr = LA.some(l => +l.rem > 0);
+    h += `<table><thead><tr><th>Code</th><th>Désignation</th><th class="r">Qté</th><th class="r">PU HT</th>${hr ? '<th class="r">Remise</th>' : ''}<th class="r">TVA</th><th class="r">Total HT</th></tr></thead><tbody>${LA.map(l => `<tr><td>${esc(refOf(l))}</td><td>${esc(l.desig)}</td><td class="r">${l.qte}</td><td class="r">${fmt(l.pu)}</td>${hr ? `<td class="r">${+l.rem > 0 ? l.rem + ' %' : ''}</td>` : ''}<td class="r">${l.tva} %</td><td class="r">${fmt(r3(l.qte * l.pu * (1 - (+l.rem || 0) / 100)))}</td></tr>`).join('')}</tbody></table>
       <div class="bas"><div class="lft"><table class="tva"><thead><tr><th>Taux TVA</th><th class="r">Base HT</th><th class="r">Montant TVA</th></tr></thead><tbody>${t.by.map(b => `<tr><td>TVA ${b.rate} %</td><td class="r">${fmt(b.base)}</td><td class="r">${fmt(b.tva)}</td></tr>`).join('')}</tbody></table>${lettresHtml(ty, ty === 'DV' || ty === 'BC' || ty === 'CC' || (ty === 'AV' && d.partiel) ? t.ttc : t.net)}${cachetHtml(ty)}</div>
       <div class="tt">${RT.ht > 0 ? `<div><span>Total HT brut</span><span>${fmt(r3(t.ht + RT.ht))}</span></div><div><span>Total remises HT</span><span>-${fmt(RT.ht)}</span></div>` : ''}<div><span>Total HT</span><span>${fmt(t.ht)}</span></div><div><span>Total TVA</span><span>${fmt(t.tva)}</span></div>${t.timbre ? `<div><span>Timbre fiscal</span><span>${fmt(t.timbre)}</span></div>` : ''}<div class="big"><span>Total TTC</span><span>${fmt(ty === 'DV' || ty === 'BC' || ty === 'CC' || (ty === 'AV' && d.partiel) ? t.ttc : t.net)}</span></div>${payLines(d, t)}</div></div>`;
   }
@@ -3474,22 +3476,44 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a="f
 const loadJs = src => new Promise((ok, ko) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('Bibliothèque PDF non chargée (connexion ?)')); document.head.appendChild(s); });
 /* Rend un bloc HTML en PDF A4 : retire les lignes vides de remplissage si la pièce dépasse une page,
    et coupe les pages entre deux lignes (jamais au milieu d'un texte). */
-async function pdfFromBox(box, filename) {
+/* Remarque 71 : sur plusieurs pages, en-tête réduit (logo, pièce, date, client) + titres des colonnes répétés à partir de la page 2, « Page x / y » en bas */
+const pdfMainTable = box => [...(box.querySelector('.paper') || box).querySelectorAll('table')].find(t => t.tHead && !t.classList.contains('tva') && t.tBodies[0] && t.tBodies[0].rows.length > 3);
+function pdfHeadBox(box, info) {
+  const pp = box.querySelector('.paper'), P = pp || box, T = pdfMainTable(box);
+  info = info || {titre: ((box.querySelector('h1, h2, .doc') || {}).textContent || '').trim(), numero: '', date: fdate(ds()), client: ''}; if (!info.titre && !T) return null;
+  const hb = document.createElement('div'); hb.className = pp ? 'a4' : ''; hb.style.cssText = box.style.cssText; const img = P.querySelector('.ph img, img');
+  hb.innerHTML = `<div class="${pp ? 'paper' : ''}" style="${pp ? pp.getAttribute('style') || '' : ''};min-height:0;padding-bottom:0"><div style="display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:2px solid var(--pc,#3f3f46);padding-bottom:6px;margin-bottom:6px"><div>${img ? `<img src="${esc(img.getAttribute('src'))}" alt="" style="height:38px;width:auto;display:block">` : '<b>' + esc(cfg().raison || 'CASA-ELECT') + '</b>'}</div><div style="text-align:right;font-size:12px;line-height:1.4"><b style="font-size:14px">${esc(info.titre)}${info.numero ? ' N° ' + esc(info.numero) : ''}</b><br>Date : ${esc(info.date)}${info.client ? ' · ' + esc(info.client) : ''}</div></div></div>`;
+  if (T) { const ws = [...T.tHead.querySelectorAll('th')].map(th => th.getBoundingClientRect().width), t = document.createElement('table'); t.style.cssText = 'table-layout:fixed;width:' + T.getBoundingClientRect().width + 'px;margin:0'; t.appendChild(T.tHead.cloneNode(true)); [...t.querySelectorAll('th')].forEach((th, i) => { th.style.width = ws[i] + 'px'; }); hb.firstChild.appendChild(t); }
+  return hb;
+}
+async function pdfFromBox(box, filename, info) {
   await loadJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
   await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
   document.body.appendChild(box);
   const A4H = Math.floor(box.offsetWidth * 297 / 210) - 2; let v;
   while (box.scrollHeight > A4H && (v = box.querySelector('tr.vide'))) v.remove();
-  const top = box.getBoundingClientRect().top, cuts = [...box.querySelectorAll('tr, .paper > *, .bas, .sign, .note, .tt > div, .lft > *, p, h2, li')].map(e => e.getBoundingClientRect().bottom - top).filter(x => x > 0).sort((a, b) => a - b);
+  const br = box.getBoundingClientRect(), top = br.top, cuts = [...new Set([...box.querySelectorAll('*')].filter(e => !e.closest('tr') || e.tagName === 'TR').map(e => Math.round(e.getBoundingClientRect().bottom - top)))].filter(x => x > 0).sort((a, b) => a - b);
+  { const LN = [], tw = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), rg = document.createRange(); let n; while ((n = tw.nextNode())) { if (!n.nodeValue.trim()) continue; rg.selectNodeContents(n); for (const r of rg.getClientRects()) LN.push([r.top - top, r.bottom - top]); }
+    for (let i = cuts.length - 1; i >= 0; i--) if (LN.some(([a, b]) => a < cuts[i] - 1 && cuts[i] + 1 < b)) cuts.splice(i, 1); } /* jamais de coupure au milieu d'une ligne de texte */
+  const cEndPx = Math.max(0, ...[...box.querySelectorAll('*')].filter(e => !e.classList.contains('paper')).map(e => e.getBoundingClientRect().bottom - top));
+  const multi = box.scrollHeight > A4H + 4 || box.offsetHeight > A4H + 4, hb = multi ? pdfHeadBox(box, info) : null, MT = multi ? pdfMainTable(box) : null, mr = MT && MT.getBoundingClientRect(); let hc = null, hTop = 0;
+  if (hb) { document.body.appendChild(hb); const ht = hb.querySelector('table'); try { hc = await html2canvas(hb, {scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false}); hTop = ht ? Math.round((ht.getBoundingClientRect().top - hb.getBoundingClientRect().top) * hc.height / hb.offsetHeight) : hc.height; } catch (e) {} hb.remove(); }
   const bh = box.offsetHeight, cv = await html2canvas(box, {scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false}); box.remove();
-  const k = cv.height / bh, {jsPDF} = window.jspdf, pdf = new jsPDF({unit: 'mm', format: 'a4'}), W = 210, ph = Math.floor(cv.width * 297 / W), lim = cv.height - ph * 0.03;
-  let y = 0, first = true;
-  while (y < lim) {
-    let end = Math.min(cv.height, y + ph);
-    if (end < cv.height) { const c = cuts.map(x => Math.round(x * k)).filter(x => x > y + ph * 0.3 && x <= y + ph).pop(); if (c) end = c; }
-    const h = end - y, c = document.createElement('canvas'); c.width = cv.width; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, h); g.drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
-    if (!first) pdf.addPage(); pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, W, h * W / cv.width); first = false; y = end;
+  const k = cv.height / bh, {jsPDF} = window.jspdf, pdf = new jsPDF({unit: 'mm', format: 'a4'}), W = 210, ph = Math.floor(cv.width * 297 / W), lim = cv.height - ph * 0.03, fr = multi ? Math.round(ph * 9 / 297) : 0, hh = hc ? hc.height : 0;
+  const pages = []; let y = 0; const cEnd = Math.min(cv.height, Math.round(cEndPx * k) + 24);
+  while (y < Math.min(lim, cEnd - 4)) {
+    const room = ph - fr - (pages.length ? hh : 0); let end = Math.min(cv.height, y + room);
+    if (end < cEnd) { const c = cuts.map(x => Math.round(x * k)).filter(x => x > y + room * 0.3 && x <= y + room).pop(); if (c) end = c; }
+    pages.push([y, end]); y = end;
   }
+  const tT = mr ? Math.round((mr.top - top) * k) : 0, tB = mr ? Math.round((mr.bottom - top) * k) : 0, tL = mr ? Math.round((mr.left - br.left) * k) : 0, tR = mr ? Math.round((mr.right - br.left) * k) : 0;
+  pages.forEach(([y0, end], n) => {
+    const inTab = mr && y0 < tB - 4, top0 = n && hc ? (inTab ? hh : hTop) : 0, h = end - y0, c = document.createElement('canvas'); c.width = cv.width; c.height = top0 + h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    if (top0) g.drawImage(hc, 0, 0, cv.width, top0, 0, 0, cv.width, top0); g.drawImage(cv, 0, y0, cv.width, h, 0, top0, cv.width, h);
+    if (mr && end > tT && end < tB - 4) { g.fillStyle = '#cbd5e1'; g.fillRect(tL, c.height - 2, tR - tL, 2); }
+    if (n) pdf.addPage(); pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, W, c.height * W / cv.width);
+    if (pages.length > 1) { pdf.setFontSize(8); pdf.setTextColor(100); pdf.text('Page ' + (n + 1) + ' / ' + pages.length + (info && info.numero ? '  ·  ' + info.titre + ' N° ' + info.numero : ''), W / 2, 292, {align: 'center'}); }
+  });
   await ctx.dl.save({filename, data: new Uint8Array(pdf.output('arraybuffer'))});
 }
 async function pdfDoc(d) {
@@ -3497,7 +3521,8 @@ async function pdfDoc(d) {
   if (BUSY) return; BUSY = true; toast('Préparation du PDF…');
   try {
     const box = document.createElement('div'); box.className = 'a4'; box.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#111'; box.innerHTML = docPrint(d);
-    await pdfFromBox(box, String(d.numero).replace(/[^A-Za-z0-9_-]/g, '-') + '.pdf'); BUSY = false;
+    const ti = (box.querySelector('.ti .doc') || {}).textContent || d.type, pa = d.type === 'BC' || d.type === 'RF' ? d.fournisseur || {} : d.client || {};
+    await pdfFromBox(box, String(d.numero).replace(/[^A-Za-z0-9_-]/g, '-') + '.pdf', {titre: ti, numero: d.numero || '', date: fdate(d.date), client: pa.nom || ''}); BUSY = false;
   } catch (e) { BUSY = false; if (!e || e.code !== 'declined') toast(e.message || 'PDF impossible.', true); }
 }
 
