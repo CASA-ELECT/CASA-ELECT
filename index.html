@@ -2049,7 +2049,8 @@ function ppView(id) {
   if (edit === 'qr') act = `<button type="button" class="btn btn-p" data-a="pprecu" data-id="${p.id}">${ic('check')}Je déclare avoir reçu ces quantités</button>`;
   if (tech && s === 'Reçue' && p.kind === 'interv') act = `<button type="button" class="btn btn-p" data-a="tfiche" data-id="${p.ivId}">${ic('clip')}Remplir la fiche d'intervention</button>`;
   if (edit === 'bilan') act = `<button type="button" class="btn btn-p" data-a="ppbilan" data-id="${p.id}">${ic('check')}Enregistrer le bilan</button>`;
-  if (edit === 'retour') act = `<button type="button" class="btn btn-p" data-a="ppvalid" data-id="${p.id}">${ic('check')}${p.fromFiche ? 'Confirmer la réception du retour' : 'Valider : BL à facturer + retour en stock'}</button>`;
+  if (p.bonRetour) act = `<button type="button" class="btn btn-o" data-a="ppbr" data-id="${p.id}">${ic('down')}Bon de retour ${esc(p.bonRetour.numero)}</button>` + act;
+  if (edit === 'retour') act = `${p.bonRetour ? `<button type="button" class="btn btn-o" data-a="ppbr" data-id="${p.id}">${ic('down')}Bon de retour ${esc(p.bonRetour.numero)}</button>` : ''}<button type="button" class="btn btn-p" data-a="ppvalid" data-id="${p.id}">${ic('check')}${p.fromFiche ? 'Confirmer la réception du retour' : 'Valider : BL à facturer + retour en stock'}</button>`;
   if (tech && ['Brouillon', 'Envoyée'].includes(s)) act = `<button type="button" class="btn btn-o" data-a="ppedit" data-id="${p.id}">Modifier ma liste</button>` + act;
   { const iv = p.kind === 'interv' && byId(D.interventions || [], p.ivId); if (tech && iv && amChef(iv) && !ivLocked(iv) && !['Terminée', 'Annulée'].includes(iv.statut) && !['Brouillon', 'Envoyée'].includes(s) && !(D.prepas || []).some(q => q.ivId === iv.id && ['Brouillon', 'Envoyée'].includes(q.statut)))
     act = `<button type="button" class="btn btn-o" data-a="ppcompl" data-id="${iv.id}">${ic('plus')}Demande complémentaire</button>` + act; }
@@ -2076,6 +2077,22 @@ async function ppRecu(id) {
   if (!p.transfert) await applyStock(lignes.filter(l => l.aid && l.qr > 0).map(l => ({aid: l.aid, qte: l.qr})), 'MAT ' + ppCtxLabel(p).slice(0, 40), -1); /* transfert entre chantiers : déjà sorti du stock */
   await ctx.db.doc('prepas/' + id).update({lignes, statut: 'Reçue', recuLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Reçue')}); closeModal(); toast('Réception déclarée : le matériel est sous votre responsabilité');
 }
+/* Bon de retour de matériel (numéroté RM) : créé au bilan dès qu'il y a du matériel à rendre, accompagne le matériel sur la route */
+async function ppBR(p, lignes) {
+  const R = []; (lignes || []).filter(l => l.aid && (+l.qret || 0) > 0.0005).forEach(l => { const x = R.find(z => z.aid === l.aid); if (x) x.q = r3(x.q + (+l.qret)); else R.push({aid: l.aid, ref: l.ref || (byId(D.articles, l.aid) || {}).ref || '', desig: l.desig, q: r3(+l.qret)}); }); if (!R.length) return null;
+  const n = await withLock(async () => { const a = await alloc('rm', ['RM'], 'RM', 'prepas'); await a.cref.set({last: a.seq}); return a.numero; });
+  return {numero: n, date: ds(), at: new Date().toISOString(), by: ctx.uid || '', resp: p.by || '', lignes: R};
+}
+function ppBRHtml(p) {
+  const S = cfg(), RC = {}; (D.prepas || []).filter(q => q.bonRetour && q.bonRetour.numero === p.bonRetour.numero && q.bonRetour.recu).forEach(q => Object.entries(q.bonRetour.recu).forEach(([k, v]) => { RC[k] = r3((RC[k] || 0) + (+v || 0)); }));
+  const b = {...p.bonRetour, recu: Object.keys(RC).length ? RC : null}, d = p.kind === 'chantier' ? chByNum(p.dossier) : null, iv = p.kind === 'interv' ? byId(D.interventions || [], p.ivId) : null, lieu = (d && d.lieu) || (iv && (iv.lieuComplet || iv.lieu)) || '';
+  return `<div style="font-family:Inter,Arial,sans-serif;font-size:13px;color:#111"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:2px solid #13294b;padding-bottom:10px">${logoBlock(S)}<div style="text-align:right"><div style="font-size:19px;font-weight:800;color:#13294b;letter-spacing:.03em">BON DE RETOUR DE MATÉRIEL</div><div>N° ${esc(b.numero)}</div><div style="color:#64748b">Date : ${fdate(b.date)}</div></div></div>
+    <table style="width:100%;border-collapse:collapse;margin:14px 0"><tbody><tr><td style="padding:3px 0;width:30%"><b>Provenance</b></td><td>${esc(ppCtxLabel(p))}${p.dossier && p.kind !== 'chantier' ? ' · dossier ' + esc(p.dossier) : ''}</td></tr>${p.client ? `<tr><td style="padding:3px 0"><b>Client</b></td><td>${esc(p.client)}</td></tr>` : ''}${lieu ? `<tr><td style="padding:3px 0"><b>Lieu</b></td><td>${esc(lieu)}</td></tr>` : ''}<tr><td style="padding:3px 0"><b>Rendu par</b></td><td>${esc(nameOf(b.resp) || '')}</td></tr><tr><td style="padding:3px 0"><b>Destination</b></td><td>Magasin ${esc(S.raison || 'CASA-ELECT')}</td></tr></tbody></table>
+    <table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left;border-bottom:1px solid #cbd5e1;padding:6px">Code</th><th style="text-align:left;border-bottom:1px solid #cbd5e1;padding:6px">Désignation</th><th style="text-align:right;border-bottom:1px solid #cbd5e1;padding:6px">Quantité rendue</th><th style="text-align:right;border-bottom:1px solid #cbd5e1;padding:6px">Reçu au magasin</th></tr></thead><tbody>${b.lignes.map(l => `<tr><td style="padding:6px;border-bottom:1px solid #eef2f7">${esc(l.ref)}</td><td style="padding:6px;border-bottom:1px solid #eef2f7">${esc(l.desig)}</td><td style="padding:6px;border-bottom:1px solid #eef2f7;text-align:right">${l.q}</td><td style="padding:6px;border-bottom:1px solid #eef2f7;text-align:right">${b.recu ? ((b.recu[l.aid] != null ? b.recu[l.aid] : '')) : ''}</td></tr>`).join('')}</tbody></table>
+    <p style="color:#64748b;font-size:12px;margin-top:10px">Document interne : accompagne le matériel jusqu'au magasin. Le magasin note les quantités réellement reçues ; toute différence est signalée comme écart.</p>
+    <div style="display:flex;justify-content:space-between;gap:30px;margin-top:36px"><div style="flex:1;border-top:1px solid #999;padding-top:6px">Remis par : ${esc(nameOf(b.resp) || '')}<br>(date, signature)</div><div style="flex:1;border-top:1px solid #999;padding-top:6px">Reçu par le magasin<br>(nom, date, signature)</div></div></div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-a="ppbr"]'); if (!b) return; const p = byId(D.prepas, b.dataset.id); if (p && p.bonRetour) pdfHtml(ppBRHtml(p), 'Bon-retour-' + p.bonRetour.numero.replace(/[^A-Za-z0-9-]/g, '-') + '.pdf'); });
 async function ppBilan(id) {
   const p = byId(D.prepas, id); if (!p || p.statut !== 'Reçue') return; const qu = ppVals('qu'), qret = ppVals('qret');
   const lignes = (p.lignes || []).map((l, i) => ({...l, qu: r3(qu[i] || 0), qret: r3(qret[i] || 0)})), phase = ($('#pp-phase') || {}).value;
@@ -2084,11 +2101,13 @@ async function ppBilan(id) {
   if (p.kind === 'chantier' && isCh(chByNum(p.dossier))) { const now = new Date().toISOString(), R = [];
     lignes.forEach(l => { if (l.extra || !l.aid) return; const left = r3((+l.qr || 0) - (+l.trf || 0) - (+l.qu || 0) - (+l.qret || 0)); if (left > 0.0005) { l.rep = left; R.push({aid: l.aid, ref: l.ref || '', desig: l.desig, qte: left, qp: left, qr: left}); } });
     if (R.length) await ctx.db.doc('prepas/pp' + Date.now().toString(36) + uid().slice(0, 4)).set({kind: 'chantier', ivId: '', dossier: p.dossier, ref: p.ref || '', client: p.client || '', lignes: R, hors: '', note: 'Reste sur place après le bilan du ' + fdate(ds()), transfert: {de: p.dossier, report: true, at: now}, statut: 'Reçue', by: p.by, at: now, maj: now, recuLe: now, hist: [{s: 'Reste sur place (report)', at: now, by: ctx.uid || ''}]}); }
-  await ctx.db.doc('prepas/' + id).update({lignes, ...(phase != null ? {phase} : {}), statut: 'Bilan fait', bilanLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Bilan fait')}); closeModal(); toast('Bilan enregistré : le magasin valide ' + (p.kind === 'chantier' && isCh(chByNum(p.dossier)) ? 'le retour' : 'la facturation et le retour'));
+  const bonRetour = await ppBR(p, lignes);
+  await ctx.db.doc('prepas/' + id).update({lignes, ...(phase != null ? {phase} : {}), ...(bonRetour ? {bonRetour} : {}), statut: 'Bilan fait', bilanLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Bilan fait')}); closeModal(); toast('Bilan enregistré : le magasin valide ' + (p.kind === 'chantier' && isCh(chByNum(p.dossier)) ? 'le retour' : 'la facturation et le retour') + (bonRetour ? ' · bon de retour ' + bonRetour.numero + ' à imprimer (Voir la liste)' : ''));
 }
 async function ppValider(id) {
   const p = byId(D.prepas, id); if (!p || p.statut !== 'Bilan fait') return; const ok = ppVals('qretok');
   const lignes = (p.lignes || []).map((l, i) => ({...l, qretok: r3(ok[i] != null ? ok[i] : 0)}));
+  if (p.bonRetour) { const rc = {}; lignes.forEach(l => { if (l.aid && p.bonRetour.lignes.some(x => x.aid === l.aid)) rc[l.aid] = r3((rc[l.aid] || 0) + (+l.qretok || 0)); }); await ctx.db.doc('prepas/' + id).update({bonRetour: {...p.bonRetour, recu: rc, recuLe: new Date().toISOString(), recuPar: ctx.uid || ''}}); }
   const sitCh = p.kind === 'chantier' && isCh(chByNum(p.dossier)), used = p.fromFiche || sitCh ? [] : lignes.filter(l => l.aid && (l.qu || 0) > 0), cl = ppClient(p);
   if (sitCh) { const ex = lignes.filter(l => l.extra && l.aid && (l.qu || 0) > 0); if (ex.length) await applyStock(ex.map(l => ({aid: l.aid, qte: l.qu})), 'CHANTIER ' + p.dossier, -1); }
   let bl = p.fromFiche && p.blNum ? {id: p.blId, numero: p.blNum} : null;
@@ -2262,8 +2281,10 @@ async function ivFicheSave(valid) {
     else if (em > 0) { const r = await createRecu({client: x.client || '', intervention: x.titre || '', dossier: x.dossier || '', montant: em, mode: E.mode, note, date: ds(), statut: 'Encaissé', opId: uid() + uid(), extra: {source: 'interv', ivId: F.id, chq, lien: rcTok(), noms: rcNoms(x, ctx.uid), envoi: rcEnvoi(x.client)}}); setTimeout(() => toast('Encaissement noté : le reçu ' + r.numero + ' est envoyé au client (mail / WhatsApp du magasin)'), 1800); } }
   if (valid && (F.ppIds || []).length) { const rest = {}; fiche.mat.filter(z => !z.extra && !z.lock).forEach(z => { rest[z.aid] = (rest[z.aid] || 0) + (+z.qu || 0); });
     const PL = F.ppIds.map(i => byId(D.prepas, i)).filter(p => p && PPREC.includes(p.statut));
-    for (let n = 0; n < PL.length; n++) { const p = PL[n], last = n === PL.length - 1; const lignes = p.lignes.map(l => { if (l.extra) return l; const qr = +l.qr || 0, give = r3(Math.min(rest[l.aid] || 0, qr)); rest[l.aid] = r3((rest[l.aid] || 0) - give); return {...l, qu: give, qret: r3(Math.max(0, qr - give))}; });
-      await ctx.db.doc('prepas/' + p.id).update({lignes, statut: 'Bilan fait', fromFiche: true, bilanLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Bilan fait')}); } }
+    const LL = PL.map(p => ({p, lignes: p.lignes.map(l => { if (l.extra) return l; const qr = +l.qr || 0, give = r3(Math.min(rest[l.aid] || 0, qr)); rest[l.aid] = r3((rest[l.aid] || 0) - give); return {...l, qu: give, qret: r3(Math.max(0, qr - give))}; })}));
+    const bonRetour = PL.length ? await ppBR(PL[0], LL.flatMap(x => x.lignes)) : null; /* un seul bon de retour pour toute l'intervention */
+    for (const {p, lignes} of LL) {
+      await ctx.db.doc('prepas/' + p.id).update({lignes, ...(bonRetour ? {bonRetour} : {}), statut: 'Bilan fait', fromFiche: true, bilanLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Bilan fait')}); } }
   FIV = null; closeModal(); toast(valid ? 'Fiche validée : bon de livraison en cours de création' + (F.ppId ? ', remettez le matériel restant au magasin' : '') : 'Fiche enregistrée');
   if (valid) setTimeout(() => { try { ivBlAuto(F.id); } catch (e) {} }, 800);
 }
