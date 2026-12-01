@@ -614,7 +614,7 @@ function payInterne(d) { PAYIN = true; const t = d.totals || {}, h = payLines(d,
 function showDoc(d, complet) { if (d.type === 'BL') d = {...d, _ecran: true}; if (d.type === 'FC') d = {...d, _complet: complet != null ? complet : d.format ? d.format === 'complet' : cfg().fcFormat === 'complet'}; SHOWN = d; showModal(d.numero, docHtml(d) + payInterne(d) + echInterne(d) + `<div class="flex justify-end gap-2 mt-3 flex-wrap items-center">${d.type === 'FC' ? `<label class="text-sm" for="fc-fmt" style="margin-right:auto">Présentation <select id="fc-fmt" class="in" style="width:auto;display:inline-block" data-a="fcfmt"><option value="ttc"${!d._complet ? ' selected' : ''}>Simplifiée (TTC)</option><option value="complet"${d._complet ? ' selected' : ''}>Complète (HT, TVA, timbre)</option></select></label>` : ''}${ctx.dl ? `<button type="button" class="btn btn-p" data-a="pdf">${ic('down')}Imprimer (PDF)</button><button type="button" class="btn btn-o" data-a="dl">${ic('down')}HTML</button>` : ''}<button type="button" class="btn btn-p" data-a="close">Fermer</button></div>`, true); }
 async function downloadDoc(d) {
   if (!ctx.dl) return toast('Téléchargement indisponible dans cette vue.', true);
-  const html = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>' + esc(d.numero) + '</title><style>@page{size:A4;margin:0}body{margin:0;background:#fff}.a4{width:794px;margin:0 auto}' + PAPER_CSS + '</style></head><body><div class="a4">' + docPrint(d) + '</div></body></html>';
+  const html = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>' + esc(d.numero) + '</title><style>@page{size:A4;margin:0}body{margin:0;background:#fff}.a4{width:794px;margin:0 auto}' + PAPER_CSS + '</style></head><body><div class="a4">' + docPrint((({_ecran, ...x}) => x)(d)) + '</div></body></html>';
   try { await ctx.dl.save({filename: String(d.numero).replace(/[^A-Za-z0-9_-]/g, '-') + '.html', data: html}); } catch (e) { if (!e || e.code !== 'declined') toast('Téléchargement impossible.', true); }
 }
 
@@ -3848,7 +3848,7 @@ async function pdfDoc(d) {
   if (!ctx.dl) return toast('Téléchargement indisponible dans cette vue.', true);
   if (BUSY) return; BUSY = true; toast('Préparation du PDF…');
   try {
-    const box = document.createElement('div'); box.className = 'a4'; box.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#111'; box.innerHTML = docPrint(d);
+    const box = document.createElement('div'); box.className = 'a4'; box.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#111'; const dp = {...d}; delete dp._ecran; d = dp; box.innerHTML = docPrint(dp); /* BL imprimé : jamais la vue écran (tâches et main-d'œuvre seulement pour la facturation) */
     const ti = (box.querySelector('.ti .doc') || {}).textContent || d.type, pa = d.type === 'BC' || d.type === 'RF' ? d.fournisseur || {} : d.client || {};
     await pdfFromBox(box, String(d.numero).replace(/[^A-Za-z0-9_-]/g, '-') + '.pdf', {titre: ti, numero: d.numero || '', date: fdate(d.date), client: pa.nom || ''}); BUSY = false;
   } catch (e) { BUSY = false; if (!e || e.code !== 'declined') toast(e.message || 'PDF impossible.', true); }
