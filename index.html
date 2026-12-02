@@ -6762,6 +6762,7 @@ function render(soft) {
   $('#nav').innerHTML = mods.map(m => { const c = m.badge ? m.badge() : 0; return (m.sep ? `<div class="nav-sep">${m.sep}</div>` : '') + `<button type="button" class="mi ${m.id === cur ? 'on' : ''}" data-a="go" data-go="${m.id}"${m.id === cur ? ' aria-current="page"' : ''}>${ic(m.icon)}<span class="min-w-0 flex-1 truncate">${m.label}</span>${c ? `<span class="nb ${m.id === 'recus' ? 'red' : ''}">${c}</span>` : ''}</button>`; }).join('');
   const twx = RVPAGE === cur ? $$('#view .tw').map(e => e.scrollLeft) : [];
   $('#view').innerHTML = mods.find(m => m.id === cur).render(); RVPAGE = cur;
+  try { selqEnhance($('#view')); } catch (e) {} /* listes longues transformées tout de suite (avant : 60 ms après, la liste « Toutes les catégories » clignotait à chaque rafraîchissement) */
   if (twx.some(Boolean)) $$('#view .tw').forEach((e, i) => { if (twx[i]) e.scrollLeft = twx[i]; });
   if (cur === 'vente') cartReste();
   { const qi = $('#q'); if (qi) qi.placeholder = cur === 'dash' ? 'Rechercher partout : client, n° de pièce, article…' : 'Filtrer cette page…'; }
