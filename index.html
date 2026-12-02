@@ -6400,7 +6400,7 @@ const MODCOLS = {stats: ['factures', 'tickets', 'avoirs', 'paiements'], tplannin
   io: ['articles', 'clients', 'fournisseurs', 'dossiers'], prospects: ['prospects'], suivi: ['devis'], commandes: ['commandes', 'fournisseurs'], retours: ['problemes', 'besoins'], interv: ['interventions'], planning: ['interventions'], taches: ['taches'],
   effets: ['paiements'], recouv: ['paiements', 'factures'], fournisseurs: ['fournisseurs'], receptions: ['receptions', 'commandes', 'articles'], retfourn: ['retoursfourn', 'avoirsfourn'], reappro: ['commandes'],
   facfourn: ['facfourn', 'reglfourn', 'avoirsfourn'], echfourn: ['facfourn', 'reglfourn'], retenues: ['reglfourn', 'depenses'], depenses: ['depenses'], caisse: ['caisse', 'clotures'], banques: ['caisse'], sorties: ['sorties', 'articles'],
-  mouvements: [], analyse: [], rechart: [], etatstock: [], rentab: [], monrh: [], rh: ['rh', 'pointages', 'demandes', 'rhformations', 'rhrecrut'], familles: ['articles'], services: ['services', 'modeles'], modeles: ['modeles', 'depenses'], contactsadm: ['contactsadm'], propositions: []};
+  mouvements: [], analyse: [], rechart: [], etatstock: [], rentab: [], monrh: [], rh: ['rh', 'pointages', 'demandes', 'rhformations', 'rhrecrut'], familles: ['articles'], services: ['services', 'modeles', 'ouvrages'], modeles: ['modeles', 'depenses'], contactsadm: ['contactsadm'], propositions: []};
 const CORE_READ = ['articles', 'clients', 'dossiers', 'services', 'regroupements', 'modeles', 'interventions', 'personnel', 'fournisseurs', 'installateurs', 'points'];
 const SENS = [['pa', 'Prix d\'achat et marges'], ['caisse', 'Caisse et banques'], ['salaires', 'Salaires et fiches RH']];
 const droitsCfg = () => (D.settings && D.settings.droits) || null;
@@ -6432,7 +6432,7 @@ function vDroits() {
     tbl(`<th>Informations sensibles</th>${DROLES.map(r => `<th>${esc(ROLES[r])}</th>`).join('')}`, sens, 700) + '<div style="height:.75rem"></div>' +
     tbl(`<th>Menu</th>${DROLES.map(r => `<th>${esc(ROLES[r])}</th>`).join('')}`, rows, 760);
 }
-const DRV = 75; /* à augmenter quand MODCOLS change : les droits enregistrés sont republiés dans la base à l'ouverture par l'administrateur */
+const DRV = 76; /* à augmenter quand MODCOLS change : les droits enregistrés sont republiés dans la base à l'ouverture par l'administrateur */
 let DRVOK = false; setInterval(() => { try { if (DRVOK || !ctx.ready || OFF || !ctx.admin || !ctx.db || !D.settings) return; DRVOK = true; const c = droitsCfg(); if (!c || !c.le || c.v === DRV) return;
   const lv = c.lv || {}, sens = c.sens || {}; ctx.db.doc('settings/droitsdb').set({roles: droitsDb(lv, sens), le: new Date().toISOString()}).then(() => ctx.db.doc('settings/company').update({droits: {...c, v: DRV}})).catch(() => {}); } catch (e) {} }, 5000);
 async function droitsSave(reset) {
