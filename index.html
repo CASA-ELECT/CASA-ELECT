@@ -1497,7 +1497,7 @@ PF.interv = {n: 'Nouvelle intervention / travaux', e: 'Modifier l\'intervention'
     v.titre = T[0].nom.trim() + (T.length > 1 ? ' (+' + (T.length - 1) + ')' : '');
     v.lieuComplet = adrFull({adresse: v.lieu, cp: v.cp, localite: v.localite, deleg: v.deleg, gouv: v.gouv});
     const nid = await setOrUpd('interventions', id, v); if (v.client) ensureClient({nom: v.client}); IVT = null;
-    try { const ivId = id || nid; if (ivId) { const n = await ivOuvPrepa(ivId, v); if (n) setTimeout(() => toast('Liste de matériel préparée (' + n + ' article(s)) en brouillon pour ' + tname(v.respId) + ' : à vérifier puis envoyer au magasin'), 1200); } } catch (e) {}
+    try { const ivId = id || nid; if (ivId) { const n = await ivOuvPrepa(ivId, v); if (n) setTimeout(() => toast(myRole() === 'technicien' ? 'Liste de matériel préparée (' + n + ' article(s)) en brouillon : à vérifier puis envoyer au magasin' : 'Liste de matériel (' + n + ' article(s)) envoyée au magasin pour ' + tname(v.respId) + ' (Préparations matériel)'), 1200); } } catch (e) {}
     if (ouvH > 0) setTimeout(() => toast('Durée estimée d\'après les ouvrages : ' + (Math.round(ouvH * 10) / 10) + ' h'), 2400); } };
 /* Tâches de l'intervention (remplacent l'« Objet ») : grille Services & tâches + modèles d'intervention + texte libre */
 let IVT = null;
@@ -1595,8 +1595,11 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
 /* liste de matériel préparée d'après les ouvrages de l'intervention (brouillon au nom du responsable) */
 async function ivOuvPrepa(ivId, v) { const T = (v.taches || []).filter(t => t.ouv); if (!T.length || !v.respId) return 0; if ((D.prepas || []).some(p => p.ivId === ivId && p.statut !== 'Annulée')) return 0;
   const M = {}; T.forEach(t => { const o = byId(D.ouvrages || [], t.ouv); if (!o) return; o.comps.forEach(c => { if (!c.aid) return; const q = (+t.qte || 0) * (+c.q || 0) * (1 + (+c.perte || 0)); const m = M[c.aid] = M[c.aid] || {aid: c.aid, ref: (byId(D.articles, c.aid) || {}).ref || c.code, desig: c.desig, qte: 0}; m.qte += q; }); });
-  const L = Object.values(M).map(m => ({...m, qte: Math.ceil(m.qte * 100) / 100})).filter(m => m.qte > 0); if (!L.length) return 0; const now = new Date().toISOString();
-  await ctx.db.doc('prepas/pp' + Date.now().toString(36) + uid().slice(0, 4)).set({kind: 'interv', ivId, dossier: v.dossier || '', ref: v.titre || '', client: v.client || '', lignes: L, hors: '', note: 'Préparée d\'après les ouvrages : vérifiez puis envoyez au magasin', statut: 'Brouillon', by: v.respId, at: now, maj: now, hist: [{s: 'Brouillon (ouvrages)', at: now, by: ctx.uid || ''}]}); return L.length; }
+  const L = Object.values(M).map(m => ({...m, qte: Math.ceil(m.qte * 100) / 100})).filter(m => m.qte > 0); if (!L.length) return 0; const now = new Date().toISOString(), br = myRole() === 'technicien';
+  /* 02/12 : intervention saisie par le bureau → la liste part directement au magasin (avant : brouillon invisible dans Préparations matériel) */
+  await ctx.db.doc('prepas/pp' + Date.now().toString(36) + uid().slice(0, 4)).set({kind: 'interv', ivId, dossier: v.dossier || '', ref: v.titre || '', client: v.client || '', lignes: L, hors: '', note: br ? 'Préparée d\'après les ouvrages : vérifiez puis envoyez au magasin' : 'Préparée d\'après les ouvrages de l\'intervention', statut: br ? 'Brouillon' : 'Envoyée', ouvAuto: true, by: v.respId, at: now, maj: now, hist: [{s: br ? 'Brouillon (ouvrages)' : 'Envoyée (ouvrages, par le bureau)', at: now, by: ctx.uid || ''}]}); return L.length; }
+/* anciennes listes « ouvrages » restées en brouillon : envoyées au magasin à l'ouverture par l'administrateur */
+setInterval(() => { try { if (!ctx.admin || !ctx.uid || !navigator.onLine) return; (D.prepas || []).filter(p => p.statut === 'Brouillon' && ((p.hist || [])[0] || {}).s === 'Brouillon (ouvrages)').slice(0, 5).forEach(p => { const iv = byId(D.interventions || [], p.ivId); if (!iv || ['Terminée', 'Annulée'].includes(iv.statut)) return; ctx.db.doc('prepas/' + p.id).update({statut: 'Envoyée', maj: new Date().toISOString(), hist: ppHist(p, 'Envoyée (ouvrages, par le bureau)')}).catch(() => {}); }); } catch (e) {} }, 15000);
 
 const ivtOpts = () => [...ouvAll().map(o => { const s = o.sid && byId(D.services || [], o.sid); return {ouv: o.id, lbl: '🧩 Ouvrage · ' + o.nom, sid: s ? s.id : '', code: s ? s.code || '' : '', nom: s ? s.nom : o.nom, unite: s ? s.unite || '' : o.unite || '', pu: s ? +s.prixHT || 0 : 0, tva: s && s.tva != null ? +s.tva : 19}; }), ...svcAll().map(x => ({sid: x.id, code: x.code || '', nom: x.nom, unite: x.unite || '', pu: +x.prixHT || 0, tva: x.tva != null ? +x.tva : 19})), ...(D.modeles || []).filter(m => m.kind === 'interv').map(m => ({sid: 'm:' + m.id, code: m.code || '', nom: m.nom, unite: 'forfait', pu: 0, tva: 19}))];
 const ivtLbl = t => t.lbl || ((t.code && myRole() !== 'technicien') ? t.code + ' · ' : '') + t.nom;
@@ -2480,7 +2483,7 @@ const ppOfIv = id => (D.prepas || []).find(p => p.ivId === id && !['Annulée', '
 const ppsOfIv = id => (D.prepas || []).filter(p => p.kind === 'interv' && p.ivId === id && !['Annulée', 'Brouillon'].includes(p.statut)).sort((a, b) => (a.at || '').localeCompare(b.at || ''));
 /* Remarque 74 : article manquant à la remise → en attente, puis remis (nouvelle remise, même prise en charge) ou annulé */
 const PPAVANT = ['Brouillon', 'Envoyée', 'En préparation', 'Prête', 'Annulée'];
-const ppMiss = (l, p) => l && l.manq && !l.extra && (!p || !PPAVANT.includes(p.statut)) ? r3(Math.max(0, (+l.qte || 0) - (l.qp != null ? +l.qp : +l.qte || 0) - (+l.manqR || 0) - (+l.manqA || 0))) : 0;
+const ppMiss = (l, p) => l && l.manq && !l.extra && (!p || (!PPAVANT.includes(p.statut) && !['Clôturée', 'Annulée'].includes(p.statut))) ? r3(Math.max(0, (+l.qte || 0) - (l.qp != null ? +l.qp : +l.qte || 0) - (+l.manqR || 0) - (+l.manqA || 0))) : 0;
 const ppManqAll = () => (D.prepas || []).filter(p => (p.lignes || []).some(l => ppMiss(l, p) > 0));
 const PPREC = ['Reçue', 'Bilan fait'], PPDONE = ['Écart', 'Clôturée'], PPORD = ['Écart', 'Remise', 'Reçue', 'Bilan fait', 'Prête', 'En préparation', 'Envoyée', 'Brouillon', 'Clôturée'];
 /* liste affichée sur la carte : la plus importante ; intervention pas terminée et tout clôturé → nouveau bouton « Matériel » (nouvelle demande) */
