@@ -2269,21 +2269,25 @@ function ppOpen(kind, key, ref) {
 }
 function ppDraw() {
   const p = PRP; if (!p) return;
-  const rows = p.lignes.map((l, i) => `<tr><td>${esc((myRole() !== 'technicien' && l.ref ? l.ref + ' · ' : '') + l.desig)}</td><td><input class="in" style="width:5rem" type="number" min="0" step="any" data-ppq="${i}" value="${l.qte}"></td><td><button type="button" class="ib" data-a="ppdel" data-i="${i}" aria-label="Retirer">${ic('trash')}</button></td></tr>`).join('') || emptyRow(3, 'Ajoutez les articles nécessaires.');
+  const row = (l, i) => `<tr><td>${esc((myRole() !== 'technicien' && l.ref ? l.ref + ' · ' : '') + l.desig)}</td><td><input class="in" style="width:5rem" type="number" min="0" step="any" data-ppq="${i}" value="${l.qte}"></td><td><button type="button" class="ib" data-a="ppdel" data-i="${i}" aria-label="Retirer">${ic('trash')}</button></td></tr>`;
+  const sec = t => `<tr><td colspan="3" class="text-xs font-semibold text-mute" style="background:var(--soft,#f1f5f9)">${t}</td></tr>`, IX = p.lignes.map((l, i) => [l, i]);
+  /* 02/12 : en mode « Ajouter des articles », les articles déjà demandés sont séparés des articles ajoutés maintenant (avant : tout dans un seul tableau, on croyait l'article ajouté par erreur) */
+  const rows = p.ajout ? sec('Déjà dans la liste (demandé par ' + esc(tname(p.by)) + ') — quantité modifiable, corbeille pour retirer') + (IX.filter(([l]) => l._old).map(([l, i]) => row(l, i)).join('') || emptyRow(3, 'Aucun article.')) + sec('Articles ajoutés maintenant') + (IX.filter(([l]) => !l._old).map(([l, i]) => row(l, i)).join('') || emptyRow(3, 'Choisissez un article ci-dessus puis « Ajouter ».'))
+    : p.lignes.map(row).join('') || emptyRow(3, 'Ajoutez les articles nécessaires.');
   showModal('Matériel à préparer', `<p class="text-sm" style="margin:0 0 .5rem"><b>${esc(ppCtxLabel(p))}</b>${p.client ? ' · ' + esc(p.client) : ''}</p>
     ${p.kind === 'tache' ? `<label class="lb">Tâche / travail</label><input class="in" id="pp-ref" value="${esc(p.ref || '')}" placeholder="ex. Pose tableau chez M. Salah">` : ''}
     <div class="flex gap-2" style="margin:.5rem 0"><input class="in" id="pp-art" list="pp-dl" placeholder="Article (nom ou référence)…" style="flex:1;min-width:0"><input class="in" id="pp-qte" type="number" min="0" step="any" value="1" style="width:5rem"><button type="button" class="btn btn-p btn-sm" data-a="ppadd">${ic('plus')}Ajouter</button></div><datalist id="pp-dl">${ppArtOpts()}</datalist>
     <div class="tw"><table class="tbl"><thead><tr><th>Article</th><th>Quantité</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     <label class="lb" style="margin-top:.6rem">Autres besoins hors stock (un par ligne : outillage, location, sous-traitant…)</label><textarea class="in" id="pp-hors" rows="2">${esc(p.hors || '')}</textarea>
     <label class="lb">Note pour le magasin</label><input class="in" id="pp-note" value="${esc(p.note || '')}">
-    <div class="flex flex-wrap justify-end gap-2" style="margin-top:.8rem">${p.ajout ? `<span class="hint" style="margin-right:auto">Ajout par ${esc(nameOf(ctx.uid) || 'le bureau')} : la liste reste « ${esc((byId(D.prepas, p.id) || {}).statut || '')} » chez le magasin.</span><button type="button" class="btn btn-p" data-a="ppsave" data-v="send">${ic('check')}Enregistrer les articles</button>` : `${p.id ? `<button type="button" class="btn btn-o" data-a="ppcancel">Annuler la demande</button>` : ''}<button type="button" class="btn btn-o" data-a="ppsave" data-v="draft">Enregistrer (brouillon)</button><button type="button" class="btn btn-p" data-a="ppsave" data-v="send">${ic('check')}Envoyer au magasin</button>`}</div>`, true);
+    <div class="flex flex-wrap justify-end gap-2" style="margin-top:.8rem">${p.ajout ? `<span class="hint" style="margin-right:auto">Ajout par ${esc(meLbl())} : la liste reste « ${esc((byId(D.prepas, p.id) || {}).statut || '')} » chez le magasin.</span><button type="button" class="btn btn-p" data-a="ppsave" data-v="send">${ic('check')}Enregistrer les articles</button>` : `${p.id ? `<button type="button" class="btn btn-o" data-a="ppcancel">Annuler la demande</button>` : ''}<button type="button" class="btn btn-o" data-a="ppsave" data-v="draft">Enregistrer (brouillon)</button><button type="button" class="btn btn-p" data-a="ppsave" data-v="send">${ic('check')}Envoyer au magasin</button>`}</div>`, true);
 }
 function ppGrab() { const p = PRP; if (!p) return; $$('[data-ppq]').forEach(x => { const l = p.lignes[+x.dataset.ppq]; if (l) l.qte = Math.max(0, parseFloat(String(x.value).replace(',', '.')) || 0); }); const h = $('#pp-hors'), n = $('#pp-note'), r = $('#pp-ref'); if (h) p.hors = h.value; if (n) p.note = n.value; if (r) p.ref = r.value; }
 async function ppSave(send) {
   ppGrab(); const p = PRP; p.lignes = p.lignes.filter(l => l.qte > 0);
   if (p.ajout) { /* Remarque 74 : le technico-commercial ajoute / modifie des articles d'une liste pas encore remise */
     const old = byId(D.prepas, p.id); if (!old || !['Envoyée', 'En préparation'].includes(old.statut)) { toast('La liste a déjà été remise au technicien : il faut une demande complémentaire.', true); return; }
-    const lignes = p.lignes.map(l => { const o = (old.lignes || []).find(z => z.aid === l.aid && !z.extra); return o ? {...o, qte: r3(l.qte)} : {aid: l.aid, ref: l.ref || '', desig: l.desig, qte: r3(l.qte), ajoutPar: ctx.uid || ''}; });
+    const lignes = p.lignes.map(l => { const o = (old.lignes || []).find(z => z.aid === l.aid && !z.extra); delete l._old; return o ? {...o, qte: r3(l.qte)} : {aid: l.aid, ref: l.ref || '', desig: l.desig, qte: r3(l.qte), ajoutPar: ctx.uid || ''}; });
     await ctx.db.doc('prepas/' + p.id).update({lignes, hors: (p.hors || '').trim(), note: (p.note || '').trim(), maj: new Date().toISOString(), hist: ppHist(old, 'Articles ajoutés / modifiés par le bureau')}); PRP = null; closeModal(); toast('Articles enregistrés sur la liste'); return; }
   if (send && !p.lignes.length && !(p.hors || '').trim()) { toast('Ajoutez au moins un article ou un besoin.', true); return; }
   if (p.kind === 'tache' && !(p.ref || '').trim()) { toast('Indiquez la tâche.', true); return; }
@@ -2431,7 +2435,7 @@ document.addEventListener('click', e => {
   else if (a === 'ppdel') { ppGrab(); PRP.lignes.splice(+b.dataset.i, 1); ppDraw(); }
   else if (a === 'ppsave') { if (needOn()) wr(() => ppSave(b.dataset.v === 'send')); }
   else if (a === 'ppcancel') { if (!arm(b, 'Annuler la demande ?')) return; const p = byId(D.prepas, PRP && PRP.id); if (p) wr(async () => { await ctx.db.doc('prepas/' + p.id).update({statut: 'Annulée', maj: new Date().toISOString(), hist: ppHist(p, 'Annulée')}); PRP = null; closeModal(); toast('Demande annulée'); }); }
-  else if (a === 'ppajout') { const p = byId(D.prepas, id); if (p) { closeModal(); PRP = {...JSON.parse(JSON.stringify(p)), ajout: true}; ppDraw(); } }
+  else if (a === 'ppajout') { const p = byId(D.prepas, id); if (p) { closeModal(); PRP = {...JSON.parse(JSON.stringify(p)), ajout: true}; PRP.lignes.forEach(l => { l._old = true; }); ppDraw(); } }
   else if (a === 'ppmqrem' || a === 'ppmqann') { const p = byId(D.prepas, id), i = +b.dataset.i, l = p && p.lignes[i], m = ppMiss(l, p); if (!m || !needOn()) return;
     if (a === 'ppmqann') { if (!arm(b, 'Confirmer ?')) return; wr(async () => { const lignes = p.lignes.map((z, k) => k === i ? {...z, manqA: r3((+z.manqA || 0) + m), manqHist: [...(z.manqHist || []), {t: 'annulé', q: m, at: new Date().toISOString(), by: ctx.uid || ''}]} : z); await ctx.db.doc('prepas/' + p.id).update({lignes, maj: new Date().toISOString(), hist: ppHist(p, 'Manquant annulé : ' + l.desig + ' × ' + m)}); closeModal(); toast('Manquant annulé'); }); return; }
     const q = Math.min(m, Math.max(0, parseFloat(String(($('#mq-' + i) || {}).value || m).replace(',', '.')) || 0)); if (!q) return;
@@ -6573,6 +6577,7 @@ document.addEventListener('click', e => {
 /* ---------- Remarque 32 : « Mon agenda » pour chaque profil, avec rappels et notifications ---------- */
 const VAPID_PUB = 'BBuWMxJLcSbYCnONQW1WmHpnWvLrbxcYsjjhBfcTHYRUStNTj1XIZTLSwFnOCrrgB4__dW_aQCBSp__khpa1xiU';
 const AGK = {rdv: ['Rendez-vous', '#2563eb'], interv: ['Intervention', '#0891b2'], tache: ['Tâche', '#7c3aed'], relance: ['Relance prospect', '#d97706'], devis: ['Devis à relancer', '#d97706'], cmd: ['Commande à préparer', '#059669'], ech: ['Échéance fournisseur', '#dc2626'], cheque: ['Chèque / traite', '#dc2626'], charge: ['Charge fixe', '#64748b'], conge: ['Congé', '#16a34a'], form: ['Formation fabricant', '#0d9488'], contrat: ['Fin de contrat', '#b91c1c'], recrut: ['Recrutement', '#9333ea']};
+const meLbl = () => { const n = nameOf(ctx.uid); return n && !n.startsWith('Utilisateur ') ? n : (ctx.me && ctx.me.name) || (ctx.admin ? 'l\'administrateur' : 'le bureau'); };
 const meName = () => normS((ctx.me && ctx.me.name) || '');
 const agPrefs = () => (D.agprefs || []).find(x => x.id === ctx.uid) || {};
 const agDef = () => ({rappel: 30, resume: '07:30', calmeDe: '21:00', calmeA: '07:00', notif: true, ...agPrefs()});
