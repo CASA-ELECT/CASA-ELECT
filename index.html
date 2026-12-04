@@ -2464,7 +2464,8 @@ async function ppSave(send) {
   await ctx.db.doc('prepas/' + id).set(doc); PRP = null; closeModal(); toast(send ? 'Liste envoyée au magasin' : 'Brouillon enregistré');
 }
 /* ----- Affichage d'une liste (technicien et magasin) ----- */
-function ppView(id) {
+let PPV = '';
+function ppView(id) { PPV = id;
   const p = byId(D.prepas || [], id); if (!p) return; const mag = ctx.admin || myRoles().includes('comptoir'), tech = p.by === ctx.uid, s = p.statut;
   const head_ = `<p class="text-sm" style="margin:0"><b>${esc(ppCtxLabel(p))}</b>${p.client ? ' · ' + esc(p.client) : ''}</p><p class="text-xs text-mute" style="margin:.2rem 0 .6rem">Demandée par ${esc(nameOf(p.by) || '')} le ${fdate((p.at || '').slice(0, 10))} · ${bd(s, PPB[s])}${ecBadge(p)}${p.blNum ? ' · BL ' + esc(p.blNum) : ''}</p>`;
   const cols = ['Article', 'Demandé'], show = k => ({qp: ['En préparation', 'Prête', 'Remise', 'Reçue', 'Bilan fait', 'Clôturée'].includes(s), qr: ['Reçue', 'Bilan fait', 'Clôturée'].includes(s), qu: ['Bilan fait', 'Clôturée'].includes(s)})[k];
@@ -2507,14 +2508,21 @@ function ppView(id) {
   showModal('Liste de matériel', head_ + `<div class="tw"><table class="tbl"><thead><tr>${cols.map(c => '<th>' + c + '</th>').join('')}</tr></thead><tbody>${L || emptyRow(cols.length, 'Aucun article.')}</tbody></table></div>${extra}${p.hors ? `<p class="text-sm" style="margin-top:.6rem"><b>Hors stock :</b><br>${esc(p.hors).replace(/\n/g, '<br>')}</p>` : ''}${p.note ? `<p class="text-sm"><b>Note :</b> ${esc(p.note)}</p>` : ''}${p.ecart ? `<p class="text-sm" style="color:#dc2626"><b>Écart constaté :</b> ${esc(p.ecart)}</p>` : ''}${ecH}${mqH}<details style="margin-top:.6rem"><summary class="text-xs text-mute">Historique</summary><div class="text-xs">${hist}</div></details><div class="flex flex-wrap justify-end gap-2" style="margin-top:.8rem"><button type="button" class="btn btn-o" data-a="close">Fermer</button>${act}</div>`, true);
 }
 const ppVals = k => { const o = {}; $$('[data-pp="' + k + '"]').forEach(x => { o[+x.dataset.i] = x.type === 'checkbox' ? x.checked : Math.max(0, parseFloat(String(x.value).replace(',', '.')) || 0); }); return o; };
+document.addEventListener('change', e => { const c = e.target; if (!c.matches || !c.matches('input[data-pp="manq"]')) return; const q = document.querySelector('input[data-pp="qp"][data-i="' + c.dataset.i + '"]'), p = PPV && byId(D.prepas, PPV), l = p && (p.lignes || [])[+c.dataset.i]; if (!q || !l) return;
+  if (c.checked && +q.value >= (+l.qte || 0)) q.value = 0; else if (!c.checked && +q.value === 0) q.value = l.qte; });
 async function ppStatut(id, st) {
   const p = byId(D.prepas, id); if (!p) return; const qp = ppVals('qp'), mq = ppVals('manq');
-  const lignes = (p.lignes || []).map((l, i) => ({...l, ...(qp[i] != null ? {qp: r3(qp[i])} : {}), ...(mq[i] != null ? {manq: mq[i]} : {})}));
-  await ctx.db.doc('prepas/' + id).update({lignes, statut: st, maj: new Date().toISOString(), hist: ppHist(p, st)}); closeModal(); toast('Liste : ' + st);
+  /* 04/12 : « manquant » coché = quantité préparée < demandée ; si la quantité n'a pas été baissée, rien n'est préparé (0) — jamais remis, sorti du stock ni mis sur le BL */
+  const lignes = (p.lignes || []).map((l, i) => { const m = mq[i] != null ? !!mq[i] : !!l.manq, q0 = qp[i] != null ? r3(qp[i]) : (l.qp != null ? +l.qp : null), q = m && !l.extra && (q0 == null || q0 >= (+l.qte || 0)) ? 0 : q0; return {...l, ...(q != null ? {qp: q} : {}), manq: m}; });
+  if (st === 'Remise' && !lignes.some(l => !l.extra && (l.qp != null ? +l.qp : +l.qte || 0) > 0)) { /* rien à remettre : tout est manquant → pas de réception à déclarer par le technicien */
+    const L2 = lignes.map(l => ({...l, qr: 0})), now = new Date().toISOString();
+    await ctx.db.doc('prepas/' + id).update({lignes: L2, statut: 'Reçue', recuLe: now, maj: now, hist: ppHist({...p, hist: ppHist(p, 'Remise')}, 'Rien remis : tous les articles sont manquants (en attente)')}); closeModal(); toast('Rien à remettre : les articles manquants restent en attente (« Remettre » quand ils arrivent)'); return; }
+  await ctx.db.doc('prepas/' + id).update({lignes, statut: st, maj: new Date().toISOString(), hist: ppHist(p, st)}); closeModal(); toast('Liste : ' + st + (lignes.some(l => l.manq && !l.extra) ? ' · manquant(s) en attente' : ''));
 }
 async function ppRecu(id) {
   const p = byId(D.prepas, id); if (!p || p.statut !== 'Remise') return; const qr = ppVals('qr');
   const lignes = (p.lignes || []).map((l, i) => ({...l, qr: r3(qr[i] != null ? qr[i] : (l.qp != null ? l.qp : l.qte))}));
+  { const over = lignes.filter(l => !l.extra && l.qp != null && l.qr > +l.qp + 0.0005); if (over.length) { toast('Reçu supérieur à ce que le magasin a préparé : ' + over.map(l => l.desig + ' (préparé ' + l.qp + ')').join(', ') + '. Un article manquant n\'est pas reçu : il reste en attente.', true); return; } }
   if (!p.transfert) await applyStock(lignes.filter(l => l.aid && l.qr > 0).map(l => ({aid: l.aid, qte: l.qr})), 'MAT ' + ppCtxLabel(p).slice(0, 40), -1); /* transfert entre chantiers : déjà sorti du stock */
   let blr = null; const blw = !p.transfert && ['interv', 'chantier'].includes(p.kind) && !canBL(); if (!blw) try { blr = await blOnRecu(p, lignes); } catch (e) { toast('BL de la route : ' + (e.message || e), true); }
   await ctx.db.doc('prepas/' + id).update({lignes, statut: 'Reçue', recuLe: new Date().toISOString(), maj: new Date().toISOString(), hist: ppHist(p, 'Reçue'), ...(blw ? {blAttente: true} : {}), ...(blr ? {blRoute: blr, ...(p.kind === 'chantier' ? {blId: blr.id, blNum: blr.numero} : {})} : {})}); closeModal(); toast('Réception déclarée : le matériel est sous votre responsabilité' + (blr ? ' · BL ' + blr.numero + ' pour la route' : ''));
