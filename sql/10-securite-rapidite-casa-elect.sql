@@ -13,6 +13,19 @@
 
 -- P2 : index sur le numéro d'opération (protection contre le double clic)
 create index if not exists docs_opid_idx on public.docs (col, (data->>'opId'));
+-- La recherche passe par cette fonction : l'index est utilisé, puis le droit de lecture est vérifié sur la seule pièce trouvée
+-- (une recherche directe vérifiait le droit sur chacune des 30 000 pièces avant de regarder l'index).
+create or replace function public.doc_par_op(p_col text, p_op text) returns table (id text, data jsonb)
+language plpgsql stable security definer set search_path = public as $$
+declare r record;
+begin
+  if coalesce(p_op, '') = '' then return; end if;
+  for r in select d.id, d.data from public.docs d where d.col = p_col and d.data->>'opId' = p_op limit 5 loop
+    if public.peut(p_col, r.id, false) then id := r.id; data := r.data; return next; return; end if;
+  end loop;
+end $$;
+revoke all on function public.doc_par_op(text, text) from public, anon;
+grant execute on function public.doc_par_op(text, text) to authenticated;
 
 -- S1, S2, S3, S6 : droits
 create or replace function public.peut(p_col text, p_id text, p_ecrire boolean) returns boolean
@@ -28,7 +41,7 @@ begin
   if c in ('pushsubs', 'appareils') then return p_id = u or p_id like u || '\_%'; end if;
   if c = 'agprefs' then return (not p_ecrire) or p_id = u; end if;
   -- historique des prix : lecture réservée à ceux qui voient les prix d'achat
-  if c = 'prixhist' and not p_ecrire then return public.niveau('couts') >= 1; end if;
+  if c = 'prixhist' and p_id like 'pa\_%' then return public.niveau('couts') >= 1; end if;
   -- grille des tâches, modèles, ouvrages : écriture par le technico-commercial seulement (et l'administrateur)
   if c in ('services', 'modeles', 'ouvrages') and p_ecrire and not ('commercial' = any (public.mes_roles())) then return false; end if;
   select * into r from public.regles where col = c;
@@ -78,6 +91,17 @@ begin
   end if;
   return new;
 end $$;
+
+-- S3 : les lignes « prix d'achat » de l'historique des prix sont rangées à part (identifiant pa_…)
+--     (copie sous le nouvel identifiant puis retrait de l'ancien, pour que les appareils se mettent à jour)
+insert into public.docs (col, id, data)
+  select col, 'pa_' || id, data from public.docs
+   where col = 'prixhist' and data->>'champ' like 'Prix d''achat%' and id not like 'pa\_%'
+  on conflict (col, id) do nothing;
+delete from public.docs
+ where col = 'prixhist' and data->>'champ' like 'Prix d''achat%' and id not like 'pa\_%';
+
+notify pgrst, 'reload schema';  -- l'API voit tout de suite la nouvelle fonction
 
 select 'script 10 installé' as resultat,
        (select count(*) from pg_indexes where indexname = 'docs_opid_idx') as index_opid;

@@ -3,7 +3,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>
 <script src="lib/supabase.js"></script>
-<script src="sbshim.js?v=20261129"></script>
+<script src="sbshim.js?v=20261205"></script>
 </head><body>
 <title>CASA-ELECT</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -310,8 +310,13 @@ async function alloc(kind, prefixes, prefix, col, w = 5, sep = '/') {
   }
   return {y, seq, cref, id: prefix + y + '-' + pad(seq, w), numero: prefix + y + sep + pad(seq, w)};
 }
+let NO_OPRPC = false;
 async function already(col, opId) {
   if (!opId) return null;
+  /* audit P2 : recherche par la fonction doc_par_op (script SQL 10), rapide même avec des dizaines de milliers de pièces */
+  if (window.CASA_SB && !NO_OPRPC) { const {data, error} = await window.CASA_SB.rpc('doc_par_op', {p_col: col, p_op: opId});
+    if (!error) { const r = (data || [])[0]; return r ? {id: r.id, numero: (r.data || {}).numero, conf: [], doc: r.data, dup: true} : null; }
+    if (error.code === 'PGRST202' || /doc_par_op|function/i.test(error.message || '')) NO_OPRPC = true; else throw error; }
   const s = await ctx.db.collection(col).where('opId', '==', opId).limit(1).get();
   return s.empty ? null : {id: s.docs[0].id, numero: s.docs[0].data().numero, conf: [], doc: s.docs[0].data(), dup: true};
 }
@@ -1924,16 +1929,19 @@ PF.paiement = {n: 'Enregistrer un paiement', ok: 'Enregistrer', f: [{k: 'montant
     const cr = (v.mode === 'Crédit client' ? v.montant : 0) + (v.mode2 === 'Crédit client' ? m2 : 0), cl = ((f.client || {}).nom || ''); if (cr > 0 && cr > creditSolde(cl) + 0.0005) { toast('Crédit disponible insuffisant : ' + fmt(creditSolde(cl)), true); return false; }
     try { const ex = md => ['Chèque', 'Traite'].includes(md) ? {piece: v.piece, banque: v.banque, echeance: v.echeanceP || v.date} : BANKMODES.includes(md) ? {compte: v.compte} : {}; await addPay(x.kind, f, v.montant, v.mode, v.date, v.note, ex(v.mode)); if (m2 > 0) await addPay(x.kind, f, m2, v.mode2, v.date, v.note, ex(v.mode2)); } catch (e) { toast(e.message, true); return false; } toast('Paiement enregistré'); } };
 PF.echeance = {n: 'Date d\'échéance', f: [{k: 'echeance', l: 'Échéance de paiement', t: 'date', req: 1, d: x => x ? x.ech : ds()}], save: async (v, id, x) => { await ctx.db.doc((x.kind === 'tic' ? 'tickets/' : 'factures/') + x.id).update({echeance: v.echeance}); } };
+let RECALL = false; document.addEventListener('click', e => { if (e.target.closest('[data-a="recall"]')) { RECALL = true; render(); } });
 function vRecouv() {
   const f = FILT.rec || 'impayes', all = recouvList(), open = all.filter(x => x.reste > 0.0005), late = open.filter(x => x.retard > 0);
   let L = all; if (f === 'impayes') L = open; else if (f === 'retard') L = late; else if (f === 'payees') L = all.filter(x => x.reste <= 0.0005);
   L = [...L].sort((a, b) => b.retard - a.retard || a.ech.localeCompare(b.ech));
   const sum = a => r3(a.reduce((s, x) => s + x.reste, 0));
+  const nTot = L.length; if (!RECALL && L.length > 300) L = L.slice(0, 300); /* audit P8 : 300 lignes affichées, « afficher tout » au besoin */
   const rows = L.map(({f: x, kind, du, pay, reste, ech, retard}) => `<tr class="fi"><td class="font-semibold">${esc(x.numero)}${kind === 'tic' ? '<div class="text-xs text-mute">Ticket comptoir</div>' : ''}${dosTag(x.dossier)}</td><td>${esc(cname(x))}</td><td class="num">${fmt(du)}</td><td class="num">${fmt(pay)}</td><td class="num font-semibold">${fmt(reste)}</td><td>${fdate(ech)}${retard ? ' ' + bd(retard + ' j de retard', 'b-bad') : ''}${relCell(x)}</td><td>${reste <= 0.0005 ? bd('Payée', 'b-ok') : pay > 0 ? bd('Partielle', 'b-warn') : bd('Impayée', retard ? 'b-bad' : 'b-info')}</td><td><div class="acts">${smb('viewdoc', 'Voir', 'btn-o', 'data-k="' + (kind === 'tic' ? 'tic' : 'fact') + '" data-id="' + x.id + '"', 'eye')}${smb('rechist', 'Historique', 'btn-o', 'data-id="' + x.id + '" data-kind="' + kind + '"')}${reste > 0.0005 ? smb('recpay', 'Paiement', 'btn-ok', 'data-id="' + x.id + '"', 'euro') + smb('recrel', 'Relance', 'btn-o', 'data-id="' + x.id + '" data-kind="' + kind + '"', 'phone') + smb('receche', 'Échéance', 'btn-o', 'data-id="' + x.id + '"') : ''}${kind === 'fact' && reste > 0.0005 ? smb('facmod', 'Modalités', 'btn-o', 'data-id="' + x.id + '"') : ''}</div></td></tr>`).join('') || emptyRow(8, 'Aucune facture dans cette vue.');
   const sel = `<select class="in" style="width:auto" data-a="filt" data-f="rec">${[['impayes', 'À recouvrer'], ['retard', 'En retard'], ['payees', 'Payées'], ['toutes', 'Toutes']].map(([v, l]) => `<option value="${v}"${f === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   return head('Suivi du recouvrement', 'Factures à encaisser, échéances, paiements et relances. Les factures du comptoir (payées sur place) sont exclues.', sel) +
     `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">${kpi('Reste à recouvrer', fmt(sum(open)), open.length + ' facture(s)', 'euro', open.length ? 't-warn' : 't-ok')}${kpi('En retard', fmt(sum(late)), late.length + ' facture(s)', 'clip', late.length ? 't-bad' : 't-ok')}${kpi('Relances ce mois', D.factures.reduce((n, x) => n + (x.relances || []).filter(r => r.date.slice(0, 7) === ds().slice(0, 7)).length, 0), 'enregistrées', 'phone', 't-info')}${kpi('Encaissé ce mois', fmt(r3(D.paiements.filter(p => p.date.slice(0, 7) === ds().slice(0, 7)).reduce((s, p) => s + p.montant, 0))), 'paiements saisis', 'check', 't-ok')}</div>` +
     tbl('<th>Pièce</th><th>Client</th><th class="num">À payer</th><th class="num">Payé</th><th class="num">Reste</th><th>Échéance</th><th>Statut</th><th></th>', rows, 1100) +
+    (nTot > L.length ? `<div class="hint">${L.length} lignes affichées sur ${nTot} (les plus en retard d'abord). <button type="button" class="btn btn-o btn-sm" data-a="recall">Afficher tout</button></div>` : '') +
     `<div class="hint">Une facture issue d'un reçu est considérée comme déjà payée à hauteur du montant du reçu. Échéance par défaut : date de facture + ${cfg().delaiPaiement} jours (réglable dans Paramétrage).</div>`;
 }
 
@@ -6187,7 +6195,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a="i
 function fournLbl(a) { const f1 = a.fournId && byId(D.fournisseurs, a.fournId), f2 = a.fournId2 && byId(D.fournisseurs, a.fournId2); return [f1 && 'Fournisseur : ' + f1.nom, f2 && 'secondaire : ' + f2.nom].filter(Boolean).join(' · '); }
 async function prixLog(aid, o, v, origine) {
   const ch = []; if (v.pa != null && Math.abs((+o.pa || 0) - (+v.pa || 0)) > 0.0005) ch.push(['Prix d\'achat HT', +o.pa || 0, +v.pa]); if (v.prixHT != null && Math.abs((+o.prixHT || 0) - (+v.prixHT || 0)) > 0.0005) ch.push(['Prix de vente HT', +o.prixHT || 0, +v.prixHT]);
-  for (const [champ, ancien, nouveau] of ch) { try { await ctx.db.doc('prixhist/' + uid() + uid()).set({aid, champ, ancien: r3(ancien), nouveau: r3(nouveau), origine, date: ds(), ...stamp()}); } catch (e) {} }
+  for (const [champ, ancien, nouveau] of ch) { try { await ctx.db.doc('prixhist/' + (champ === 'Prix d\'achat HT' ? 'pa_' : '') + uid() + uid()).set({aid, champ, ancien: r3(ancien), nouveau: r3(nouveau), origine, date: ds(), ...stamp()}); } catch (e) {} }
 }
 function prixHistModal(a) {
   const L = (D.prixhist || []).filter(h => h.aid === a.id).sort((x, y) => (y.at || y.date || '').localeCompare(x.at || x.date || ''));
