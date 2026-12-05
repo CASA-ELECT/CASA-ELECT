@@ -1,8 +1,8 @@
 # Sauvegarde sur le PC du magasin et sur le disque externe (copies 2 et 3 sur 3)
 
-- **Chaque jour à 20 h** (ou 10 minutes après l'ouverture de session si le PC était éteint) : copie complète dans `C:\Sauvegardes\CASA-ELECT`, 30 jours gardés.
+- **Chaque jour à 20 h** (ou 10 minutes après l'ouverture de session si le PC était éteint) : copie complète dans le dossier indiqué par `dossier` dans config.json (par défaut `D:\Sauvegardes\CASA-ELECT`), 30 jours gardés.
 - **Chaque semaine** : dès que le disque externe nommé **CASA-SAUV** est branché, la dernière copie y est recopiée (12 semaines gardées).
-- Tout est noté dans `C:\Sauvegardes\CASA-ELECT\journal.txt`.
+- Tout est noté dans `journal.txt`, dans ce même dossier.
 
 ## Mise en place (une seule fois)
 

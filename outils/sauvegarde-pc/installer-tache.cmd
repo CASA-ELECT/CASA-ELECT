@@ -6,5 +6,5 @@ schtasks /Create /F /TN "CASA-ELECT sauvegarde (ouverture)" /SC ONLOGON /DELAY 0
 echo.
 echo Taches programmees. Test immediat :
 powershell -NoProfile -ExecutionPolicy Bypass -File "%S%"
-type "C:\Sauvegardes\CASA-ELECT\journal.txt"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$c = Get-Content -Raw '%~dp0config.json' | ConvertFrom-Json; $d = if ($c.dossier) { $c.dossier } else { 'C:\Sauvegardes\CASA-ELECT' }; Get-Content (Join-Path $d 'journal.txt') -Tail 5"
 pause
