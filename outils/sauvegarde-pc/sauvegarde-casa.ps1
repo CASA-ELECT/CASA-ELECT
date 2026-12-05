@@ -10,10 +10,10 @@ New-Item -ItemType Directory -Force -Path $dossier | Out-Null
 $journal = Join-Path $dossier 'journal.txt'
 function Note($m) { Add-Content -Path $journal -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm') + '  ' + $m) }
 try {
-  $H = @{ apikey = $cfg.cle.Trim() }   # clé secrète « sb_secret_ » : seulement dans l'en-tête apikey (pas « Bearer », refusé par Supabase)
+  $H = @{ apikey = $cfg.cle.Trim() }   # clé secrète « sb_secret_ » : seulement dans l'en-tête apikey (pas « Bearer ») ; agent « CASA-ELECT » car Supabase refuse (401) une clé secrète envoyée avec un agent de navigateur (« Mozilla/… », celui de PowerShell par défaut)
   $coll = @{}; $n = 0; $from = 0
   do {
-    $rows = Invoke-RestMethod -Headers $H -Uri ($cfg.url + '/rest/v1/docs?select=col,id,data&order=col,id&offset=' + $from + '&limit=1000')
+    $rows = Invoke-RestMethod -UserAgent 'CASA-ELECT-sauvegarde/1.0' -Headers $H -Uri ($cfg.url + '/rest/v1/docs?select=col,id,data&order=col,id&offset=' + $from + '&limit=1000')
     foreach ($r in $rows) { if (-not $coll.ContainsKey($r.col)) { $coll[$r.col] = @{} }; $coll[$r.col][$r.id] = $r.data; $n++ }
     $from += 1000
   } while ($rows.Count -eq 1000)
