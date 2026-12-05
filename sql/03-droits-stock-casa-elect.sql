@@ -84,6 +84,9 @@ begin
   if c = 'requests' and p_id = auth.uid()::text and auth.uid() is not null then return true; end if;
   if not public.est_actif() then return false; end if;
   if public.est_admin() then return true; end if;
+  if c = 'notifs' then  -- notifications de suivi (script 9) : destinataire ou auteur seulement
+    return p_ecrire or split_part(p_id, '~', 1) = auth.uid()::text or split_part(p_id, '~', 4) = auth.uid()::text;
+  end if;
   select * into r from public.regles where col = c;
   if found and p_id = auth.uid()::text and (case when p_ecrire then r.soi_ecrire else r.soi_lire end) then return true; end if;
   if exists (select 1 from public.droits where col = c) then
@@ -99,6 +102,7 @@ declare c text := split_part(p_col, '/', 1);
 begin
   if not public.est_actif() then return false; end if;
   if public.est_admin() then return true; end if;
+  if c = 'notifs' then return split_part(p_id, '~', 1) = auth.uid()::text; end if;
   if exists (select 1 from public.droits where col = c) then return public.niveau(c) >= 3; end if;
   return public.peut(p_col, p_id, true);
 end $$;

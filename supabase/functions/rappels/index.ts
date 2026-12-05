@@ -66,16 +66,8 @@ function calc(D, nowUtc, pas = 5) {
       if (rs != null && rs > L.min - pas && rs <= L.min && (auj.length || taches.length)) { auj.sort((a, b) => (a.heure || '').localeCompare(b.heure || '')); out.push({u, key: 'j_' + u + '_' + L.date, titre: 'Aujourd\'hui dans votre agenda', corps: [auj.length ? auj.length + ' rendez-vous / intervention(s)' + (auj[0].heure ? ', premier \u00e0 ' + auj[0].heure : '') : '', taches.length ? taches.length + ' t\u00e2che(s) \u00e0 \u00e9ch\u00e9ance' : ''].filter(Boolean).join(' \u00b7 ')}); }
     }
   }
-  // Remarque 47 : listes de materiel (preparations) -> notification a chaque changement d'etat
-  const stf = Object.fromEntries((D.staff || []).map(x => [x.id, x])), isComp = u => { const x = stf[u] || {}; return x.role === 'comptoir' || (x.roles || []).includes('comptoir'); };
-  const admins = (((D.settings || []).find(x => x.id === 'company') || {}).agAdmins || []).map(a => a.uid);
-  for (const pp of D.prepas || []) {
-    if (!pp.maj || nowUtc.getTime() - Date.parse(pp.maj) > 864e5) continue;
-    const lbl = pp.ref || pp.dossier || 'intervention', st = pp.statut;
-    const dest = st === 'Envoy\u00e9e' || st === 'Bilan fait' ? users.filter(isComp) : st === 'Pr\u00eate' || st === 'Remise' || st === 'En pr\u00e9paration' ? [pp.by] : st === 'Cl\u00f4tur\u00e9e' && pp.ecart ? admins : [];
-    const msg = {'Envoy\u00e9e': 'Nouvelle liste de mat\u00e9riel \u00e0 pr\u00e9parer', 'Bilan fait': 'Bilan de mat\u00e9riel \u00e0 valider (facturation et retour)', 'En pr\u00e9paration': 'Votre mat\u00e9riel est en pr\u00e9paration', 'Pr\u00eate': 'Votre mat\u00e9riel est pr\u00eat', 'Remise': 'Mat\u00e9riel remis : d\u00e9clarez le re\u00e7u', 'Cl\u00f4tur\u00e9e': '\u00c9cart de mat\u00e9riel signal\u00e9'}[st];
-    for (const u of [...new Set(dest)]) if (u && users.includes(u) && msg) out.push({u, key: 'pp_' + pp.id + '_' + st + '_' + u, titre: msg, corps: lbl + (pp.ecart ? ' \u00b7 ' + pp.ecart : ''), url: st === 'Envoy\u00e9e' || st === 'Bilan fait' || st === 'Cl\u00f4tur\u00e9e' ? './#prepas' : './#tretours'});
-  }
+  // Remarque 47 : les changements d'etat des listes de materiel passent maintenant par les notifications de suivi (remarque 81, collection notifs)
+  const stf = Object.fromEntries((D.staff || []).map(x => [x.id, x])), isComp = u => { const x = stf[u] || {}; return x.role === 'comptoir' || (x.roles || []).includes('comptoir'); }, admins = (((D.settings || []).find(x => x.id === 'company') || {}).agAdmins || []).map(a => a.uid);
   // Remarque 68 : chaque lundi a 8 h, l'administrateur est prevenu que le resume de la semaine est pret
   { const dow = new Date(L.date + 'T00:00:00Z').getUTCDay(), adm = ((D.settings.find(x => x.id === 'company') || {}).agAdmins || []).map(x => x.uid).filter(Boolean);
     if (dow === 1 && L.min >= 480 && L.min < 480 + pas) for (const u of adm) out.push({u, key: 'lundi_' + u + '_' + L.date, titre: 'R\u00e9sum\u00e9 de la semaine', corps: 'Chiffre d\'affaires, encaissements, retards, tr\u00e9sorerie : ouvrez le tableau de bord.', url: './#dash'}); }
@@ -120,6 +112,14 @@ Deno.serve(async req => {
     }
     await sb.from('docs').upsert({col: 'pushlog', id: e.key, data: {le: new Date().toISOString()}});
   }
+  // Remarque 81 : notifications de suivi creees par l'application (collection notifs, push = false)
+  { const {data: NT} = await sb.from('docs').select('id,data').eq('col', 'notifs').eq('data->>push', 'false').limit(300);
+    const prefs = Object.fromEntries((D.agprefs || []).map(p => [p.id, p])), hm = new Date(Date.now() + 36e5).toISOString().slice(11, 16); /* heure de Tunis */
+    for (const r of NT || []) { const x = r.data || {}, p = prefs[x.to] || {}, calme = p.calmeDe && p.calmeA && (p.calmeDe <= p.calmeA ? hm >= p.calmeDe && hm < p.calmeA : hm >= p.calmeDe || hm < p.calmeA);
+      if (calme && Date.now() - Date.parse(x.at || 0) < 12 * 36e5) continue; /* heures calmes : envoyee a la fin */
+      const off = p.notif === false || (p.notifOff || []).includes(x.cat) || x.lu || Date.now() - Date.parse(x.at || 0) > 24 * 36e5;
+      if (!off) for (const s of D.pushsubs.filter(y => y.uid === x.to)) { try { await webpush.sendNotification(s.sub, JSON.stringify({title: 'CASA-ELECT - ' + (x.t || ''), body: x.b || '', url: x.url || './'})); n++; } catch (e) { if (e.statusCode === 404 || e.statusCode === 410) await sb.from('docs').delete().eq('col', 'pushsubs').eq('id', s.id); } }
+      await sb.from('docs').update({data: {...x, push: true, pushLe: new Date().toISOString()}}).eq('col', 'notifs').eq('id', r.id); } }
   // Remarque 60 : mails des recus de paiement (si BREVO_KEY est defini)
   let mails = 0; const BK = Deno.env.get('BREVO_KEY'), EXP = Deno.env.get('MAIL_EXPEDITEUR'), SITE = (Deno.env.get('SITE_URL') || 'https://casa-elect.github.io/CASA-ELECT/').replace(/\/?$/, '/');
   if (BK && EXP) { const S = (D.settings.find(x => x.id === 'company') || {}), norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
