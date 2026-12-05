@@ -8,7 +8,7 @@
 <title>CASA-ELECT</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="lib/xlsx-0.18.5.full.min.js"></script>
 <style>/* Tailwind 3.4.17 précompilé */
 *,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.visible{visibility:visible}.fixed{position:fixed}.sticky{position:sticky}.order-1{order:1}.order-2{order:2}.mb-1{margin-bottom:.25rem}.mb-2{margin-bottom:.5rem}.mb-3{margin-bottom:.75rem}.mt-1{margin-top:.25rem}.mt-2{margin-top:.5rem}.mt-3{margin-top:.75rem}.mt-4{margin-top:1rem}.block{display:block}.inline-block{display:inline-block}.flex{display:flex}.inline-flex{display:inline-flex}.table{display:table}.grid{display:grid}.hidden{display:none}.w-14{width:3.5rem}.min-w-0{min-width:0}.flex-1{flex:1 1 0%}.transform{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-start{align-items:flex-start}.items-end{align-items:flex-end}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-between{justify-content:space-between}.gap-1{gap:.25rem}.gap-2{gap:.5rem}.gap-3{gap:.75rem}.gap-4{gap:1rem}.gap-x-4{-moz-column-gap:1rem;column-gap:1rem}.gap-y-1{row-gap:.25rem}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.p-1{padding:.25rem}.p-2{padding:.5rem}.p-3{padding:.75rem}.p-4{padding:1rem}.px-3{padding-left:.75rem;padding-right:.75rem}.px-4{padding-left:1rem;padding-right:1rem}.py-6{padding-top:1.5rem;padding-bottom:1.5rem}.py-8{padding-top:2rem;padding-bottom:2rem}.pb-0{padding-bottom:0}.pb-2{padding-bottom:.5rem}.pt-2{padding-top:.5rem}.pt-3{padding-top:.75rem}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-\[1\.55rem\]{font-size:1.55rem}.text-\[13px\]{font-size:13px}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.text-xs{font-size:.75rem;line-height:1rem}.font-bold{font-weight:700}.font-medium{font-weight:500}.font-normal{font-weight:400}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-tight{line-height:1.25}.tracking-tight{letter-spacing:-.025em}.tracking-wider{letter-spacing:.05em}.text-mute{color:var(--muted)}.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}@media (min-width:640px){.sm\:col-span-2{grid-column:span 2/span 2}.sm\:col-span-3{grid-column:span 3/span 3}.sm\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.sm\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.sm\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}}@media (min-width:768px){.md\:block{display:block}}@media (min-width:1024px){.lg\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.lg\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}}@media (min-width:1280px){.xl\:order-1{order:1}.xl\:order-2{order:2}.xl\:col-span-2{grid-column:span 2/span 2}.xl\:col-span-3{grid-column:span 3/span 3}.xl\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}.xl\:grid-cols-5{grid-template-columns:repeat(5,minmax(0,1fr))}}
 </style>
@@ -210,7 +210,10 @@ body.ptlock #sb,body.ptlock .sr,body.ptlock #shade{display:none!important}body.p
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = (n, l = 2) => String(n).padStart(l, '0');
-const ds = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+/* audit S4/P6 : heure du serveur (l'horloge du téléphone peut être fausse ou reculée) ; écart mesuré à l'ouverture puis toutes les 10 min */
+let SRVOFF = 0; const now0 = () => new Date(Date.now() + SRVOFF);
+async function srvSync() { try { if (!window.CASA_SB) return; const t0 = Date.now(), {data, error} = await window.CASA_SB.rpc('heure_serveur'); const t1 = Date.now(); if (!error && +data > 0 && t1 - t0 < 5000) SRVOFF = Math.round(+data - (t0 + t1) / 2); } catch (e) {} }
+const ds = (n = 0) => { const d = now0(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 const uid = () => Math.random().toString(36).slice(2, 10);
 const r3 = n => Math.round((+n || 0) * 1000) / 1000;
 const fmt = n => r3(n).toLocaleString('fr-FR', {minimumFractionDigits: 3, maximumFractionDigits: 3}) + ' DT';
@@ -300,7 +303,7 @@ async function withLock(fn) {
   throw new Error('Un autre poste est en train d\'enregistrer. Réessayez dans un instant.');
 }
 async function alloc(kind, prefixes, prefix, col, w = 5, sep = '/') {
-  const y = new Date().getFullYear(), cref = ctx.db.doc('counters/' + kind + y), cs = await cref.get(), S = cfg();
+  const y = now0().getFullYear(), cref = ctx.db.doc('counters/' + kind + y), cs = await cref.get(), S = cfg();
   const sk = {inv: 'startFact', dev: 'startDevis', rec: 'startRecu', avo: 'startAvoir', tic: 'startTicket', dos: 'startDossier'}[kind];
   let seq = cs.exists ? (+cs.data().last || 0) + 1 : Math.max(1, parseInt(S[sk]) || 1);
   for (;;) {
@@ -1047,7 +1050,7 @@ function vEquipe() {
 }
 
 /* ---------- Paramétrage ---------- */
-function nextNum(kind, prefix, sk) { const y = new Date().getFullYear(), c = D.counters[kind + y], S = cfg(); return prefix + y + '/' + pad(c ? (+c.last || 0) + 1 : Math.max(1, parseInt(S[sk]) || 1), 5); }
+function nextNum(kind, prefix, sk) { const y = now0().getFullYear(), c = D.counters[kind + y], S = cfg(); return prefix + y + '/' + pad(c ? (+c.last || 0) + 1 : Math.max(1, parseInt(S[sk]) || 1), 5); }
 function vParams() {
   const S = cfg(), tx = (k, l, t = 'text', w = '') => `<div class="${w}"><label class="lb" for="p-${k}">${l}</label><input id="p-${k}" class="in" type="${t}" ${t === 'number' ? 'step="any" min="0"' : ''} value="${esc(S[k])}"></div>`;
   const ta = (k, l) => `<div class="sm:col-span-2"><label class="lb" for="p-${k}">${l}</label><textarea id="p-${k}" class="in" rows="3">${esc(S[k])}</textarea></div>`;
@@ -3372,7 +3375,7 @@ document.addEventListener('click', e => {
 const HSEM = 48 * 60, DPAUSE = 60;
 const toMin = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
 const hmTxt = m => { m = Math.max(0, Math.round(m || 0)); return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
-const nowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const nowHM = () => { const d = now0(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const rhOf = u => D.rh[u] || {};
 const ptDays = u => (D.pointages[u] || {}).days || {};
 const gapMin = e => ((e && e.gaps) || []).reduce((t, g) => { const a = toMin(g.f), b = toMin(g.d); return t + (a !== null && b !== null && b > a ? b - a : 0); }, 0);
@@ -3399,7 +3402,7 @@ function monthStat(u, ym) {
   let hs = 0; weeks.forEach(w => { if (w.slice(0, 7) === ym) hs += Math.max(0, weekMin(u, w) - HSEM); });
   return {ks, tot, hs, jours: ks.filter(k => days[k].f).length, incompl: ks.filter(k => days[k].d && !days[k].f && k < ds())};
 }
-function soldes(u, y = new Date().getFullYear()) {
+function soldes(u, y = now0().getFullYear()) {
   const r = rhOf(u), L = demList(u).filter(x => x.statut === 'Approuvé' && (x.debut || '').slice(0, 4) === String(y)), sum = t => L.filter(x => x.type === t).reduce((s, x) => s + (+x.jours || 0), 0);
   const droit = (+r.congesAn || 0) + (+r.report || 0), pris = sum('Annuel'), rec = +r.recompense || 0, recPris = sum('Récompense');
   return {droit, pris, solde: droit - pris, rec, recPris, recSolde: rec - recPris, maladie: sum('Maladie'), autre: sum('Autre')};
@@ -3526,7 +3529,7 @@ function vMonRH() {
   const rows = last.map(k => { const e = days[k]; return `<tr><td>${fdate(k)}</td><td>${esc(e.d || '')}</td><td>${esc(e.f || (k < t ? '⚠ non terminé' : 'en cours'))}</td><td class="tnum">${e.f ? hmTxt(dayMin(u, e)) : ''}</td></tr>`; }).join('') || emptyRow(4, 'Aucun pointage.');
   const dem = demList(u).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 12).map(x => `<tr><td>${fdate(x.date)}</td><td>${x.type === 'Avance' ? 'Avance ' + (+x.montant).toFixed(3) + ' DT' : esc(x.type) + ' · ' + fdate(x.debut) + ' → ' + fdate(x.fin) + ' (' + x.jours + ' j)'}${x.note ? `<div class="text-xs text-mute">${esc(x.note)}</div>` : ''}</td><td>${bd(x.statut, DSB[x.statut])}${x.dec.note ? `<div class="text-xs">${esc(x.dec.note)}</div>` : ''}</td></tr>`).join('') || emptyRow(3, 'Aucune demande.');
   const kp = (l, v, s = '') => `<div class="card" style="padding:.75rem"><div class="text-xs text-mute">${l}</div><div class="text-xl font-bold tnum">${v}</div><div class="text-xs text-mute">${s}</div></div>`;
-  return head('Mon espace RH', 'Pointage, heures, avance et congés.', btn('rhdemc', 'Demander un congé', 'btn-o') + btn('rhdema', 'Demander une avance')) + ptCard() +
+  return head('Mon espace RH', 'Pointage, heures, avance et congés.', btn('mdpchg', 'Changer mon mot de passe', 'btn-o', '', 'cog') + btn('rhdemc', 'Demander un congé', 'btn-o') + btn('rhdema', 'Demander une avance')) + ptCard() +
     `<div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:1rem">` +
     kp('Heures ce mois', hmTxt(ms.tot), ms.hs ? 'dont ' + hmTxt(ms.hs) + ' au-delà de 48 h/sem.' : 'Régime 48 h / semaine') +
     kp('Plafond d\'avance / mois', av.max ? av.max.toFixed(3) + ' DT' : 'Non fixé', av.max ? 'Déjà accordé ce mois : ' + av.pris.toFixed(3) + ' · Disponible : ' + av.dispo.toFixed(3) : 'Voir avec l\'administrateur') +
@@ -4413,8 +4416,8 @@ function pdfHeadBox(box, info) {
   return hb;
 }
 async function pdfFromBox(box, filename, info) {
-  await loadJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
-  await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  await loadJs('lib/html2canvas-1.4.1.min.js');
+  await loadJs('lib/jspdf-2.5.1.umd.min.js');
   document.body.appendChild(box);
   const A4H = Math.floor(box.offsetWidth * 297 / 210) - 2; let v;
   while (box.scrollHeight > A4H && (v = box.querySelector('tr.vide'))) v.remove();
@@ -4948,7 +4951,7 @@ function lcFields(p) {
 async function lcPdf(p, test) {
   if (!ctx.dl) return toast('Téléchargement indisponible dans cette vue.', true);
   try {
-    await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    await loadJs('lib/jspdf-2.5.1.umd.min.js');
     const C = lcCfg(), {jsPDF} = window.jspdf, pdf = new jsPDF({unit: 'mm', format: [C.w, C.h], orientation: C.w > C.h ? 'landscape' : 'portrait'});
     const F = test ? Object.fromEntries(Object.keys(LCPOS).map(k => [k, '[' + k + ']'])) : lcFields(p);
     if (test) { pdf.setDrawColor(150); pdf.rect(0.5, 0.5, C.w - 1, C.h - 1); pdf.setFontSize(7); pdf.text('Page de test : imprimez sur papier blanc, posez sur une traite et regardez par transparence. Taille réelle (100 %), sans « ajuster à la page ».', 3, C.h - 3); }
@@ -5485,7 +5488,7 @@ function anaAgg(L, g, m) {
 }
 const histOf = (y, m) => D.historique.filter(h => +h.y === y && (m == null || +h.m === m));
 function vAnalyse() {
-  const y = new Date().getFullYear(), du = FILT.anDu || y + '-01-01', au = FILT.anAu || ds(), g = FILT.anG || 'mois', m = FILT.anM || 'ht', cmp = FILT.anC !== 'non';
+  const y = now0().getFullYear(), du = FILT.anDu || y + '-01-01', au = FILT.anAu || ds(), g = FILT.anG || 'mois', m = FILT.anM || 'ht', cmp = FILT.anC !== 'non';
   const yd = s => (+s.slice(0, 4) - 1) + s.slice(4), du1 = yd(du), au1 = yd(au);
   const L = saleLines(d => d >= du && d <= au), L1 = cmp ? saleLines(d => d >= du1 && d <= au1) : [];
   const A = anaAgg(L, g, m), A1 = anaAgg(L1, g === 'mois' || g === 'decade' ? g : g, m);
@@ -5524,7 +5527,7 @@ document.addEventListener('click', e => {
     case 'fofiche': foFiche(id); break;
     case 'forlpdf': { const box = $('#mb'); if (box) pdfHtml(`<h2 style="font-family:Inter,sans-serif">${esc(cfg().raison || 'CASA-ELECT')} · relevé fournisseur</h2>` + box.innerHTML.replace(/<button[^>]*>[\s\S]*?<\/button>/g, ''), 'releve-fournisseur-' + ds() + '.pdf'); break; }
     case 'anper': FILT.anDu = b.dataset.du; FILT.anAu = b.dataset.au; render(); break;
-    case 'anxls': { const du = FILT.anDu || new Date().getFullYear() + '-01-01', au = FILT.anAu || ds(), L = saleLines(d => d >= du && d <= au); const wb = XLSX.utils.book_new();
+    case 'anxls': { const du = FILT.anDu || now0().getFullYear() + '-01-01', au = FILT.anAu || ds(), L = saleLines(d => d >= du && d <= au); const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(L.map(r => { const ar = r.aid ? byId(D.articles, r.aid) : null; return {date: r.date, piece: r.d.numero, activite: r.act, commercial: nameOf(r.by), client: r.client, famille: ar ? artFam(ar) : '', fournisseur: ar ? artFourn(ar) : '', article: r.desig, quantite: r.qte, ca_ht: r.ht, cout: r.cout, marge: r3(r.ht - r.cout)}; })), 'Ventes'); saveXlsx(wb, 'analyse-ventes-' + du + '-' + au + '.xlsx'); break; }
     case 'esxls': { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(D.articles.map(x => ({code: x.ref || '', article: x.nom, famille: artFam(x), sous_famille: x.sfam || '', marque: x.marque || '', fournisseur: artFourn(x), stock: +x.stock || 0, seuil: +x.seuil || 0, cout_moyen: +x.pa || 0, valeur: r3(Math.max(0, +x.stock || 0) * (+x.pa || 0)), qte_vendue_periode: r3((ES_LAST.qv || {})[x.id] || 0), ca_ht_periode: r3((ES_LAST.cav || {})[x.id] || 0), derniere_vente: (ES_LAST.lastSale || {})[x.id] || '', statut: ((ES_LAST.qv || {})[x.id] || 0) > 0 ? 'Actif' : (+x.stock || 0) > 0 ? 'Dormant' : ''})).sort((a, b) => b.qte_vendue_periode - a.qte_vendue_periode)), 'Stock'); saveXlsx(wb, 'etat-stock-' + ds() + '.xlsx'); break; }
   }
@@ -6083,15 +6086,29 @@ function accesModal(p) {
     <div><label class="lb" for="ac-r">Profil dans l'application</label><select id="ac-r" class="in">${RSEL.map(r => `<option value="${r}"${r === (p.role || 'technicien') ? ' selected' : ''}>${ROLES[r]}</option>`).join('')}</select></div>
     <div class="flex justify-end gap-2"><button type="button" class="btn btn-o" data-a="close">Annuler</button><button type="button" class="btn btn-p" data-a="acok" data-id="${p.id}">Créer l'accès</button></div></div>`);
 }
+/* Audit S11 : chaque employé change son mot de passe ; obligatoire à la première connexion d'un compte créé avec un mot de passe provisoire */
+function mdpModal(force) { showModal(force ? 'Choisissez votre mot de passe' : 'Changer mon mot de passe', `${force ? '<p class="text-sm">Votre compte a été créé avec un mot de passe provisoire. Choisissez maintenant votre mot de passe personnel : vous seul le connaîtrez.</p>' : ''}<div class="grid gap-2" style="margin-top:.6rem"><label class="lbl">Nouveau mot de passe (8 caractères minimum)<input class="in" type="password" id="mdp1" autocomplete="new-password"></label><label class="lbl">Répétez le mot de passe<input class="in" type="password" id="mdp2" autocomplete="new-password"></label></div><div class="flex gap-2" style="margin-top:.8rem"><button type="button" class="btn btn-p" data-a="mdpok">Enregistrer</button>${force ? '' : '<button type="button" class="btn btn-o" data-a="close">Annuler</button>'}</div>`); }
+async function mdpSave() { const a = (($('#mdp1') || {}).value || ''), b = (($('#mdp2') || {}).value || ''); if (a.length < 8) return toast('Mot de passe : 8 caractères minimum.', true); if (a !== b) return toast('Les deux mots de passe sont différents.', true); if (!window.CASA_SB) return toast('Changement possible seulement dans la version en ligne.', true);
+  const {error} = await window.CASA_SB.auth.updateUser({password: a, data: {mdpProvisoire: false}}); if (error) return toast(/different|same/i.test(error.message) ? 'Choisissez un mot de passe différent de l\'ancien.' : error.message, true); MDPF = false; closeModal(); toast('Mot de passe changé. Utilisez-le à la prochaine connexion.'); }
+let MDPF = false; setInterval(async () => { try { if (MDPF || !ctx.ready || !window.CASA_SB || $('#mdp1')) return; const {data} = await window.CASA_SB.auth.getSession(); const m = data && data.session && data.session.user && data.session.user.user_metadata; if (m && m.mdpProvisoire === true) { MDPF = true; mdpModal(true); } else MDPF = true; } catch (e) {} }, 4000);
+/* Audit S7 : création du compte par la fonction sécurisée « comptes » (l'inscription libre peut alors être fermée dans Supabase) ; sinon ancienne méthode */
+async function creerCompte(email, pw, nom) {
+  if (window.CASA_SB && window.CASA_SB.functions) { try { const {data, error} = await window.CASA_SB.functions.invoke('comptes', {body: {email, password: pw, nom}});
+    if (!error && data && data.id) return {id: data.id};
+    if (error) { let msg = ''; try { const j = await error.context.json(); msg = j && j.erreur; } catch (x) {} const st = error.context && error.context.status; if (st && st !== 404) return {err: msg || error.message}; } } catch (x) {} }
+  return null;
+}
 async function accesCreate(p) {
   const email = (($('#ac-e') || {}).value || '').trim().toLowerCase(), pw = (($('#ac-p') || {}).value || '').trim(), role = ($('#ac-r') || {}).value || 'technicien';
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('E-mail invalide (exemple : sami@casa-elect.tn).', true);
   if (pw.length < 8) return toast('Mot de passe : 8 caractères minimum.', true);
-  const C = window.CASA_SBCFG, tmp = window.supabase.createClient(C.url, C.key, {auth: {persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'casa-creation'}});
-  const {data, error} = await tmp.auth.signUp({email, password: pw, options: {data: {nom: p.nom}}});
+  const fx = await creerCompte(email, pw, p.nom); if (fx && fx.err) return toast(/registered|already|existe/i.test(fx.err) ? 'Cet e-mail a déjà un compte.' : fx.err, true);
+  let uid0 = fx && fx.id;
+  const C = window.CASA_SBCFG, tmp = uid0 ? null : window.supabase.createClient(C.url, C.key, {auth: {persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'casa-creation'}});
+  const {data, error} = uid0 ? {data: {user: {id: uid0}, session: true}, error: null} : await tmp.auth.signUp({email, password: pw, options: {data: {nom: p.nom, mdpProvisoire: true}}});
   if (error) return toast(/registered|already/i.test(error.message) ? 'Cet e-mail a déjà un compte.' : /rate|limit/i.test(error.message) ? 'Trop de créations en peu de temps : réessayez dans une heure.' : error.message, true);
   if (!data.user || !data.session) return toast('Compte créé mais en attente de confirmation par e-mail : désactivez « Confirm email » dans Supabase (Authentication → Sign In / Providers → Email), puis validez ce compte dans « Demandes d\'accès ».', true);
-  const uid = data.user.id; try { await tmp.auth.signOut(); } catch (x) {}
+  const uid = data.user.id; try { if (tmp) await tmp.auth.signOut(); } catch (x) {}
   await ctx.db.doc('staff/' + uid).set({role, pid: p.id, ...staffExtra(p)});
   await ctx.db.doc('personnel/' + p.id).update({uid, email, role});
   try { await ctx.db.doc('requests/' + uid).delete(); } catch (x) {}
@@ -7315,6 +7332,8 @@ document.addEventListener('click', e => {
     case 'libre': openForm('libre'); break;
     case 'preview': if (CART.lignes.length) showDoc(cartDoc({isProv: false, numero: 'APERÇU'})); break;
     case 'devisCart': if (CART.lignes.length) { openEditor('DV', {client: {nom: CART.client}, lignes: CART.lignes.map(l => ({aid: l.aid, desig: l.desig, qte: l.qte, pu: l.pu, tva: l.tva}))}); } break;
+    case 'mdpchg': mdpModal(false); break;
+    case 'mdpok': mdpSave(); break;
     case 'cash': cash(false); break;
     case 'cashFC': cash(true, b.dataset.f); break;
     case 'newglobal': openGlobal(); break;
@@ -7397,7 +7416,7 @@ render();
   const use = n => (window.claude && window.claude.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
   ctx.db = wrapDb(await use('db')); ctx.user = await use('user'); ctx.dl = await use('downloads');
   if (ctx.user) { ctx.uid = await ctx.user.id(); ctx.admin = await ctx.user.canEdit(); ctx.me = await ctx.user.me(); }
-  clearTimeout(to); ctx.ready = true;
+  clearTimeout(to); ctx.ready = true; srvSync(); setInterval(srvSync, 600000);
   if (ctx.db) startSubs();
   render();
   if (ctx.db && !OFF && Q.length) sync();
