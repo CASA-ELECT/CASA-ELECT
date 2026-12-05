@@ -49,11 +49,14 @@
   async function resync() { if (resyncOn) return; resyncOn = true; try { for (const [col, c] of COLS) if (c.ready) await loadCol(col, c, true); for (const [k, d] of DOCS) if (d.ready) await loadDoc(k, d, true); } finally { resyncOn = false; } }
   async function fullCol(col) {
     const map = new Map(); let ts = null;
-    for (let from = 0; ; from += PAGE) {
-      const {data, error} = await sb.from('docs').select('id,data,modifie_le').eq('col', col).order('id').range(from, from + PAGE - 1);
+    /* audit 05/12 : pages lues « après le dernier identifiant » (et non par décalage), sinon chaque page relit toutes les précédentes :
+       10 s par page à 20 000 tickets, au-delà du délai maximal de Supabase */
+    for (let last = null; ;) {
+      let q = sb.from('docs').select('id,data,modifie_le').eq('col', col); if (last !== null) q = q.gt('id', last);
+      const {data, error} = await q.order('id').limit(PAGE);
       if (error) throw err(error);
       data.forEach(r => { map.set(r.id, r.data); ts = maxTs(ts, r.modifie_le); });
-      if (data.length < PAGE) break;
+      if (data.length < PAGE) break; last = data[data.length - 1].id;
     }
     return {map, ts: ts || new Date(0).toISOString()};
   }

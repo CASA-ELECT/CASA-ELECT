@@ -3,7 +3,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>
 <script src="lib/supabase.js"></script>
-<script src="sbshim.js?v=20261129"></script>
+<script src="sbshim.js?v=20261205"></script>
 </head><body>
 <title>CASA-ELECT</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -310,8 +310,13 @@ async function alloc(kind, prefixes, prefix, col, w = 5, sep = '/') {
   }
   return {y, seq, cref, id: prefix + y + '-' + pad(seq, w), numero: prefix + y + sep + pad(seq, w)};
 }
+let NO_OPRPC = false;
 async function already(col, opId) {
   if (!opId) return null;
+  /* audit P2 : recherche par la fonction doc_par_op (script SQL 10), rapide même avec des dizaines de milliers de pièces */
+  if (window.CASA_SB && !NO_OPRPC) { const {data, error} = await window.CASA_SB.rpc('doc_par_op', {p_col: col, p_op: opId});
+    if (!error) { const r = (data || [])[0]; return r ? {id: r.id, numero: (r.data || {}).numero, conf: [], doc: r.data, dup: true} : null; }
+    if (error.code === 'PGRST202' || /doc_par_op|function/i.test(error.message || '')) NO_OPRPC = true; else throw error; }
   const s = await ctx.db.collection(col).where('opId', '==', opId).limit(1).get();
   return s.empty ? null : {id: s.docs[0].id, numero: s.docs[0].data().numero, conf: [], doc: s.docs[0].data(), dup: true};
 }
@@ -1904,7 +1909,12 @@ function vTaches() {
 }
 
 /* ---------- Recouvrement ---------- */
-function paidOf(x, kind = 'fact') { return r3(encForFact(x, kind) + D.paiements.filter(p => !p.annule && ((p.docId === x.id && p.kind === kind) || (kind === 'fact' && p.factureId === x.id))).reduce((s, p) => s + p.montant, 0) + (x.recuId ? ((byId(D.recus, x.recuId) || {}).montant || 0) : 0) + (kind === 'fact' ? tkPaidForInv(x) + (+x.avoirTotal || 0) + (+x.acompteTotal || 0) : (+x.avoirTotal || 0))); }
+/* 05/12 (audit P1) : paiements indexés par pièce (avant : toute la liste parcourue pour chaque facture / ticket, 30 000 × 30 000 calculs à 3 ans) */
+const PAYIX = new WeakMap();
+function payOf(x, kind) { const A = D.paiements || []; let e = PAYIX.get(A); if (!e || e.n !== A.length) { const m = new Map(), add = (k, p) => { let l = m.get(k); if (!l) m.set(k, l = []); if (!l.includes(p)) l.push(p); }; A.forEach(p => { if (!p) return; if (p.docId) add(p.kind + '|' + p.docId, p); if (p.factureId) add('fact|' + p.factureId, p); }); e = {n: A.length, m}; PAYIX.set(A, e); }
+  const L = kind === 'fact' ? [...new Set([...(e.m.get('fact|' + x.id) || [])])] : (e.m.get(kind + '|' + x.id) || []);
+  return L.filter(p => !p.annule && ((p.docId === x.id && p.kind === kind) || (kind === 'fact' && p.factureId === x.id))); }
+function paidOf(x, kind = 'fact') { return r3(encForFact(x, kind) + payOf(x, kind).reduce((s, p) => s + p.montant, 0) + (x.recuId ? ((byId(D.recus, x.recuId) || {}).montant || 0) : 0) + (kind === 'fact' ? tkPaidForInv(x) + (+x.avoirTotal || 0) + (+x.acompteTotal || 0) : (+x.avoirTotal || 0))); }
 /* Remarque 54 : argent encaissé chez le client (fiche d'intervention) déduit de la facture faite depuis le BL de l'intervention */
 function encForFact(x, kind) { if (kind !== 'fact' || !x || !(x.blIds || []).length) return 0; const iv = new Set(x.blIds.map(b => (byId(D.livraisons, b) || {}).interventionId).filter(Boolean)); return iv.size ? (D.recus || []).filter(r => r.source === 'interv' && iv.has(r.ivId) && !/^Annul/.test(r.statut || '')).reduce((t, r) => t + (+r.montant || 0), 0) : 0; }
 async function addPay(kind, x, montant, mode, date, note, extra) { if (!(montant > 0)) return; if (mode === CREDIT) { const cl = ((x.client || {}).nom || '').trim(); if (!cl) throw new Error('Client inconnu : le crédit client ne peut pas être utilisé.'); if (montant > creditSolde(cl) + 0.0005) throw new Error('Crédit disponible insuffisant (' + fmt(creditSolde(cl)) + ').'); await creditMove(cl, -montant, 'Paiement ' + (x.numero || ''), x.numero); } const p = {...(extra || {}), kind, docId: x.id, ...(kind === 'fact' ? {factureId: x.id} : {}), numero: x.numero, dossier: x.dossier || '', montant: r3(montant), date: date || ds(), mode: mode || 'Espèces', note: note || '', ...stamp()}; D.paiements.push({id: 'tmp' + uid(), ...p}); await ctx.db.doc('paiements/' + uid()).set(p); }
@@ -1919,16 +1929,19 @@ PF.paiement = {n: 'Enregistrer un paiement', ok: 'Enregistrer', f: [{k: 'montant
     const cr = (v.mode === 'Crédit client' ? v.montant : 0) + (v.mode2 === 'Crédit client' ? m2 : 0), cl = ((f.client || {}).nom || ''); if (cr > 0 && cr > creditSolde(cl) + 0.0005) { toast('Crédit disponible insuffisant : ' + fmt(creditSolde(cl)), true); return false; }
     try { const ex = md => ['Chèque', 'Traite'].includes(md) ? {piece: v.piece, banque: v.banque, echeance: v.echeanceP || v.date} : BANKMODES.includes(md) ? {compte: v.compte} : {}; await addPay(x.kind, f, v.montant, v.mode, v.date, v.note, ex(v.mode)); if (m2 > 0) await addPay(x.kind, f, m2, v.mode2, v.date, v.note, ex(v.mode2)); } catch (e) { toast(e.message, true); return false; } toast('Paiement enregistré'); } };
 PF.echeance = {n: 'Date d\'échéance', f: [{k: 'echeance', l: 'Échéance de paiement', t: 'date', req: 1, d: x => x ? x.ech : ds()}], save: async (v, id, x) => { await ctx.db.doc((x.kind === 'tic' ? 'tickets/' : 'factures/') + x.id).update({echeance: v.echeance}); } };
+let RECALL = false; document.addEventListener('click', e => { if (e.target.closest('[data-a="recall"]')) { RECALL = true; render(); } });
 function vRecouv() {
   const f = FILT.rec || 'impayes', all = recouvList(), open = all.filter(x => x.reste > 0.0005), late = open.filter(x => x.retard > 0);
   let L = all; if (f === 'impayes') L = open; else if (f === 'retard') L = late; else if (f === 'payees') L = all.filter(x => x.reste <= 0.0005);
   L = [...L].sort((a, b) => b.retard - a.retard || a.ech.localeCompare(b.ech));
   const sum = a => r3(a.reduce((s, x) => s + x.reste, 0));
+  const nTot = L.length; if (!RECALL && L.length > 300) L = L.slice(0, 300); /* audit P8 : 300 lignes affichées, « afficher tout » au besoin */
   const rows = L.map(({f: x, kind, du, pay, reste, ech, retard}) => `<tr class="fi"><td class="font-semibold">${esc(x.numero)}${kind === 'tic' ? '<div class="text-xs text-mute">Ticket comptoir</div>' : ''}${dosTag(x.dossier)}</td><td>${esc(cname(x))}</td><td class="num">${fmt(du)}</td><td class="num">${fmt(pay)}</td><td class="num font-semibold">${fmt(reste)}</td><td>${fdate(ech)}${retard ? ' ' + bd(retard + ' j de retard', 'b-bad') : ''}${relCell(x)}</td><td>${reste <= 0.0005 ? bd('Payée', 'b-ok') : pay > 0 ? bd('Partielle', 'b-warn') : bd('Impayée', retard ? 'b-bad' : 'b-info')}</td><td><div class="acts">${smb('viewdoc', 'Voir', 'btn-o', 'data-k="' + (kind === 'tic' ? 'tic' : 'fact') + '" data-id="' + x.id + '"', 'eye')}${smb('rechist', 'Historique', 'btn-o', 'data-id="' + x.id + '" data-kind="' + kind + '"')}${reste > 0.0005 ? smb('recpay', 'Paiement', 'btn-ok', 'data-id="' + x.id + '"', 'euro') + smb('recrel', 'Relance', 'btn-o', 'data-id="' + x.id + '" data-kind="' + kind + '"', 'phone') + smb('receche', 'Échéance', 'btn-o', 'data-id="' + x.id + '"') : ''}${kind === 'fact' && reste > 0.0005 ? smb('facmod', 'Modalités', 'btn-o', 'data-id="' + x.id + '"') : ''}</div></td></tr>`).join('') || emptyRow(8, 'Aucune facture dans cette vue.');
   const sel = `<select class="in" style="width:auto" data-a="filt" data-f="rec">${[['impayes', 'À recouvrer'], ['retard', 'En retard'], ['payees', 'Payées'], ['toutes', 'Toutes']].map(([v, l]) => `<option value="${v}"${f === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   return head('Suivi du recouvrement', 'Factures à encaisser, échéances, paiements et relances. Les factures du comptoir (payées sur place) sont exclues.', sel) +
     `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">${kpi('Reste à recouvrer', fmt(sum(open)), open.length + ' facture(s)', 'euro', open.length ? 't-warn' : 't-ok')}${kpi('En retard', fmt(sum(late)), late.length + ' facture(s)', 'clip', late.length ? 't-bad' : 't-ok')}${kpi('Relances ce mois', D.factures.reduce((n, x) => n + (x.relances || []).filter(r => r.date.slice(0, 7) === ds().slice(0, 7)).length, 0), 'enregistrées', 'phone', 't-info')}${kpi('Encaissé ce mois', fmt(r3(D.paiements.filter(p => p.date.slice(0, 7) === ds().slice(0, 7)).reduce((s, p) => s + p.montant, 0))), 'paiements saisis', 'check', 't-ok')}</div>` +
     tbl('<th>Pièce</th><th>Client</th><th class="num">À payer</th><th class="num">Payé</th><th class="num">Reste</th><th>Échéance</th><th>Statut</th><th></th>', rows, 1100) +
+    (nTot > L.length ? `<div class="hint">${L.length} lignes affichées sur ${nTot} (les plus en retard d'abord). <button type="button" class="btn btn-o btn-sm" data-a="recall">Afficher tout</button></div>` : '') +
     `<div class="hint">Une facture issue d'un reçu est considérée comme déjà payée à hauteur du montant du reçu. Échéance par défaut : date de facture + ${cfg().delaiPaiement} jours (réglable dans Paramétrage).</div>`;
 }
 
@@ -5358,7 +5371,7 @@ function releveLines(nom, du, au) {
   const L = [];
   docs.forEach(({x, k, du}) => {
     L.push({date: x.date, lib: (k === 'tic' ? 'Ticket ' : 'Facture ') + x.numero, deb: r3(du), cre: 0});
-    const P = D.paiements.filter(p => !p.annule && ((p.docId === x.id && p.kind === k) || (k === 'fact' && p.factureId === x.id)));
+    const P = payOf(x, k);
     P.forEach(p => L.push({date: p.date, lib: 'Règlement ' + p.mode + (p.piece ? ' n° ' + p.piece : '') + ' · ' + x.numero, deb: 0, cre: r3(p.montant)}));
     const autres = r3(paidOf(x, k) - sumBy(P, p => p.montant)); if (autres > 0.0005) L.push({date: x.date, lib: 'Avoir / reçu / tickets imputés · ' + x.numero, deb: 0, cre: autres});
   });
@@ -6182,7 +6195,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a="i
 function fournLbl(a) { const f1 = a.fournId && byId(D.fournisseurs, a.fournId), f2 = a.fournId2 && byId(D.fournisseurs, a.fournId2); return [f1 && 'Fournisseur : ' + f1.nom, f2 && 'secondaire : ' + f2.nom].filter(Boolean).join(' · '); }
 async function prixLog(aid, o, v, origine) {
   const ch = []; if (v.pa != null && Math.abs((+o.pa || 0) - (+v.pa || 0)) > 0.0005) ch.push(['Prix d\'achat HT', +o.pa || 0, +v.pa]); if (v.prixHT != null && Math.abs((+o.prixHT || 0) - (+v.prixHT || 0)) > 0.0005) ch.push(['Prix de vente HT', +o.prixHT || 0, +v.prixHT]);
-  for (const [champ, ancien, nouveau] of ch) { try { await ctx.db.doc('prixhist/' + uid() + uid()).set({aid, champ, ancien: r3(ancien), nouveau: r3(nouveau), origine, date: ds(), ...stamp()}); } catch (e) {} }
+  for (const [champ, ancien, nouveau] of ch) { try { await ctx.db.doc('prixhist/' + (champ === 'Prix d\'achat HT' ? 'pa_' : '') + uid() + uid()).set({aid, champ, ancien: r3(ancien), nouveau: r3(nouveau), origine, date: ds(), ...stamp()}); } catch (e) {} }
 }
 function prixHistModal(a) {
   const L = (D.prixhist || []).filter(h => h.aid === a.id).sort((x, y) => (y.at || y.date || '').localeCompare(x.at || x.date || ''));
@@ -6781,7 +6794,7 @@ const MODCOLS = {stats: ['factures', 'tickets', 'avoirs', 'paiements'], tplannin
 const CORE_READ = ['articles', 'clients', 'dossiers', 'services', 'regroupements', 'modeles', 'interventions', 'personnel', 'fournisseurs', 'installateurs', 'points'];
 const SENS = [['pa', 'Prix d\'achat et marges'], ['caisse', 'Caisse et banques'], ['salaires', 'Salaires et fiches RH']];
 const droitsCfg = () => (D.settings && D.settings.droits) || null;
-function lvDef(role, m) { return MOD_FIXE.includes(m.id) ? 0 : m.roles.includes(role) ? 3 : 0; }
+function lvDef(role, m) { if (MOD_FIXE.includes(m.id)) return 0; if (!m.roles.includes(role)) return 0; if (role === 'technicien' && m.id === 'services') return 1; /* audit S6 : grille des tâches en lecture seule pour le technicien */ return 3; }
 let DRD = null; /* modifications en cours dans l'écran Rôles & droits (gardées si l'écran se rafraîchit) */
 function lvOf(role, m, dr) { if (MOD_FIXE.includes(m.id)) return 0; if (dr && DRD && DRD.lv[role] && DRD.lv[role][m.id] != null) return DRD.lv[role][m.id]; const c = droitsCfg(); const v = c && c.lv && c.lv[role] && c.lv[role][m.id]; return v == null ? lvDef(role, m) : +v; }
 function sensOf(role, k, dr) { if (dr && DRD && DRD.sens[role] && DRD.sens[role][k] != null) return DRD.sens[role][k]; const c = droitsCfg(), v = c && c.sens && c.sens[role] && c.sens[role][k]; return v == null ? (k === 'pa' ? ['commercial'].includes(role) : false) : !!v; }
@@ -6809,7 +6822,7 @@ function vDroits() {
     tbl(`<th>Informations sensibles</th>${DROLES.map(r => `<th>${esc(ROLES[r])}</th>`).join('')}`, sens, 700) + '<div style="height:.75rem"></div>' +
     tbl(`<th>Menu</th>${DROLES.map(r => `<th>${esc(ROLES[r])}</th>`).join('')}`, rows, 760);
 }
-const DRV = 77; /* à augmenter quand MODCOLS change : les droits enregistrés sont republiés dans la base à l'ouverture par l'administrateur */
+const DRV = 78; /* à augmenter quand MODCOLS change : les droits enregistrés sont republiés dans la base à l'ouverture par l'administrateur */
 let DRVOK = false; setInterval(() => { try { if (DRVOK || !ctx.ready || OFF || !ctx.admin || !ctx.db || !D.settings) return; DRVOK = true; const c = droitsCfg(); if (!c || !c.le || c.v === DRV) return;
   const lv = c.lv || {}, sens = c.sens || {}; ctx.db.doc('settings/droitsdb').set({roles: droitsDb(lv, sens), le: new Date().toISOString()}).then(() => ctx.db.doc('settings/company').update({droits: {...c, v: DRV}})).catch(() => {}); } catch (e) {} }, 5000);
 async function droitsSave(reset) {
