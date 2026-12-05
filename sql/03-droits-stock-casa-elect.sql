@@ -145,4 +145,9 @@ end $$;
 revoke execute on function public.stock_maj(text, numeric), public.mes_roles(), public.niveau(text) from anon;
 grant execute on function public.stock_maj(text, numeric), public.mes_roles(), public.niveau(text) to authenticated;
 
-select 'script 3 installé' as resultat;
+-- 5. (05/12) Recopie tout de suite les droits déjà réglés dans l'application (Rôles & droits) dans la table des droits
+update public.docs set data = data where col = 'settings' and id = 'droitsdb';
+
+select 'script 3 installé' as resultat,
+       (select count(*) from public.droits) as droits_recopies,
+       (select string_agg(distinct role, ', ') from public.droits) as profils;
