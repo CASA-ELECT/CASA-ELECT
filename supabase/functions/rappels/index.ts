@@ -101,7 +101,20 @@ Deno.serve(async req => {
   if (req.headers.get('x-casa-cle') !== Deno.env.get('CRON_SECRET')) return new Response('refus\u00e9', {status: 401});
   const sb = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
   webpush.setVapidDetails('mailto:contact@casa-elect.tn', Deno.env.get('VAPID_PUBLIC'), Deno.env.get('VAPID_PRIVATE'));
-  const D = {}; for (const c of ['rdv', 'interventions', 'taches', 'agprefs', 'pushsubs', 'personnel', 'pointages', 'rh', 'settings', 'prepas', 'staff', 'recus', 'clients']) { const {data, error} = await sb.from('docs').select('id,data').eq('col', c); if (error) return new Response(error.message, {status: 500}); D[c] = data.map(r => ({id: r.id, ...r.data})); }
+  // Audit 05/12 : on ne lit plus des collections entieres toutes les 5 minutes (trafic du forfait gratuit), seulement ce qui sert.
+  const D = {}, L0 = local(new Date()), J = n => addDay(L0.date, n), hier = new Date(Date.now() - 864e5).toISOString();
+  const lire = async (c, f) => { let q = sb.from('docs').select('id,data').eq('col', c); if (f) q = f(q); const {data, error} = await q; if (error) throw new Error(c + ' : ' + error.message); return data.map(r => ({id: r.id, ...r.data})); };
+  const unir = (...L) => { const m = new Map(); L.flat().forEach(x => m.set(x.id, x)); return [...m.values()]; };
+  try {
+    for (const c of ['rdv', 'agprefs', 'pushsubs', 'personnel', 'pointages', 'rh', 'settings', 'staff']) D[c] = await lire(c);
+    D.taches = await lire('taches', q => q.eq('data->>echeance', L0.date));
+    D.interventions = unir(await lire('interventions', q => q.gte('data->>date', J(-1)).lte('data->>date', J(2))),
+      await lire('interventions', q => q.eq('data->avisEnvoi->>mail', '\u00e0 envoyer')),
+      await lire('interventions', q => q.gte('data->avisClient->>le', hier)));
+    D.recus = unir(await lire('recus', q => q.eq('data->envoi->>wa', '\u00e0 envoyer')), await lire('recus', q => q.eq('data->envoi->>mail', '\u00e0 envoyer')));
+    const besoinMail = D.recus.some(r => (r.envoi || {}).mail === '\u00e0 envoyer') || D.interventions.some(i => (i.avisEnvoi || {}).mail === '\u00e0 envoyer');
+    D.clients = besoinMail ? (await lire('clients', q => q.not('data->>email', 'is', null).neq('data->>email', ''))).filter(c => c.email) : [];
+  } catch (e) { return new Response(String(e.message || e), {status: 500}); }
   const envois = calc(D, new Date()); let n = 0;
   for (const e of envois) {
     const {data: deja} = await sb.from('docs').select('id').eq('col', 'pushlog').eq('id', e.key).maybeSingle(); if (deja) continue;
