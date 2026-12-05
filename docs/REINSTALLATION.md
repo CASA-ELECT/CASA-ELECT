@@ -4,7 +4,7 @@ Durée : environ 45 minutes. Il faut : ce dépôt GitHub (ou sa copie sur le dis
 
 ## 1. Nouvelle base Supabase
 1. https://supabase.com → **New project** (région Europe, mot de passe de base noté sur papier).
-2. **SQL Editor → New query** : collez puis **Run**, dans l'ordre, les scripts du dossier `sql/` : `01` à `08` (le `05` après avoir mis la valeur de CRON_SECRET, voir `NOTIFICATIONS.md`). Chacun doit se terminer sans erreur.
+2. **SQL Editor → New query** : collez puis **Run**, dans l'ordre, les scripts du dossier `sql/` : `01` à `10` (le `05` après avoir mis la valeur de CRON_SECRET, voir `NOTIFICATIONS.md`). Chacun doit se terminer sans erreur.
 3. **Authentication → Sign In / Providers → Email** : désactivez **Confirm email**.
 4. **Authentication → URL Configuration** : Site URL = `https://casa-elect.github.io/CASA-ELECT/` (ou la nouvelle adresse), et la même adresse dans Redirect URLs.
 5. **Project Settings → API Keys** : notez l'URL du projet et la clé **publishable** (`sb_publishable_…`).

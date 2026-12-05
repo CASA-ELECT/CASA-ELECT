@@ -5,7 +5,7 @@
 | Élément | Où |
 | --- | --- |
 | Code source complet de l'application | ce dépôt : `index.html` (application), `sbshim.js` (connexion à Supabase), `sw.js` + `manifest.webmanifest` (installation sur téléphone), `recu.html` (reçu client), `avis.html` (avis client), `lib/`, logos, `codes-postaux.json` |
-| Scripts de la base (dans l'ordre) | `sql/01…` à `sql/08…` (01 base, 02 compléments, 03 droits / factures verrouillées / stock, 04 rapidité, 05 notifications programmées, 06 reçu public, 07 avis client, 08 espace & archives) |
+| Scripts de la base (dans l'ordre) | `sql/01…` à `sql/10…` (01 base, 02 compléments, 03 droits / factures verrouillées / stock, 04 rapidité, 05 notifications programmées, 06 reçu public, 07 avis client, 08 espace & archives, 09 notifications de suivi, 10 sécurité et rapidité de l'audit du 05/12/2026) |
 | Fonction des notifications et mails | `supabase/functions/rappels/index.ts` (secrets : VAPID_PUBLIC, VAPID_PRIVATE, CRON_SECRET, et pour les mails BREVO_KEY, MAIL_EXPEDITEUR, SITE_URL) — guides `docs/NOTIFICATIONS.md`, `docs/RECUS-CLIENTS.md` |
 | Guide de réinstallation pas à pas | `docs/REINSTALLATION.md` |
 | Guide de restauration d'une sauvegarde | `docs/RESTAURATION.md` |
