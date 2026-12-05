@@ -222,7 +222,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const daysAgo = s => Math.floor((Date.now() - new Date(s + 'T00:00:00').getTime()) / 864e5);
 const LS = {get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
 
-const P = {
+const P = {send: '<path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/>', 
   zap:'<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
   layout:'<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
   cart:'<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
@@ -1625,12 +1625,41 @@ async function saveCmd() {
     BUSY = false; closeModal(); render(); toast(tgt ? 'Articles ajoutés au bon de commande brouillon ' + tgt.numero + ' du même fournisseur' : 'Commande enregistrée');
   } catch (e) { BUSY = false; toast(e.message || 'Enregistrement impossible', true); }
 }
+/* Remarque 96 (choix A) : envoi du bon de commande depuis la messagerie Outlook de la société (casa.elect@outlook.fr) :
+   PDF téléchargé + Outlook ouvert avec destinataire, objet et message préremplis ; le mail part d'Outlook (signé par Microsoft, garde la trace dans « Éléments envoyés ») */
+const cmdFourn = c => { const n = normS(((c && c.fournisseur) || {}).nom || ''); return (D.fournisseurs || []).find(f => normS(f.nom || '') === n) || null; };
+function cmdMailTxt(c) { const S = cfg(), fo = cmdFourn(c) || {}, nom = meLbl();
+  const objet = 'Bon de commande ' + c.numero + ' — ' + (S.raison || 'CASA-ELECT');
+  const corps = 'Bonjour' + (fo.contact ? ' ' + fo.contact : '') + ',\n\nVeuillez trouver ci-joint notre bon de commande n° ' + c.numero + ' du ' + fdate(c.date) + (c.prevue ? ', livraison souhaitée le ' + fdate(c.prevue) : '') + '.\nMerci de nous confirmer la disponibilité, les prix et le délai de livraison.\n\nCordialement,\n' + nom + '\n' + (S.raison || 'CASA-ELECT') + (S.tel ? '\nTél. ' + S.tel : '');
+  return {objet, corps}; }
+function cmdMail(c) { const fo = cmdFourn(c) || {}, m = cmdMailTxt(c), em = fo.email || '';
+  showModal('Envoyer la commande ' + c.numero, `<p class="text-sm">Le mail part de votre messagerie Outlook (<b>casa.elect@outlook.fr</b>), comme d'habitude : il arrive chez le fournisseur et reste dans vos « Éléments envoyés ».</p>
+    <label class="lb">À (e-mail du fournisseur)</label><input class="in" id="cm-to" type="email" value="${esc(em)}" placeholder="adresse@fournisseur.tn">
+    ${!em && fo.id ? '<label class="chk" style="margin-top:.3rem"><input type="checkbox" id="cm-save" checked>Enregistrer cette adresse dans la fiche du fournisseur</label>' : ''}
+    <label class="lb">Objet</label><input class="in" id="cm-obj" value="${esc(m.objet)}">
+    <label class="lb">Message</label><textarea class="in" id="cm-txt" rows="7">${esc(m.corps)}</textarea>
+    <ol class="text-sm" style="margin:.8rem 0 0 1.1rem;display:grid;gap:.5rem">
+      <li>${smb('cmdmpdf', 'Télécharger le bon de commande (PDF)', 'btn-o', 'data-id="' + c.id + '"', 'down')}</li>
+      <li>${smb('cmdmout', 'Ouvrir dans Outlook', 'btn-p', 'data-id="' + c.id + '"', 'send')} <span class="text-xs text-mute">ou</span> ${smb('cmdmto', 'Ma messagerie (application)', 'btn-o', 'data-id="' + c.id + '"')}<div class="hint">Dans Outlook, joignez le PDF téléchargé (trombone), puis Envoyer.</div></li>
+      <li>${smb('cmdmok', 'J\'ai envoyé le mail', 'btn-ok', 'data-id="' + c.id + '"', 'check')} <span class="hint">la commande passe « Envoyée »</span></li>
+    </ol>
+    <div class="flex justify-between items-center gap-2" style="margin-top:.8rem">${smb('cmdmwa', 'WhatsApp', 'btn-o', 'data-id="' + c.id + '"')}<button type="button" class="btn btn-o" data-a="close">Fermer</button></div>`); }
+function cmdMailOpen(id, web) { const to = (($('#cm-to') || {}).value || '').trim(), obj = ($('#cm-obj') || {}).value || '', txt = ($('#cm-txt') || {}).value || '';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return toast('Indiquez l\'e-mail du fournisseur.', true);
+  const q = 'to=' + encodeURIComponent(to) + '&subject=' + encodeURIComponent(obj) + '&body=' + encodeURIComponent(txt);
+  const url = web ? 'https://outlook.live.com/mail/0/deeplink/compose?' + q : 'mailto:' + encodeURIComponent(to) + '?subject=' + encodeURIComponent(obj) + '&body=' + encodeURIComponent(txt);
+  if (web) { const w = window.open(url, '_blank'); if (!w) location.href = url; } else location.href = url; }
+async function cmdMailDone(id) { const c = byId(D.commandes, id); if (!c || !needOn()) return; const to = (($('#cm-to') || {}).value || '').trim();
+  const fo = cmdFourn(c), sv = $('#cm-save');
+  await wr(async () => { if (fo && sv && sv.checked && to && !fo.email) await ctx.db.doc('fournisseurs/' + fo.id).update({email: to});
+    await ctx.db.doc('commandes/' + id).update({...(c.statut === 'Brouillon' ? {statut: 'Envoyée'} : {}), envoi: {le: new Date().toISOString(), a: to, par: ctx.uid || '', parNom: meLbl(), canal: 'mail'}, envois: [...(c.envois || []), {le: new Date().toISOString(), a: to, par: ctx.uid || ''}].slice(-10)});
+    closeModal(); toast('Commande ' + c.numero + ' marquée envoyée à ' + (to || 'fournisseur')); }); }
 function vCmd() {
   const f = FILT.cmd || 'actives';
   let L = sorted(D.commandes).sort((a, b) => b.numero.localeCompare(a.numero)); if (f === 'actives') L = L.filter(c => !['Reçue', 'Annulée'].includes(c.statut)); else if (f !== 'toutes') L = L.filter(c => c.statut === f);
   const open = D.commandes.filter(c => ['Envoyée', 'Reçue partiellement'].includes(c.statut)), today = ds();
   const rows = L.map(c => { const late = c.prevue && c.prevue < today && ['Envoyée', 'Reçue partiellement'].includes(c.statut), pct = (() => { const q = c.lignes.reduce((s, l) => s + l.qte, 0), r = c.lignes.reduce((s, l) => s + (l.recu || 0), 0); return q ? Math.round(r / q * 100) : 0; })();
-    return `<tr class="fi"><td class="font-semibold">${esc(c.numero)}${dosTag(c.dossier)}</td><td>${fdate(c.date)}</td><td>${esc((c.fournisseur || {}).nom)}<div class="text-xs text-mute">${esc(c.categorie)}</div></td><td class="num">${fmt(c.totals.ttc)}</td><td>${c.prevue ? fdate(c.prevue) : '—'}${late ? ' ' + bd('En retard', 'b-bad') : ''}</td><td>${bd(c.statut, CSB[c.statut])}${c.reliquat ? `<div class="text-xs text-mute">reliquat → ${esc(c.reliquat)}</div>` : ''}${c.reliquatDe ? `<div class="text-xs text-mute">reliquat de ${esc(c.reliquatDe)}</div>` : ''}${c.auto ? '<div class="text-xs text-mute">réassort automatique</div>' : ''}${c.abandonLe ? '<div class="text-xs text-mute">manquant abandonné</div>' : ''}${pct && c.statut !== 'Reçue' ? `<div class="text-xs text-mute">${pct} % reçu</div>` : ''}</td><td><div class="acts">${smb('viewdoc', 'Voir', 'btn-o', 'data-k="bc" data-id="' + c.id + '"', 'eye')}${c.statut === 'Brouillon' ? smb('cmdedit', 'Modifier', 'btn-o', 'data-id="' + c.id + '"', 'edit') + smb('cmdsend', 'Marquer envoyée', 'btn-p', 'data-id="' + c.id + '"') : ''}${['Envoyée', 'Reçue partiellement'].includes(c.statut) ? smb('cmdrecep', 'Réceptionner', 'btn-ok', 'data-id="' + c.id + '"', 'box') : ''}${['Brouillon', 'Envoyée'].includes(c.statut) && !c.lignes.some(l => l.recu) ? smb('cmdcancel', 'Annuler', 'btn-o', 'data-id="' + c.id + '"') : ''}</div></td></tr>`; }).join('') || emptyRow(7, 'Aucune commande.');
+    return `<tr class="fi"><td class="font-semibold">${esc(c.numero)}${dosTag(c.dossier)}</td><td>${fdate(c.date)}</td><td>${esc((c.fournisseur || {}).nom)}<div class="text-xs text-mute">${esc(c.categorie)}</div></td><td class="num">${fmt(c.totals.ttc)}</td><td>${c.prevue ? fdate(c.prevue) : '—'}${late ? ' ' + bd('En retard', 'b-bad') : ''}</td><td>${bd(c.statut, CSB[c.statut])}${c.reliquat ? `<div class="text-xs text-mute">reliquat → ${esc(c.reliquat)}</div>` : ''}${c.reliquatDe ? `<div class="text-xs text-mute">reliquat de ${esc(c.reliquatDe)}</div>` : ''}${c.auto ? '<div class="text-xs text-mute">réassort automatique</div>' : ''}${c.abandonLe ? '<div class="text-xs text-mute">manquant abandonné</div>' : ''}${pct && c.statut !== 'Reçue' ? `<div class="text-xs text-mute">${pct} % reçu</div>` : ''}</td><td><div class="acts">${smb('viewdoc', 'Voir', 'btn-o', 'data-k="bc" data-id="' + c.id + '"', 'eye')}${c.statut === 'Brouillon' ? smb('cmdedit', 'Modifier', 'btn-o', 'data-id="' + c.id + '"', 'edit') + smb('cmdmail', 'Envoyer par mail', 'btn-p', 'data-id="' + c.id + '"', 'send') + smb('cmdsend', 'Marquer envoyée', 'btn-o', 'data-id="' + c.id + '"') : ''}${c.statut === 'Envoyée' ? smb('cmdmail', 'Renvoyer', 'btn-o', 'data-id="' + c.id + '"', 'send') : ''}${c.envoi && c.envoi.le ? `<div class="text-xs text-mute">mail ${fdate(c.envoi.le.slice(0, 10))} → ${esc(c.envoi.a || '')}</div>` : ''}${['Envoyée', 'Reçue partiellement'].includes(c.statut) ? smb('cmdrecep', 'Réceptionner', 'btn-ok', 'data-id="' + c.id + '"', 'box') : ''}${['Brouillon', 'Envoyée'].includes(c.statut) && !c.lignes.some(l => l.recu) ? smb('cmdcancel', 'Annuler', 'btn-o', 'data-id="' + c.id + '"') : ''}</div></td></tr>`; }).join('') || emptyRow(7, 'Aucune commande.');
   const sel = `<select class="in" style="width:auto" data-a="filt" data-f="cmd">${['actives', 'toutes', 'Brouillon', 'Envoyée', 'Reçue partiellement', 'Reçue', 'Annulée'].map(x => `<option value="${x}"${f === x ? ' selected' : ''}>${x === 'actives' ? 'En cours' : x === 'toutes' ? 'Toutes' : x}</option>`).join('')}</select>`;
   return head('Commandes', 'Fournisseurs, techniciens et prestataires extérieurs. La réception met le stock à jour.', sel + btn('cmdnew', 'Nouvelle commande')) +
     `<div class="grid grid-cols-2 lg:grid-cols-3 gap-3">${kpi('À réceptionner', open.length, fmt(r3(open.reduce((s, c) => s + c.totals.ttc, 0))) + ' TTC', 'truck', open.length ? 't-warn' : 't-ok')}${kpi('En retard', open.filter(c => c.prevue && c.prevue < today).length, 'livraison dépassée', 'clip', 't-info')}${kpi('Brouillons', D.commandes.filter(c => c.statut === 'Brouillon').length, 'à envoyer', 'doc', 't-info')}</div>` +
@@ -1970,6 +1999,11 @@ document.addEventListener('click', async e => {
     case 'cmdrm': CE.lignes.splice(+d.i, 1); drawCmd(); break;
     case 'cmdart': { const x = byId(D.articles, id); if (x) { CE.lignes.push({id: uid(), aid: x.id, desig: x.nom, qte: 1, pu: +x.pa || 0, tva: x.tva, recu: 0}); if (!String(CE.partie || '').trim() && (CE.categorie || 'Fournisseur') === 'Fournisseur' && x.fournId) { const fo = byId(D.fournisseurs, x.fournId); if (fo) { CE.partie = fo.nom; CE.mf = fo.mf || CE.mf || ''; } } drawCmd(); toast('Ajouté : ' + x.nom); } break; }
     case 'cmdsave': saveCmd(); break;
+    case 'cmdmail': { const c = byId(D.commandes, id); if (c) cmdMail(c); break; }
+    case 'cmdmpdf': { const c = byId(D.commandes, id); if (c) pdfDoc({...c, type: c.type || 'BC'}); break; }
+    case 'cmdmout': case 'cmdmto': cmdMailOpen(id, a === 'cmdmout'); break;
+    case 'cmdmwa': { const c = byId(D.commandes, id), fo = c && cmdFourn(c); const t = telWa((fo && fo.tel) || (c.fournisseur || {}).tel); if (!t) return toast('Pas de numéro de téléphone dans la fiche du fournisseur.', true); const m = cmdMailTxt(c); const w = window.open('https://wa.me/' + t + '?text=' + encodeURIComponent(m.objet + '\n\n' + m.corps), '_blank'); if (!w) location.href = 'https://wa.me/' + t; break; }
+    case 'cmdmok': cmdMailDone(id); break;
     case 'cmdsend': if (guard()) wr(() => ctx.db.doc('commandes/' + id).update({statut: 'Envoyée'})); break;
     case 'cmdcancel': if (!arm(b, 'Annuler ?')) return; wr(() => ctx.db.doc('commandes/' + id).update({statut: 'Annulée'})); break;
     case 'cmdrecep': { const c = byId(D.commandes, id); if (c) openRecep(c); break; }
