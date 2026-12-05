@@ -4372,7 +4372,9 @@ function enCommande(aid) { /* quantités encore attendues sur les commandes four
 const qteReassort = a => { const st = +a.stock || 0, cible = +a.stockMax > 0 ? +a.stockMax : +a.seuil || 0; return Math.max(1, r3(cible - st)); };
 let RAPRUN = false;
 async function autoReappro(manual) {
-  if (RAPRUN || OFF || !ctx.db || !['admin', 'commercial'].includes(myRole())) return; RAPRUN = true; let added = 0;
+  if (RAPRUN || OFF || !ctx.db || !['admin', 'commercial'].includes(myRole())) return;
+  if (!manual && !cfg().reapproAuto) return; /* 06/12 : ajout automatique désactivable (désactivé par défaut, à activer en janvier) */
+  RAPRUN = true; let added = 0;
   try {
     /* fin d'épisode : un article repassé au-dessus du seuil pourra de nouveau être commandé automatiquement */
     for (const a of D.articles.filter(a => a.enReappro && !sous(a))) await ctx.db.doc('articles/' + a.id).update({enReappro: false});
@@ -4406,13 +4408,14 @@ function vReappro() {
     const etat = ec.q > 0 ? bd('En commande : ' + ec.q, 'b-info') + `<div class="text-xs text-mute">${ec.nums.map(esc).join(', ')}</div>` : a.reappro === 'Non' ? bd('Non suivi', 'b-mute') : !f ? bd('Fournisseur principal manquant', 'b-bad') : bd('À commander', 'b-warn');
     return `<tr class="fi"><td class="font-semibold">${esc(a.ref || '')}</td><td>${ied('articles', a, 'nom')}</td><td class="num" style="color:${(+a.stock || 0) <= 0 ? 'var(--bad-fg,#b91c1c)' : 'inherit'}"><b>${+a.stock || 0}</b></td><td class="num">${+a.seuil || 0}</td><td class="num">${qteReassort(a)}</td><td>${f ? esc(f.nom) : '—'}</td><td>${etat}</td><td><label class="chk"><input type="checkbox" data-rapsuivi="${a.id}"${a.reappro !== 'Non' ? ' checked' : ''}>Suivi</label></td></tr>`; }).join('') || emptyRow(8, tous ? 'Aucun article sous le stock minimal.' : 'Aucun article suivi sous le stock minimal.');
   const nRupt = D.articles.filter(a => (+a.stock || 0) <= 0).length;
-  return head('Réapprovisionnement', 'Articles à zéro ou sous le stock minimal. Les articles suivis sont ajoutés automatiquement à un bon de commande brouillon chez leur fournisseur principal ; vous le vérifiez, modifiez ou supprimez avant de l\'envoyer.',
-    `<input class="in" style="width:12rem" placeholder="Code ou désignation…" data-a="filt" data-f="rapq" value="${esc(FILT.rapq || '')}"><label class="chk"><input type="checkbox" data-raptous${tous ? ' checked' : ''}>Afficher aussi les articles non suivis</label>` + btn('rapgo', 'Ajouter maintenant aux bons de commande', 'btn-p', '', 'truck')) +
+  return head('Réapprovisionnement', 'Articles à zéro ou sous le stock minimal. ' + (cfg().reapproAuto ? 'Ajout automatique activé : les articles suivis sont ajoutés tout seuls à un bon de commande brouillon chez leur fournisseur principal ; vous le vérifiez avant de l\'envoyer.' : 'Ajout automatique désactivé : rien n\'est ajouté tout seul ; le bouton « Ajouter maintenant » propose les commandes quand vous le décidez.'),
+    `<input class="in" style="width:12rem" placeholder="Code ou désignation…" data-a="filt" data-f="rapq" value="${esc(FILT.rapq || '')}"><label class="chk"><input type="checkbox" data-raptous${tous ? ' checked' : ''}>Afficher aussi les articles non suivis</label>${ctx.admin ? `<label class="chk"><input type="checkbox" data-rapauto${cfg().reapproAuto ? ' checked' : ''}>Ajout automatique</label>` : ''}` + btn('rapgo', 'Ajouter maintenant aux bons de commande', 'btn-p', '', 'truck')) +
     `<div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:1rem">${kpi('Sous le stock minimal', L.length, tous ? 'tous articles' : 'articles suivis', 'box', L.length ? 't-warn' : 't-ok')}${kpi('En rupture (stock 0)', nRupt, 'vente toujours possible', 'box', nRupt ? 't-bad' : 't-ok')}${kpi('Brouillons automatiques', D.commandes.filter(c => c.auto && c.statut === 'Brouillon').length, 'à vérifier et envoyer (Commandes)', 'truck')}</div>` +
     tbl('<th>Code</th><th>Désignation</th><th class="num">Stock</th><th class="num">Minimum</th><th class="num">À commander</th><th>Fournisseur principal</th><th>État</th><th></th>', rows, 900) +
     '<p class="hint">Pour régler un article : Articles & stock → Modifier → stock minimal, stock cible, fournisseur principal, réapprovisionnement automatique, vente sans stock. Un article retiré d\'un brouillon ne sera pas rajouté tant qu\'il n\'est pas repassé au-dessus de son stock minimal.</p>';
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="rapgo"]'); if (b) autoReappro(true); });
+document.addEventListener('change', e => { const c = e.target; if (!c.matches || !c.matches('input[data-rapauto]') || !ctx.admin) return; wr(async () => { await ctx.db.doc('settings/company').update({reapproAuto: c.checked}); toast(c.checked ? 'Réapprovisionnement automatique activé' : 'Réapprovisionnement automatique désactivé'); }); });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset && t.dataset.rapsuivi) wr(() => ctx.db.doc('articles/' + t.dataset.rapsuivi).update({reappro: t.checked ? 'Oui' : 'Non'}));
