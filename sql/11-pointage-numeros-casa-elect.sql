@@ -30,7 +30,8 @@ declare
 begin
   if new.col <> 'pointages' or new.id <> coalesce(auth.uid()::text, '') or public.est_admin() then return new; end if;
   if t::time < time '00:10' or t::time > time '23:50' then hmin := '00:00'; hmax := '23:59'; end if;  -- autour de minuit
-  od := coalesce(case when tg_op = 'UPDATE' then old.data->'days' end, '{}'::jsonb);
+  -- l'application enregistre par « insertion ou mise à jour » : on compare toujours avec la fiche déjà en base
+  od := coalesce(case when tg_op = 'UPDATE' then old.data->'days' else (select d.data->'days' from public.docs d where d.col = new.col and d.id = new.id) end, '{}'::jsonb);
   nd := coalesce(new.data->'days', '{}'::jsonb);
   for k in select jsonb_object_keys(od) loop
     if not nd ? k then raise exception 'Pointage : un jour pointé ne peut pas être supprimé.'; end if;
