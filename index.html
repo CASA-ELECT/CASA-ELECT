@@ -1671,11 +1671,13 @@ function vCmd() {
     tbl('<th>N°</th><th>Date</th><th>Fournisseur / demandeur</th><th class="num">Total TTC</th><th>Livraison</th><th>Statut</th><th></th>', rows, 1000);
 }
 function openRecep(c) {
-  RCV = c.id;
+  RCV = c.id; setTimeout(rcTot, 0);
   showModal('Réception ' + c.numero, `<div class="hint" style="margin-bottom:.6rem">Indiquez la quantité reçue maintenant pour chaque ligne. Le stock des articles liés au catalogue sera augmenté.</div>
   <div class="tw"><table class="tbl" style="min-width:720px"><thead><tr><th>Désignation</th><th class="num">Commandé</th><th class="num">Déjà reçu</th><th>Reçu maintenant</th><th>Prix d'achat HT</th><th>Prix de vente HT</th><th class="num">Marge</th></tr></thead><tbody>${c.lignes.map((l, i) => { const a = l.aid ? byId(D.articles, l.aid) : null; return `<tr><td>${esc(l.desig)}${l.aid ? `<div class="text-xs text-mute">coût actuel ${fmt(+(a || {}).pa || 0)}</div>` : ' <span class="text-xs text-mute">(hors stock)</span>'}</td><td class="num">${l.qte}</td><td class="num">${l.recu || 0}</td><td><input class="in" style="width:6rem" type="number" min="0" step="any" id="rq-${i}" value="${Math.max(0, r3(l.qte - (l.recu || 0)))}" aria-label="Quantité reçue"></td><td><input class="in" style="width:7rem" type="number" min="0" step="any" id="rp-${i}" data-rcm="${i}" data-aid="${l.aid || ''}" value="${+l.pu || 0}" aria-label="Prix d'achat HT"></td><td>${a ? `<input class="in" style="width:7rem" type="number" min="0" step="any" id="rv-${i}" data-rcm="${i}" value="${pvAuto(a, +l.pu || 0)}" aria-label="Prix de vente HT">` : '—'}</td><td class="num" id="rm-${i}">${a ? rcMarge(+l.pu || 0, pvAuto(a, +l.pu || 0)) : ''}</td></tr>`; }).join('')}</tbody></table></div>
   <div class="hint">Modifiez le prix d'achat si le fournisseur a changé son tarif : le coût moyen pondéré en tiendra compte. Modifiez le prix de vente pour mettre à jour la fiche article.</div>
-  <div style="margin-top:.6rem"><label class="lb" for="rc-bl">N° du bon de livraison du fournisseur</label><input id="rc-bl" class="in" style="max-width:16rem"></div>
+  <div id="rc-tot" style="margin-top:.6rem"></div>
+  <div class="flex flex-wrap gap-3" style="margin-top:.6rem"><div><label class="lb" for="rc-bl">N° du bon de livraison du fournisseur</label><input id="rc-bl" class="in" style="max-width:16rem"></div>
+    <div><label class="lb" for="rc-blm">Montant du BL fournisseur (facultatif)</label><div class="flex gap-2"><input id="rc-blm" class="in" style="width:9rem" type="number" min="0" step="any" placeholder="0,000"><select id="rc-blt" class="in" style="width:auto" aria-label="HT ou TTC"><option value="ttc">TTC</option><option value="ht">HT</option></select></div></div></div>
   <fieldset style="margin-top:.8rem;border:1px solid var(--line);border-radius:.5rem;padding:.5rem .75rem"><legend class="lb" style="padding:0 .3rem">Si des articles manquent ou ne sont pas livrés en totalité</legend>
     <label class="chk"><input type="radio" name="rc-rel" value="report" checked>Les reporter automatiquement sur un nouveau bon de commande (reliquat à relancer)</label>
     <label class="chk"><input type="radio" name="rc-rel" value="attente">Les laisser en attente sur cette commande</label>
@@ -1685,12 +1687,21 @@ function openRecep(c) {
   <div class="flex justify-end gap-2 pt-3"><button type="button" class="btn btn-o" data-a="close">Annuler</button><button type="button" class="btn btn-p" data-a="cmdrecok">Valider la réception</button></div>`, true);
 }
 let RCV = null;
+/* remarque 100 : total des articles reçus maintenant, à comparer avec le BL du fournisseur */
+function rcLines() { const c = byId(D.commandes, RCV); if (!c) return []; const n = id => { const e = $(id); return e ? Math.max(0, parseFloat(String(e.value).replace(',', '.')) || 0) : null; };
+  return c.lignes.map((l, i) => ({desig: l.desig, qte: Math.min(n('#rq-' + i) ?? 0, r3(l.qte - (l.recu || 0))), pu: n('#rp-' + i) ?? (+l.pu || 0), pu0: +l.pu || 0, tva: l.tva})).concat(RX.map(l => ({desig: l.desig + ' (hors commande)', qte: +l.qte || 0, pu: +l.pu || 0, pu0: +l.pu || 0, tva: l.tva}))).filter(l => l.qte > 0); }
+function rcTot() { const el = $('#rc-tot'); if (!el) return; const L = rcLines(), t = calc(L, 'FT'), mv = (($('#rc-blm') || {}).value || '').trim(), ty = ($('#rc-blt') || {}).value || 'ttc';
+  let cmp = ''; if (mv !== '') { const v = r3(parseFloat(mv.replace(',', '.')) || 0), ref = ty === 'ht' ? t.ht : t.ttc, d = r3(v - ref), ok = Math.abs(d) <= 0.0105, ch = L.filter(l => Math.abs(l.pu - l.pu0) > 0.0005);
+    cmp = `<div style="margin-top:.4rem;padding:.45rem .6rem;border-radius:.4rem;background:${ok ? '#ecfdf5' : '#fef2f2'};color:${ok ? '#065f46' : '#991b1b'}"><b>${ok ? '✓ Le BL du fournisseur correspond' : 'Écart avec le BL : ' + (d > 0 ? '+' : '') + fmt(d) + ' ' + ty.toUpperCase()}</b>${ok ? '' : ` <span class="text-xs">(BL ${fmt(v)} · réception ${fmt(ref)} ${ty.toUpperCase()}). Vérifiez les quantités et les prix d'achat${ch.length ? ' — prix modifiés : ' + ch.map(l => esc(l.desig) + ' ' + fmt(l.pu0) + ' → ' + fmt(l.pu)).join(', ') : ''}.</span>`}</div>`; }
+  el.innerHTML = `<div style="border:1px solid var(--line);border-radius:.5rem;padding:.5rem .75rem"><div class="flex flex-wrap gap-4 text-sm"><span>${L.length} ligne(s) reçue(s)</span><span>Total HT <b class="tnum">${fmt(t.ht)}</b></span><span>TVA <b class="tnum">${fmt(t.tva)}</b></span><span>Total TTC <b class="tnum" style="font-size:1.05rem">${fmt(t.ttc)}</b></span></div><div class="text-xs text-mute">quantités « reçu maintenant » × prix d'achat HT, sans timbre fiscal</div>${cmp}</div>`; }
+document.addEventListener('input', e => { const t = e.target; if (!t || !RCV || !$('#rc-tot')) return; if (/^r[qp]-\d+$/.test(t.id) || t.id === 'rc-blm' || (t.dataset && t.dataset.rx)) rcTot(); });
+document.addEventListener('change', e => { const t = e.target; if (t && t.id === 'rc-blt') rcTot(); });
 async function doRecep() {
   if (BUSY) return toast('Réception en cours d\'enregistrement, patientez…'); if (!needOn()) return; const c = byId(D.commandes, RCV); if (!c) return;
   const q = c.lignes.map((l, i) => Math.min(Math.max(0, parseFloat(String(($('#rq-' + i) || {}).value).replace(',', '.')) || 0), r3(l.qte - (l.recu || 0))));
   const X = RX.filter(l => l.qte > 0);
   if (!q.some(x => x > 0) && !X.length) return toast('Aucune quantité à réceptionner.', true);
-  const blF = (($('#rc-bl') || {}).value || '').trim(); let brn = '', reln = '';
+  const blF = (($('#rc-bl') || {}).value || '').trim(), blMv = (($('#rc-blm') || {}).value || '').trim(), blM = blMv === '' ? null : {v: r3(parseFloat(blMv.replace(',', '.')) || 0), type: ($('#rc-blt') || {}).value || 'ttc'}; let brn = '', reln = '';
   const relMode = (document.querySelector('input[name="rc-rel"]:checked') || {}).value || 'report';
   const rv = i => { const e = $('#rp-' + i); return e ? Math.max(0, parseFloat(String(e.value).replace(',', '.')) || 0) : null; }, pv = i => { const e = $('#rv-' + i); return e ? Math.max(0, parseFloat(String(e.value).replace(',', '.')) || 0) : null; };
   const PU = c.lignes.map((l, i) => rv(i) ?? (+l.pu || 0)), PV = c.lignes.map((l, i) => pv(i));
@@ -1716,7 +1727,7 @@ async function doRecep() {
       }
       await ctx.db.doc('commandes/' + c.id).update({lignes: L, statut, recuLe: ds(), ...ext});
       const lr = L.map((l, i) => ({aid: l.aid || null, desig: l.desig, qte: q[i], pu: PU[i], tva: l.tva})).filter(l => l.qte > 0).concat(X.map(l => ({aid: l.aid, desig: l.desig + ' (hors commande)', qte: l.qte, pu: l.pu, tva: l.tva}))), b = await alloc('br', ['BR'], 'BR', 'receptions');
-      await ctx.db.doc('receptions/' + b.id).set({type: 'BR', numero: b.numero, seq: b.seq, annee: b.y, date: ds(), commandeId: c.id, commande: cur.numero, categorie: cur.categorie || '', fournisseur: cur.fournisseur || {}, blFourn: blF, dossier: cur.dossier || '', lignes: lr, totals: calc(lr, 'FT'), ...stamp()});
+      await ctx.db.doc('receptions/' + b.id).set({type: 'BR', numero: b.numero, seq: b.seq, annee: b.y, date: ds(), commandeId: c.id, commande: cur.numero, categorie: cur.categorie || '', fournisseur: cur.fournisseur || {}, blFourn: blF, ...(blM ? {blMontant: blM} : {}), dossier: cur.dossier || '', lignes: lr, totals: calc(lr, 'FT'), ...stamp()});
       await b.cref.set({last: b.seq}); brn = b.numero;
     });
     try { besRecep(c.numero); } catch (e) {}
@@ -4191,7 +4202,7 @@ document.addEventListener('click', e => {
   switch (a) {
     case 'fnew': openPF('fourn'); break;
     case 'fedit': openPF('fourn', byId(D.fournisseurs, id)); break;
-    case 'brshow': { const r = byId(D.receptions, id); if (r) showModal(r.numero, `<div class="text-sm" style="margin-bottom:.5rem">${fdate(r.date)} · ${esc((r.fournisseur || {}).nom || '')} · commande ${esc(r.commande || '')}${r.blFourn ? ' · BL fournisseur ' + esc(r.blFourn) : ''}</div>` + tbl('<th>Désignation</th><th class="num">Qté</th><th class="num">PU HT</th>', r.lignes.map(l => `<tr><td>${esc(l.desig)}</td><td class="num">${l.qte}</td><td class="num">${fmt(l.pu || 0)}</td></tr>`).join(''), 360) + `<div class="flex justify-end mt-3"><button type="button" class="btn btn-p" data-a="close">Fermer</button></div>`); break; }
+    case 'brshow': { const r = byId(D.receptions, id); if (r) showModal(r.numero, `<div class="text-sm" style="margin-bottom:.5rem">${fdate(r.date)} · ${esc((r.fournisseur || {}).nom || '')} · commande ${esc(r.commande || '')}${r.blFourn ? ' · BL fournisseur ' + esc(r.blFourn) : ''}</div>` + tbl('<th>Désignation</th><th class="num">Qté</th><th class="num">PU HT</th><th class="num">Total HT</th>', r.lignes.map(l => `<tr><td>${esc(l.desig)}</td><td class="num">${l.qte}</td><td class="num">${fmt(l.pu || 0)}</td><td class="num">${fmt(r3((+l.qte || 0) * (+l.pu || 0)))}</td></tr>`).join(''), 420) + (t => `<div class="flex flex-wrap gap-4 text-sm" style="margin-top:.5rem"><span>Total HT <b>${fmt(t.ht)}</b></span><span>TVA <b>${fmt(t.tva)}</b></span><span>Total TTC <b>${fmt(t.ttc)}</b></span></div>` + (r.blMontant ? (m => { const ref = m.type === 'ht' ? t.ht : t.ttc, d = r3(m.v - ref), ok = Math.abs(d) <= 0.0105; return `<div class="text-sm" style="margin-top:.3rem;color:${ok ? '#065f46' : '#991b1b'}">Montant du BL fournisseur : ${fmt(m.v)} ${m.type.toUpperCase()} · ${ok ? '✓ correspond' : 'écart ' + (d > 0 ? '+' : '') + fmt(d)}</div>`; })(r.blMontant) : ''))(r.totals || calc(r.lignes, 'FT')) + `<div class="flex justify-end mt-3"><button type="button" class="btn btn-p" data-a="close">Fermer</button></div>`); break; }
     case 'dpnew': openPF('depense'); break;
     case 'dpedit': openPF('depense', byId(D.depenses, id)); break;
     case 'dpdel': if (!arm(b, 'Supprimer ?')) return; wr(() => ctx.db.doc('depenses/' + id).delete()); break;
@@ -4455,7 +4466,7 @@ function artSearch(q, act, extra = '') {
 
 /* ---------- Réception : articles hors commande ---------- */
 let RX = [];
-function rxDraw() { const el = $('#rc-x'); if (!el) return; el.innerHTML = RX.length ? `<table class="tbl" style="min-width:420px"><thead><tr><th>Article hors commande</th><th>Qté reçue</th><th>Prix d'achat HT</th><th>Prix de vente HT</th><th></th></tr></thead><tbody>${RX.map((l, i) => `<tr><td>${esc(l.desig)}</td><td><input class="in" style="width:6rem" type="number" min="0" step="any" data-rx="qte" data-i="${i}" value="${l.qte}"></td><td><input class="in" style="width:7rem" type="number" min="0" step="any" data-rx="pu" data-i="${i}" value="${l.pu}"></td><td><input class="in" style="width:7rem" type="number" min="0" step="any" data-rx="pv" data-i="${i}" value="${l.pv}"></td><td><button type="button" class="ib" data-a="rxdel" data-i="${i}" aria-label="Retirer">${ic('trash')}</button></td></tr>`).join('')}</tbody></table>` : ''; }
+function rxDraw() { setTimeout(rcTot, 0); const el = $('#rc-x'); if (!el) return; el.innerHTML = RX.length ? `<table class="tbl" style="min-width:420px"><thead><tr><th>Article hors commande</th><th>Qté reçue</th><th>Prix d'achat HT</th><th>Prix de vente HT</th><th></th></tr></thead><tbody>${RX.map((l, i) => `<tr><td>${esc(l.desig)}</td><td><input class="in" style="width:6rem" type="number" min="0" step="any" data-rx="qte" data-i="${i}" value="${l.qte}"></td><td><input class="in" style="width:7rem" type="number" min="0" step="any" data-rx="pu" data-i="${i}" value="${l.pu}"></td><td><input class="in" style="width:7rem" type="number" min="0" step="any" data-rx="pv" data-i="${i}" value="${l.pv}"></td><td><button type="button" class="ib" data-a="rxdel" data-i="${i}" aria-label="Retirer">${ic('trash')}</button></td></tr>`).join('')}</tbody></table>` : ''; }
 const rxBlock = () => { RX = []; return `<div style="margin-top:.8rem"><label class="lb" for="rc-q">Ajouter un article reçu hors commande (code ou désignation)</label><input id="rc-q" class="in" type="search" autocomplete="off" placeholder="Tapez un code ou un nom…"><div id="rc-res" style="max-height:10rem;overflow:auto"></div><div id="rc-x" class="tw" style="margin-top:.4rem"></div></div>`; };
 
 /* ---------- Regroupements (facture unique pour plusieurs passages) ---------- */
