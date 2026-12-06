@@ -5369,7 +5369,7 @@ document.addEventListener('click', e => {
 /* ================= Impression des traites sur le formulaire officiel (lettre de change normalisée) ================= */
 /* Positions relevées sur le modèle fourni, en fraction de la largeur / hauteur du formulaire. Réglage fin : Paramétrage → Traite. */
 const LCPOS = {
-  ech1: [.29, .155], cre1: [.505, .155], rib1: [.285, .245], mt1: [.795, .245],
+  ech1: [.29, .155], lieu1: [.505, .112], cre1: [.505, .155], rib1: [.285, .245], mt1: [.795, .245],
   mt2: [.80, .372], ordre: [.40, .385], lettres: [.175, .445],
   lieu: [.045, .535], cre: [.19, .535], ech: [.355, .535],
   ribB: [.028, .625], ribA: [.07, .625], ribC: [.165, .625], ribK: [.393, .625],
@@ -5381,7 +5381,7 @@ const lcMt = v => (+v || 0).toFixed(3) + ' DT';
 function lcFields(p) {
   const S = cfg(), f = byId(D.facfourn, p.factureId) || {}, rb = ribParts(S.rib), C = lcCfg(), addr = String(S.adresse || '');
   const a1 = addr.length > 30 ? addr.slice(0, addr.lastIndexOf(' ', 30) > 10 ? addr.lastIndexOf(' ', 30) : 30) : addr, a2 = addr.slice(a1.length).trim();
-  return {ech1: fdate(p.echeance), cre1: fdate(p.date), rib1: rb.join(' ').trim(), mt1: lcMt(p.montant), mt2: lcMt(p.montant), ordre: p.fournisseur, lettres: montantLettres(p.montant),
+  return {ech1: fdate(p.echeance), lieu1: C.ville, cre1: fdate(p.date), rib1: rb.join(' ').trim(), mt1: lcMt(p.montant), mt2: lcMt(p.montant), ordre: p.fournisseur, lettres: montantLettres(p.montant),
     lieu: C.ville, cre: fdate(p.date), ech: fdate(p.echeance), ribB: rb[0], ribA: rb[1], ribC: rb[2], ribK: rb[3], valeur: 'marchandises',
     tire1: S.raison || 'CASA-ELECT', tire2: a1, tire3: a2.length > 32 ? a2.slice(0, 32) : a2, dom1: S.banque || '', dom2: S.agence || ''};
 }
