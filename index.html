@@ -150,6 +150,7 @@ body.ptlock #sb,body.ptlock .sr,body.ptlock #shade{display:none!important}body.p
 .banner.bad{background:var(--bad-bg);color:var(--bad-fg)}
 .lr{display:grid;gap:.4rem;grid-template-columns:minmax(0,3fr) 4.5rem minmax(0,1.3fr) 4.5rem 2rem;align-items:center;margin-bottom:.4rem}
 .lr .in{padding:.4rem .5rem}
+@keyframes shk{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}.shake{animation:shk .25s ease 2}
 .nav-q{padding:.15rem .1rem .45rem}.nav-q .in{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12);color:#e2e8f0;font-size:.8rem;padding:.45rem .65rem}.nav-q .in::placeholder{color:#8fa0ba}
 .nav-sec{display:flex;align-items:center;gap:.4rem;width:100%;margin-top:.55rem;padding:.4rem .8rem;border:0;border-radius:.5rem;background:transparent;color:rgba(255,255,255,.6);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700;text-align:left}.nav-sec:hover{background:rgba(255,255,255,.06);color:#fff}.nav-sec.open{color:rgba(255,255,255,.85)}.nav-chev{font-size:.8rem}
 .nav-grp{display:flex;flex-direction:column;gap:.2rem}.nav-tip{margin:.6rem .8rem .2rem;font-size:.7rem;color:#8fa0ba;line-height:1.35}
@@ -7956,7 +7957,8 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('submit', e => { const f = e.target.closest('#mf'); if (f) { e.preventDefault(); submitForm(f); } });
 document.addEventListener('focusout', () => { if (DIRTY) setTimeout(() => { if (DIRTY) render(); }, 600); });
-$('#ov').addEventListener('click', e => { if (e.target.id === 'ov') closeModal(); });
+/* un clic à côté d'une fenêtre de saisie ne la ferme plus (on perdait ce qui était saisi) ; les fenêtres d'information se ferment toujours */
+$('#ov').addEventListener('click', e => { if (e.target.id !== 'ov') return; const m = $('#mb'); if (m && m.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=search]), textarea, select')) { const bx = $('#mdl') || m; bx.classList.remove('shake'); void bx.offsetWidth; bx.classList.add('shake'); toast('Fenêtre gardée : utilisez « Fermer » ou « Annuler » pour la quitter.'); return; } closeModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeMenu(); } });
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== cur && MODULES.some(m => m.id === h)) { cur = h; render(); } });
 
