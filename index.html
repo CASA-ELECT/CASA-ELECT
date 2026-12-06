@@ -5377,7 +5377,7 @@ function vEchFourn() {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, id = b.dataset.id;
   switch (a) {
-    case 'trprint': { const p = byId(D.reglfourn, id); if (!p) return; showModal('Traite · ' + p.fournisseur, traiteHtml(p) + `<div class="flex justify-end gap-2 pt-3">${ctx.dl ? `<button type="button" class="btn btn-p" data-a="lcprint" data-id="${p.id}">${ic('down')}Imprimer sur le formulaire (PDF)</button><button type="button" class="btn btn-o" data-a="trdl" data-id="${p.id}">Aperçu HTML</button>` : ''}<button type="button" class="btn btn-p" data-a="close">Fermer</button></div>`, true); break; }
+    case 'trprint': { const p = byId(D.reglfourn, id); if (p) lcModal(p); break; }
     case 'trdl': { const p = byId(D.reglfourn, id); if (p && ctx.dl) ctx.dl.save({filename: 'traite-' + String(p.fournisseur).replace(/[^A-Za-z0-9]+/g, '-') + '-' + p.echeance + '.html', data: '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Lettre de change</title><style>@page{size:A4;margin:12mm}body{margin:0;background:#fff}</style></head><body>' + traiteHtml(p) + '</body></html>'}).catch(() => {}); break; }
     case 'trdeb': if (!arm(b, 'Débité ?')) return; wr(() => ctx.db.doc('reglfourn/' + id).update({debite: true, debiteLe: ds()})); break;
   }
@@ -5402,7 +5402,14 @@ function lcFields(p) {
     lieu: C.ville, cre: fdate(p.date), ech: fdate(p.echeance), ribB: rb[0], ribA: rb[1], ribC: rb[2], ribK: rb[3], valeur: 'marchandises',
     tire1: S.raison || 'CASA-ELECT', tire2: a1, tire3: a2.length > 32 ? a2.slice(0, 32) : a2, dom1: S.banque || '', dom2: S.agence || ''};
 }
-async function lcPdf(p, test) {
+/* fenêtre « Imprimer la traite » : seulement les valeurs qui vont dans les cases du formulaire officiel (aucun titre, cadre ni logo) */
+const LCLBL = {ech1: 'Échéance (haut)', lieu1: 'À (lieu, haut)', cre1: 'Le (date, haut)', rib1: 'RIB du tiré (haut)', mt1: 'Montant (haut)', mt2: 'Montant', ordre: 'Payer à l\'ordre de', lettres: 'Montant en lettres', lieu: 'Lieu de création', cre: 'Date de création', ech: 'Échéance', ribB: 'Code établissement', ribA: 'Code agence', ribC: 'N° de compte', ribK: 'Clé', valeur: 'Valeur en', tire1: 'Nom du tiré', tire2: 'Adresse du tiré (1)', tire3: 'Adresse du tiré (2)', dom1: 'Domiciliation (banque)', dom2: 'Domiciliation (agence)'};
+function lcModal(p) { const F = lcFields(p), C = lcCfg();
+  showModal('Traite · ' + p.fournisseur, `<p class="text-sm" style="margin-top:0">On imprime <b>sur la lettre de change officielle</b> : seules les valeurs ci-dessous sont imprimées, chacune à la place de sa case. Aucun titre, cadre ni logo.</p>`
+    + tbl('<th>Case du formulaire</th><th>Valeur imprimée</th>', Object.keys(LCPOS).map(k => `<tr><td class="text-mute">${LCLBL[k] || k}</td><td class="font-semibold">${F[k] ? esc(String(F[k])) : '<span class="text-mute">(vide)</span>'}</td></tr>`).join(''), 420)
+    + `<p class="hint">Format du formulaire : ${C.w} × ${C.h} mm. Mettez la traite dans le bac manuel de l'imprimante, imprimez en <b>taille réelle (100 %)</b>, sans « ajuster à la page ». Si le texte est décalé : Paramétrage → Traite (décalage), après une page de test sur papier blanc. Une case vide : complétez Paramétrage (ville, banque, agence, RIB, adresse).</p>
+    <div class="flex flex-wrap justify-end gap-2 pt-2"><button type="button" class="btn btn-o" data-a="lctest">Page de test d'alignement</button><button type="button" class="btn btn-o" data-a="lcprint" data-id="${p.id}">${ic('down')}Télécharger</button><button type="button" class="btn btn-p" data-a="lcopen" data-id="${p.id}">Imprimer sur la traite</button><button type="button" class="btn btn-o" data-a="close">Fermer</button></div>`, true); }
+async function lcPdf(p, test, open) {
   if (!ctx.dl) return toast('Téléchargement indisponible dans cette vue.', true);
   try {
     await loadJs('lib/jspdf-2.5.1.umd.min.js');
@@ -5411,12 +5418,13 @@ async function lcPdf(p, test) {
     if (test) { pdf.setDrawColor(150); pdf.rect(0.5, 0.5, C.w - 1, C.h - 1); pdf.setFontSize(7); pdf.text('Page de test : imprimez sur papier blanc, posez sur une traite et regardez par transparence. Taille réelle (100 %), sans « ajuster à la page ».', 3, C.h - 3); }
     pdf.setFont('helvetica', 'bold');
     for (const [k, [px, py]] of Object.entries(LCPOS)) { const t = F[k]; if (!t) continue; pdf.setFontSize(k === 'rib1' ? 12 : k === 'lettres' || k === 'ordre' ? 10.5 : 10); pdf.text(String(t), px * C.w + C.dx, py * C.h + C.dy, {baseline: 'middle', maxWidth: k === 'lettres' ? C.w * .78 : C.w * .45}); }
+    if (open) { const url = URL.createObjectURL(new Blob([pdf.output('arraybuffer')], {type: 'application/pdf'})), w = window.open(url, '_blank'); if (w) return; }
     await ctx.dl.save({filename: test ? 'test-alignement-traite.pdf' : 'traite-' + String(p.fournisseur).replace(/[^A-Za-z0-9]+/g, '-') + '-' + p.echeance + '.pdf', data: new Uint8Array(pdf.output('arraybuffer'))});
   } catch (e) { if (!e || e.code !== 'declined') toast(e.message || 'Impression impossible.', true); }
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
-  if (b.dataset.a === 'lcprint') { const p = byId(D.reglfourn, b.dataset.id); if (p) lcPdf(p, false); }
+  if (b.dataset.a === 'lcprint' || b.dataset.a === 'lcopen') { const p = byId(D.reglfourn, b.dataset.id); if (p) lcPdf(p, false, b.dataset.a === 'lcopen'); }
   else if (b.dataset.a === 'lctest') lcPdf(null, true);
 });
 
