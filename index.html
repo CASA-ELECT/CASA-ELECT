@@ -1686,7 +1686,7 @@ function openRecep(c) {
 }
 let RCV = null;
 async function doRecep() {
-  if (BUSY || !needOn()) return; const c = byId(D.commandes, RCV); if (!c) return;
+  if (BUSY) return toast('Réception en cours d\'enregistrement, patientez…'); if (!needOn()) return; const c = byId(D.commandes, RCV); if (!c) return;
   const q = c.lignes.map((l, i) => Math.min(Math.max(0, parseFloat(String(($('#rq-' + i) || {}).value).replace(',', '.')) || 0), r3(l.qte - (l.recu || 0))));
   const X = RX.filter(l => l.qte > 0);
   if (!q.some(x => x > 0) && !X.length) return toast('Aucune quantité à réceptionner.', true);
@@ -1695,11 +1695,15 @@ async function doRecep() {
   const rv = i => { const e = $('#rp-' + i); return e ? Math.max(0, parseFloat(String(e.value).replace(',', '.')) || 0) : null; }, pv = i => { const e = $('#rv-' + i); return e ? Math.max(0, parseFloat(String(e.value).replace(',', '.')) || 0) : null; };
   const PU = c.lignes.map((l, i) => rv(i) ?? (+l.pu || 0)), PV = c.lignes.map((l, i) => pv(i));
   try {
-    BUSY = true;
+    BUSY = true; rcProg(0, 0);
     await withLock(async () => {
       const cur = (await ctx.db.doc('commandes/' + c.id).get()).data(), L = cur.lignes.map(l => ({...l}));
-      for (let i = 0; i < L.length; i++) { if (q[i] > 0) { if (L[i].aid) { await stockIn(L[i].aid, q[i], PU[i], cur.numero); const a = byId(D.articles, L[i].aid); if (PV[i] != null && a && PV[i] > 0 && Math.abs(PV[i] - (+a.prixHT || 0)) > 0.0005) { const np = pvArrondi(PV[i], a.tva); await ctx.db.doc('articles/' + L[i].aid).update({prixHT: np}); await prixLog(L[i].aid, {prixHT: a.prixHT}, {prixHT: np}, 'Bon de réception ' + cur.numero); } } L[i].recu = r3((L[i].recu || 0) + q[i]); } }
-      for (const l of X) { await stockIn(l.aid, l.qte, l.pu, cur.numero); const a = byId(D.articles, l.aid); if (l.pv > 0 && a && Math.abs(l.pv - (+a.prixHT || 0)) > 0.0005) { const np = pvArrondi(l.pv, a.tva); await ctx.db.doc('articles/' + l.aid).update({prixHT: np}); await prixLog(l.aid, {prixHT: a.prixHT}, {prixHT: np}, 'Bon de réception ' + cur.numero); } }
+      /* articles traités en parallèle (6 à la fois, un même article toujours à la suite) : une réception de 20 lignes ne prend plus 15 à 30 s */
+      const J = []; for (let i = 0; i < L.length; i++) { if (q[i] > 0) { if (L[i].aid) J.push({aid: L[i].aid, q: q[i], pu: PU[i], pv: PV[i]}); L[i].recu = r3((L[i].recu || 0) + q[i]); } }
+      X.forEach(l => J.push({aid: l.aid, q: l.qte, pu: l.pu, pv: l.pv > 0 ? l.pv : null}));
+      const G = {}; J.forEach(j => (G[j.aid] = G[j.aid] || []).push(j)); const GK = Object.keys(G); let done = 0;
+      const one = async j => { await stockIn(j.aid, j.q, j.pu, cur.numero); const a = byId(D.articles, j.aid); if (j.pv != null && a && j.pv > 0 && Math.abs(j.pv - (+a.prixHT || 0)) > 0.0005) { const np = pvArrondi(j.pv, a.tva); await ctx.db.doc('articles/' + j.aid).update({prixHT: np}); await prixLog(j.aid, {prixHT: a.prixHT}, {prixHT: np}, 'Bon de réception ' + cur.numero); } done++; rcProg(done, J.length); };
+      for (let k = 0; k < GK.length; k += 6) await Promise.all(GK.slice(k, k + 6).map(async id => { for (const j of G[id]) await one(j); }));
       const all = L.every(l => (l.recu || 0) >= l.qte);
       let statut = all ? 'Reçue' : 'Reçue partiellement', ext = {};
       if (!all && relMode !== 'attente') {
@@ -1717,8 +1721,10 @@ async function doRecep() {
     });
     try { besRecep(c.numero); } catch (e) {}
     BUSY = false; closeModal(); render(); toast('Réception ' + brn + ' enregistrée, stock mis à jour' + (reln ? '. Reliquat reporté sur ' + reln + ' à relancer' : ''));
-  } catch (e) { BUSY = false; toast(e.message || 'Réception impossible', true); }
+  } catch (e) { BUSY = false; rcProg(-1); toast(e.message || 'Réception impossible', true); }
 }
+/* bouton « Valider la réception » : montre que l'enregistrement est en cours */
+function rcProg(n, t) { const b = $('#mb [data-a="cmdrecok"]'); if (!b) return; if (n < 0) { b.disabled = false; b.textContent = 'Valider la réception'; return; } b.disabled = true; b.textContent = t ? 'Enregistrement… ' + n + ' / ' + t + ' articles' : 'Enregistrement…'; }
 
 /* ---------- Travaux & interventions ---------- */
 const IST = ['En attente', 'Planifiée', 'En cours', 'Terminée', 'Reportée', 'Annulée'], ISB = {'En attente': 'b-warn', 'Planifiée': 'b-info', 'En cours': 'b-warn', 'Terminée': 'b-ok', 'Reportée': 'b-mute', 'Annulée': 'b-bad'};
