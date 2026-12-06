@@ -150,6 +150,16 @@ body.ptlock #sb,body.ptlock .sr,body.ptlock #shade{display:none!important}body.p
 .banner.bad{background:var(--bad-bg);color:var(--bad-fg)}
 .lr{display:grid;gap:.4rem;grid-template-columns:minmax(0,3fr) 4.5rem minmax(0,1.3fr) 4.5rem 2rem;align-items:center;margin-bottom:.4rem}
 .lr .in{padding:.4rem .5rem}
+.nav-q{padding:.15rem .1rem .45rem}.nav-q .in{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12);color:#e2e8f0;font-size:.8rem;padding:.45rem .65rem}.nav-q .in::placeholder{color:#8fa0ba}
+.nav-sec{display:flex;align-items:center;gap:.4rem;width:100%;margin-top:.55rem;padding:.4rem .8rem;border:0;border-radius:.5rem;background:transparent;color:rgba(255,255,255,.6);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700;text-align:left}.nav-sec:hover{background:rgba(255,255,255,.06);color:#fff}.nav-sec.open{color:rgba(255,255,255,.85)}.nav-chev{font-size:.8rem}
+.nav-grp{display:flex;flex-direction:column;gap:.2rem}.nav-tip{margin:.6rem .8rem .2rem;font-size:.7rem;color:#8fa0ba;line-height:1.35}
+.mfav{margin-left:.15rem;font-size:.9rem;line-height:1;color:rgba(255,255,255,.25);padding:0 .1rem;border-radius:.25rem}.mfav.on{color:#fbbf24}.mi:hover .mfav{color:rgba(255,255,255,.6)}.mi:hover .mfav.on,.mi.on .mfav.on{color:#fde68a}.mfav:hover{color:#fbbf24!important}
+.botnav{position:fixed;left:0;right:0;bottom:0;z-index:35;display:flex;background:#0f172a;border-top:1px solid rgba(255,255,255,.1);padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.botnav .bn{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.45rem .2rem;border:0;background:transparent;color:#a9b5c9;font-size:.62rem;position:relative}.botnav .bn span:last-of-type{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.botnav .bn.on{color:#60a5fa}.botnav .bn i{position:absolute;top:.2rem;right:22%;font-style:normal;background:#ef4444;color:#fff;border-radius:9px;font-size:.6rem;padding:0 .3rem}
+@media (max-width:1023px){.main{padding-bottom:calc(3.6rem + env(safe-area-inset-bottom,0px))}}
+@media (min-width:1024px){.botnav{display:none!important}}
+body.ptlock .botnav{display:none!important}
+@media print{.botnav{display:none!important}}
 .nav-sep{margin:1rem .9rem .3rem;font-size:.65rem;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.45);font-weight:700}
 .lr6{grid-template-columns:minmax(0,3fr) 4.2rem minmax(0,1.3fr) 4.2rem 4.5rem 2rem}
 .mg{padding:.5rem .75rem;border-radius:.5rem;font-size:.85rem;font-weight:600}.mg.ok{background:var(--ok-bg);color:var(--ok-fg)}.mg.bad{background:var(--bad-bg,#fee2e2);color:var(--bad-fg,#b91c1c)}
@@ -176,6 +186,7 @@ body.ptlock #sb,body.ptlock .sr,body.ptlock #shade{display:none!important}body.p
   </div>
 </aside>
 <div id="shade" class="shade" data-a="menu" hidden></div>
+<nav id="botnav" class="botnav" aria-label="Raccourcis" hidden></nav>
 
 <div class="main">
   <header class="top">
@@ -7666,7 +7677,8 @@ function render(soft) {
   { const po = $('#ptout'), pe = !ctx.admin && ctx.uid ? ptDays(ctx.uid)[ds()] : null; if (po) { po.hidden = !(pe && pe.d && !pe.f); if (!po.hidden) po.innerHTML = ic('check') + 'Pointer ma sortie'; } }
   const mods = MODULES.filter(m => modOk(m));
   if (!mods.some(m => m.id === cur)) cur = mods[0].id;
-  $('#nav').innerHTML = mods.map(m => { const c = m.badge ? m.badge() : 0; return (m.sep ? `<div class="nav-sep">${m.sep}</div>` : '') + `<button type="button" class="mi ${m.id === cur ? 'on' : ''}" data-a="go" data-go="${m.id}"${m.id === cur ? ' aria-current="page"' : ''}>${ic(m.icon)}<span class="min-w-0 flex-1 truncate">${m.label}</span>${c ? `<span class="nb ${m.id === 'recus' ? 'red' : ''}">${c}</span>` : ''}</button>`; }).join('');
+  if (!(NAVQ && document.activeElement && document.activeElement.id === 'nav-q')) { const sc = $('#nav').scrollTop; $('#nav').innerHTML = navHtml(mods); navFilter(); $('#nav').scrollTop = sc; }
+  try { navBottom(mods); } catch (e) {}
   const twx = RVPAGE === cur ? $$('#view .tw').map(e => e.scrollLeft) : [];
   $('#view').innerHTML = mods.find(m => m.id === cur).render(); RVPAGE = cur;
   try { selqEnhance($('#view')); } catch (e) {} /* listes longues transformées tout de suite (avant : 60 ms après, la liste « Toutes les catégories » clignotait à chaque rafraîchissement) */
@@ -7711,7 +7723,46 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a="g
 document.addEventListener('keydown', e => { if (e.target.id !== 'q' || cur !== 'dash') return; if (e.key === 'Escape') gsHide(); else if (e.key === 'Enter') { e.preventDefault(); const f = $('#gsres .gsi'); if (f) f.click(); } else if (e.key === 'ArrowDown') { const f = $('#gsres .gsi'); if (f) { e.preventDefault(); f.focus(); } } });
 document.addEventListener('keydown', e => { if (!e.target.classList || !e.target.classList.contains('gsi')) return; const L = $$('#gsres .gsi'), i = L.indexOf(e.target); if (e.key === 'ArrowDown' && L[i + 1]) { e.preventDefault(); L[i + 1].focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (L[i - 1] || $('#q')).focus(); } });
 document.addEventListener('focusin', e => { if (e.target.id === 'q' && cur === 'dash' && e.target.value.trim()) gsShow(); });
-function go(id) { cur = id; closeMenu(); closeModal(); try { location.hash = id; } catch (e) {} render(); window.scrollTo(0, 0); }
+/* Remarque 102 (A) : menu en sections repliables, « Mes raccourcis », champ « Aller à… », barre du bas sur téléphone */
+const NAVSEC = [['Mon espace', ['tplanning', 'tchantier', 'tretours', 'tprobs', 'monrh', 'agenda', 'propositions']],
+  ['Ventes', ['vente', 'devis', 'cmdclients', 'livraisons', 'factures', 'avoirs', 'tickets', 'regroup', 'recus', 'clients', 'prospects', 'fidelite', 'suivi']],
+  ['Achats', ['besoins', 'commandes', 'receptions', 'facfourn', 'retfourn', 'reappro', 'fournisseurs']],
+  ['Stock', ['stock', 'inventaire', 'mouvements', 'etatstock', 'sorties', 'rechart', 'outils', 'familles']],
+  ['Travaux', ['interv', 'planning', 'chantiers', 'dossiers', 'prepas', 'taches', 'retours', 'services']],
+  ['Argent & comptabilité', ['caisse', 'banques', 'effets', 'recouv', 'depenses', 'echfourn', 'treso', 'retenues', 'dossiercompta', 'modeles']],
+  ['Personnel', ['rh', 'equipe', 'contactsadm']],
+  ['Analyses', ['pilotage', 'stats', 'analyse', 'rentab']],
+  ['Administration', ['params', 'droits', 'io', 'soldes', 'reprise', 'sauvegarde', 'espace']]];
+const navSecOf = id => (NAVSEC.find(s => s[1].includes(id)) || ['Autre'])[0];
+const navKey = k => 'casa-nav-' + k + '-' + (ctx.uid || '');
+const navFav = () => LS.get(navKey('fav'), []);
+const navOpen = () => LS.get(navKey('open'), []);
+let NAVQ = '';
+const navItem = (m, fav) => { const c = m.badge ? m.badge() : 0, f = navFav().includes(m.id);
+  return `<button type="button" class="mi ${m.id === cur ? 'on' : ''}" data-a="go" data-go="${m.id}" data-nl="${esc(normS(m.label + ' ' + navSecOf(m.id)))}"${m.id === cur ? ' aria-current="page"' : ''}>${ic(m.icon)}<span class="min-w-0 flex-1 truncate">${m.label}</span>${c ? `<span class="nb ${m.id === 'recus' ? 'red' : ''}">${c}</span>` : ''}<span class="mfav${f ? ' on' : ''}" data-a="navfav" data-id="${m.id}" role="button" tabindex="0" title="${f ? 'Retirer de mes raccourcis' : 'Ajouter à mes raccourcis'}" aria-label="${f ? 'Retirer de mes raccourcis' : 'Ajouter à mes raccourcis'}">${f ? '★' : '☆'}</span></button>`; };
+function navHtml(mods) {
+  const by = {}; mods.forEach(m => { if (m.id === 'dash') return; (by[navSecOf(m.id)] = by[navSecOf(m.id)] || []).push(m); });
+  const order = NAVSEC.map(s => s[0]).concat(['Autre']).filter(s => by[s]), small = mods.length <= 16, op = navOpen(), cs = navSecOf(cur), F = navFav().map(id => mods.find(m => m.id === id)).filter(Boolean);
+  const dash = mods.find(m => m.id === 'dash');
+  let h = `<div class="nav-q"><input id="nav-q" class="in" type="search" placeholder="Aller à…" autocomplete="off" aria-label="Aller à une page" value="${esc(NAVQ)}"></div>` + (dash ? navItem(dash) : '');
+  if (F.length) h += `<div class="nav-sep">Mes raccourcis</div>` + F.map(m => navItem(m, true)).join('');
+  else if (!small) h += `<div class="nav-tip">☆ Épinglez vos pages les plus utilisées : elles s'afficheront ici.</div>`;
+  order.forEach(s => { const L = by[s], open = small || !!NAVQ || op.includes(s) || (s === cs && !op.includes('!' + s)), nb = L.reduce((t, m) => t + ((m.badge ? +m.badge() : 0) || 0), 0);
+    h += small ? `<div class="nav-sep">${esc(s)}</div>` : `<button type="button" class="nav-sec${open ? ' open' : ''}" data-a="navsec" data-s="${esc(s)}" aria-expanded="${open}"><span class="flex-1">${esc(s)}</span>${!open && nb ? `<span class="nb">${nb > 99 ? '99+' : nb}</span>` : ''}<span class="nav-chev">${open ? '▾' : '▸'}</span></button>`;
+    h += `<div class="nav-grp"${open ? '' : ' hidden'}>${L.map(m => navItem(m)).join('')}</div>`; });
+  return h;
+}
+function navFilter() { const q = normS(NAVQ); $$('#nav .mi[data-nl]').forEach(b => { b.hidden = !!q && !b.dataset.nl.includes(q); }); $$('#nav .nav-grp').forEach(g => { if (q) g.hidden = ![...g.children].some(b => !b.hidden); }); $$('#nav .nav-sec, #nav .nav-sep, #nav .nav-tip').forEach(e => { e.hidden = !!q; }); }
+function navBottom(mods) { const el = $('#botnav'); if (!el) return; const F = navFav().map(id => mods.find(m => m.id === id)).filter(Boolean), d = mods.find(m => m.id === 'dash'), L = [d, ...F.filter(m => m.id !== 'dash')].filter(Boolean).slice(0, 4);
+  el.innerHTML = L.map(m => { const c = m.badge ? m.badge() : 0; return `<button type="button" class="bn${m.id === cur ? ' on' : ''}" data-a="go" data-go="${m.id}">${ic(m.icon)}<span>${esc(m.id === 'dash' ? 'Accueil' : m.label)}</span>${c ? `<i>${c}</i>` : ''}</button>`; }).join('') + `<button type="button" class="bn" data-a="menu">${ic('menu')}<span>Menu</span></button>`; el.hidden = false; }
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
+  if (a === 'navfav') { e.preventDefault(); e.stopPropagation(); const F = navFav(), id = b.dataset.id, i = F.indexOf(id); if (i >= 0) F.splice(i, 1); else { if (F.length >= 8) return toast('8 raccourcis au maximum : retirez-en un d\'abord.', true); F.push(id); } LS.set(navKey('fav'), F); render(); }
+  else if (a === 'navsec') { const s = b.dataset.s, isOpen = b.classList.contains('open'); let O = navOpen().filter(x => x !== s && x !== '!' + s); if (isOpen) { if (s === navSecOf(cur)) O.push('!' + s); } else O.push(s); LS.set(navKey('open'), O);
+    const g = b.nextElementSibling; if (g) { g.hidden = isOpen; b.classList.toggle('open', !isOpen); b.setAttribute('aria-expanded', String(!isOpen)); const ch = b.querySelector('.nav-chev'); if (ch) ch.textContent = isOpen ? '▸' : '▾'; } }
+}, true);
+document.addEventListener('input', e => { if (e.target && e.target.id === 'nav-q') { NAVQ = e.target.value; navFilter(); } });
+document.addEventListener('keydown', e => { if (e.target && e.target.id === 'nav-q') { if (e.key === 'Enter') { const b = $$('#nav .mi[data-nl]').find(x => !x.hidden); if (b) { NAVQ = ''; go(b.dataset.go); } } else if (e.key === 'Escape') { NAVQ = ''; e.target.value = ''; navFilter(); } } });
+function go(id) { cur = id; NAVQ = ''; closeMenu(); closeModal(); try { location.hash = id; } catch (e) {} render(); window.scrollTo(0, 0); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="kpigo"]'); if (!b) return;
   if (b.dataset.go) { if (b.dataset.f) FILT[b.dataset.f] = b.dataset.v; go(b.dataset.go); return; }
   if (b.dataset.f) { FILT[b.dataset.f] = b.dataset.v; render(); }
