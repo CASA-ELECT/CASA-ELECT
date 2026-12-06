@@ -1215,7 +1215,9 @@ async function edSave() {
       const r = await createFacture('FT', client, L, {source: ED.from && ED.from.recuId ? 'recu' : 'travaux', dossier: ED.dossier || '', activite: edAct(), opId: uid() + uid(), ...(ED.from && ED.from.recuId ? {recuId: ED.from.recuId} : {}), ...(ED.from && ED.from.devisId ? {devisId: ED.from.devisId} : {}), ...modOf(ED.mod || {}, calc(L, 'FT').net, ds())});
       if (ED.from && ED.from.recuId) await ctx.db.doc('recus/' + ED.from.recuId).update({statut: 'Facturé', factureNumero: r.numero});
       if (ED.from && ED.from.devisId) await ctx.db.doc('devis/' + ED.from.devisId).update({statut: 'Facturé', factureNumero: r.numero});
-      ensureClient(client); BUSY = false; closeModal(); doneDoc({...r.doc, id: r.id}); toast('Facture ' + r.numero + ' créée');
+      ensureClient(client); BUSY = false; closeModal();
+      if (!(r.doc.modalite && (r.doc.modalite.tranches || []).length) && !(ED.from && ED.from.recuId)) { const d = r.doc.totals.net != null ? r.doc.totals.net : r.doc.totals.ttc, re = r3(d - paidOf({...r.doc, id: r.id}, 'fact')); if (re > 0.0005) { const RG = await reglAsk(re, 'Facture ' + r.numero + ' créée', r.doc.echeance); let pm = ''; if (RG) { try { pm = await reglApply(RG, r, true); } catch (e) { toast('Paiement non enregistré : ' + e.message, true); } } toast('Facture ' + r.numero + ' créée' + pm); } }
+      doneDoc({...r.doc, id: r.id}); toast('Facture ' + r.numero + ' créée');
     } else if (OFF) { const prov = enqueue('devis', {client, lignes: L, dossier: ED.dossier || '', activite: edAct()}); BUSY = false; closeModal(); render(); toast('Devis enregistré hors ligne : ' + prov); }
     else { const r = await createDevis(client, L, {opId: uid() + uid(), dossier: ED.dossier || '', activite: edAct()}); ensureClient(client); BUSY = false; closeModal(); doneDoc({...r.doc, id: r.id}); toast('Devis ' + r.numero + ' créé'); }
   } catch (e) { BUSY = false; toast(e.message || 'Enregistrement impossible', true); }
@@ -4335,6 +4337,39 @@ function mergeLines(bls) {
   /* même article livré à des prix de vente différents : prix moyen pondéré (le total reste celui des livraisons) */
   return [...m.values()].filter(l => l.qte > 0).map(({_ht, ...l}) => (l.aid && l.qte > 0 ? {...l, pu: Math.round(_ht / l.qte * 1000) / 1000} : l));
 }
+/* Remarque 104 : règlement choisi à la facturation — « Impayée » (date prévue du paiement → Recouvrement) ou « Payée maintenant » (mode, montant) */
+let RGQ = null;
+const RGMODES = ['Espèces', 'Chèque', 'Virement', 'Traite', 'Carte'];
+function reglAsk(est, info, dx) { return new Promise(res => { RGQ = res; const d0 = dx || addD(ds(), +cfg().delaiPaiement || 0), C = comptes();
+  showModal('Règlement de la facture', `<p class="text-sm" style="margin-top:0">Montant de la facture : <b>${fmt(est)}</b>${info ? ` <span class="text-xs text-mute">${info}</span>` : ''}</p>
+    <div class="flex flex-wrap gap-4" style="margin:.3rem 0 .6rem"><label class="chk"><input type="radio" name="rg-c" value="imp" checked> <b>Impayée</b></label><label class="chk"><input type="radio" name="rg-c" value="pay"> <b>Payée maintenant</b></label></div>
+    <div id="rg-pay" hidden><div class="grid gap-2" style="grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))">
+      <div><label class="lb" for="rg-m">Montant payé (DT)</label><input id="rg-m" class="in" type="number" min="0" step="any" value="${est}"></div>
+      <div><label class="lb" for="rg-mode">Mode</label><select id="rg-mode" class="in">${RGMODES.map(m => `<option>${m}</option>`).join('')}</select></div>
+      <div data-rgf="ct" hidden><label class="lb" for="rg-p">N° chèque / traite</label><input id="rg-p" class="in"></div>
+      <div data-rgf="ct" hidden><label class="lb" for="rg-b">Banque</label><input id="rg-b" class="in"></div>
+      <div data-rgf="ct" hidden><label class="lb" for="rg-e">Échéance du chèque / traite</label><input id="rg-e" class="in" type="date" value="${ds()}"></div>
+      <div data-rgf="bk" hidden><label class="lb" for="rg-cpt">Compte bancaire</label><select id="rg-cpt" class="in">${C.map(c => `<option value="${esc(c.id)}"${c.id === defCompte() ? ' selected' : ''}>${esc(c.nom)}</option>`).join('') || '<option value="">(aucun compte : Paramétrage → Banques)</option>'}</select></div></div>
+      <p class="hint">Paiement partiel possible : le reste va dans Recouvrement à la date prévue ci-dessous.</p></div>
+    <div><label class="lb" for="rg-ech" id="rg-echl">Date prévue du paiement</label><input id="rg-ech" class="in" type="date" value="${d0}" style="max-width:12rem"><p class="hint" id="rg-echh">La facture va dans Recouvrement avec cette échéance ; après cette date elle passe « en retard ».</p></div>
+    <div class="flex justify-end gap-2" style="margin-top:.8rem"><button type="button" class="btn btn-o" data-a="rgno">Annuler</button><button type="button" class="btn btn-p" data-a="rgok">Créer la facture</button></div>`); rgShow(); }); }
+function rgShow() { const p = ($('input[name="rg-c"]:checked') || {}).value === 'pay', md = ($('#rg-mode') || {}).value || ''; const P = $('#rg-pay'); if (!P) return; P.hidden = !p; $$('[data-rgf="ct"]').forEach(e => { e.hidden = !['Chèque', 'Traite'].includes(md); }); $$('[data-rgf="bk"]').forEach(e => { e.hidden = !BANKMODES.includes(md); });
+  const l = $('#rg-echl'), h = $('#rg-echh'); if (l) l.textContent = p ? 'Date prévue du paiement du reste (si paiement partiel)' : 'Date prévue du paiement'; if (h) h.hidden = p; }
+document.addEventListener('change', e => { const t = e.target; if (t && (t.name === 'rg-c' || t.id === 'rg-mode')) rgShow(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-a="rgok"],[data-a="rgno"]'); if (!b || !RGQ) return; const res = RGQ;
+  if (b.dataset.a === 'rgno') { RGQ = null; closeModal(); return res(null); }
+  const ech = ($('#rg-ech') || {}).value || ''; if (!ech) return toast('Indiquez la date prévue du paiement.', true);
+  let pay = null; if (($('input[name="rg-c"]:checked') || {}).value === 'pay') { const est = r3(parseFloat(($('#rg-m') || {}).defaultValue) || 0), m = r3(parseFloat(String(($('#rg-m') || {}).value || '').replace(',', '.')) || 0), mode = $('#rg-mode').value;
+    if (!(m > 0)) return toast('Indiquez le montant payé.', true); if (m > est + 0.0005) return toast('Le montant payé dépasse la facture (' + fmt(est) + ').', true);
+    const piece = (($('#rg-p') || {}).value || '').trim(), banque = (($('#rg-b') || {}).value || '').trim();
+    if (['Chèque', 'Traite'].includes(mode) && (!piece || !banque)) return toast('Pour un chèque ou une traite : n° et banque obligatoires.', true);
+    pay = {m, full: Math.abs(m - est) < 0.0005, mode, piece, banque, e: ($('#rg-e') || {}).value || ds(), compte: ($('#rg-cpt') || {}).value || ''}; }
+  RGQ = null; closeModal(); res({ech, pay}); });
+/* après la création : encaissement (plafonné au reste réel : acomptes, reçus, tickets déjà payés déduits) */
+async function reglApply(R, r, setEch) { if (!R) return ''; const doc = {...r.doc, id: r.id, echeance: R.ech}; if (setEch) await ctx.db.doc('factures/' + r.id).update({echeance: R.ech});
+  if (!R.pay) return ''; const du = doc.totals.net != null ? doc.totals.net : doc.totals.ttc, reste = r3(du - paidOf(doc, 'fact')), m = r3(R.pay.full ? reste : Math.min(R.pay.m, reste)); if (!(m > 0.0005)) return '';
+  const md = R.pay.mode, ex = ['Chèque', 'Traite'].includes(md) ? {piece: R.pay.piece, banque: R.pay.banque, echeance: R.pay.e || ds()} : BANKMODES.includes(md) ? {compte: R.pay.compte} : {};
+  await addPay('fact', doc, m, md, ds(), 'Réglé à la facturation', ex); return m < reste - 0.0005 ? ', payée ' + fmt(m) + ' (reste ' + fmt(r3(reste - m)) + ' au recouvrement)' : ', payée (' + md.toLowerCase() + ')'; }
 async function invoiceBLs(type) {
   if (BUSY || !needOn()) return;
   const bls = [...BLSEL].map(id => byId(D.livraisons, id)).filter(b => b && b.statut === 'À facturer');
@@ -4343,11 +4378,14 @@ async function invoiceBLs(type) {
   const held = bls.map(b => [b, pfHeld('livraisons', b.id)]).find(x => x[1]); if (held) return toast(held[0].numero + ' est dans la proforma ' + held[1].numero + ' : émettez-la ou annulez-la (Factures).', true);
   const doss = [...new Set(bls.map(b => b.dossier || ''))], L = mergeLines(bls);
   if (!L.length) return toast('Ces BL ne contiennent plus aucune quantité.', true);
+  const tt = calc(L, type), pre = r3(encForFact({blIds: bls.map(b => b.id)}, 'fact')), est = r3((tt.net != null ? tt.net : tt.ttc) - pre);
+  const RG = est > 0.0005 ? await reglAsk(est, bls.length + ' BL · ' + bls[0].client.nom + (pre ? ' (déjà encaissé par le technicien : ' + fmt(pre) + ')' : '')) : {ech: ds(), pay: null}; if (!RG) return;
   try {
     BUSY = true;
-    const r = await createFacture(type, bls[0].client, L, {source: 'bl', noStock: true, blIds: bls.map(b => b.id), blNums: bls.map(b => b.numero), dossier: doss.length === 1 ? doss[0] : '', opId: uid() + uid()});
+    const r = await createFacture(type, bls[0].client, L, {source: 'bl', noStock: true, blIds: bls.map(b => b.id), blNums: bls.map(b => b.numero), dossier: doss.length === 1 ? doss[0] : '', echeance: RG.ech, opId: uid() + uid()});
     for (const b of bls) await ctx.db.doc('livraisons/' + b.id).update({statut: 'Facturé', factureNumero: r.numero, factureId: r.id});
-    BLSEL.clear(); BUSY = false; render(); doneDoc({...r.doc, id: r.id}); toast('Facture ' + r.numero + ' créée à partir de ' + bls.length + ' BL');
+    let pm = ''; try { pm = await reglApply(RG, r); } catch (e) { toast('Facture créée, mais paiement non enregistré : ' + e.message + ' (saisissez-le dans Recouvrement)', true); }
+    BLSEL.clear(); BUSY = false; render(); doneDoc({...r.doc, id: r.id}); toast('Facture ' + r.numero + ' créée à partir de ' + bls.length + ' BL' + pm);
   } catch (e) { BUSY = false; toast(e.message || 'Facturation impossible', true); }
 }
 
@@ -4532,13 +4570,15 @@ async function invoiceGroup(type) {
   const L = mergeLines([...T.map(t => ({...t, lignes: tkNetLines(t)})), ...B]); if (!L.length) return toast('Aucune quantité à facturer.', true);
   const held = [...T.map(t => ['tickets', t]), ...B.map(x => ['livraisons', x])].map(([c, x]) => [x, pfHeld(c, x.id)]).find(x => x[1]); if (held) return toast(held[0].numero + ' est dans la proforma ' + held[1].numero + ' : émettez-la ou annulez-la (Factures).', true);
   const client = r ? r.client : {...(C[0].x.client || {}), nom: GS.client}, doss = [...new Set(C.map(c => c.x.dossier || ''))];
+  const tt = calc(L, type), dj = r3(sumBy(T, tkDue)), RG = await reglAsk(r3(Math.max(0, (tt.net != null ? tt.net : tt.ttc) - dj)), dj ? '(tickets déjà payés déduits : ' + fmt(dj) + ')' : ''); if (!RG) return;
   try {
     BUSY = true;
-    const f = await createFacture(type, client, L, {source: 'regroupement', noStock: true, ticketIds: T.map(t => t.id), tkNums: T.map(t => t.numero), blIds: B.map(b => b.id), blNums: B.map(b => b.numero), regId: r ? r.id : '', regNom: r ? r.nom : '', dossier: doss.length === 1 ? doss[0] : '', opId: uid() + uid()});
+    const f = await createFacture(type, client, L, {source: 'regroupement', noStock: true, ticketIds: T.map(t => t.id), tkNums: T.map(t => t.numero), blIds: B.map(b => b.id), blNums: B.map(b => b.numero), regId: r ? r.id : '', regNom: r ? r.nom : '', dossier: doss.length === 1 ? doss[0] : '', echeance: RG.ech, opId: uid() + uid()});
     for (const t of T) await ctx.db.doc('tickets/' + t.id).update({statut: 'Facturé', factureNumero: f.numero, regFacture: true});
     for (const b of B) await ctx.db.doc('livraisons/' + b.id).update({statut: 'Facturé', factureNumero: f.numero, factureId: f.id});
     if (r) await ctx.db.doc('regroupements/' + r.id).update({statut: 'Facturé', factureNumero: f.numero, factureLe: ds()});
-    BUSY = false; GS = null; closeModal(); render(); doneDoc({...f.doc, id: f.id}); toast('Facture ' + f.numero + ' créée à partir de ' + C.length + ' pièce(s)');
+    let pm = ''; try { pm = await reglApply(RG, f); } catch (e) { toast('Facture créée, mais paiement non enregistré : ' + e.message, true); }
+    BUSY = false; GS = null; closeModal(); render(); doneDoc({...f.doc, id: f.id}); toast('Facture ' + f.numero + ' créée à partir de ' + C.length + ' pièce(s)' + pm);
   } catch (e) { BUSY = false; toast(e.message || 'Facturation impossible', true); }
 }
 const tkPaidForInv = f => f.source === 'regroupement' && f.ticketIds ? sumBy(f.ticketIds.map(id => byId(D.tickets, id)).filter(Boolean), tkDue) : 0;
