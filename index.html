@@ -281,8 +281,8 @@ let OFF = LS.get('casa_off', false), Q = LS.get('casa_q', []), PSEQ = LS.get('ca
 let CART = LS.get('casa_cart', {lignes: [], client: ''}), SYNCING = false, BUSY = false, NAMES = {}, cur = 'dash', DIRTY = false, RQ = 0, FILT = {fact: 'tous', recu: 'tous', mois: ds().slice(0, 7)};
 const saveLocal = () => { LS.set('casa_off', OFF); LS.set('casa_q', Q); LS.set('casa_pseq', PSEQ); LS.set('casa_cart', CART); };
 
-const DEF = {retardAlerte: 30, hEnt: '08:00', hSor: '17:00', hEntSam: '08:00', hSorSam: '13:00', hTol: 5, raison: 'CASA-ELECT', mf: '', adresse: '', tel: '', email: '', tva1: 19, tva2: 7, timbre: 1, timbreFC: true, timbreFT: true, fcFormat: 'ttc', tplLib: 0,
-  startFact: 1, startDevis: 1, startRecu: 1, startAvoir: 1, startTicket: 1, startDossier: 1, rc: '', capital: '', banque: '', rib: '', site: '', pied: '', logo: '', validite: 30, delaiAlerte: 3, relanceRetour: 15, margeMin: 10, margeDef: 30, tauxRS: 1, seuilRS: 1000, categSoc: 'PM', arrondiPV: true, arrondiPas: '0.1', arrondiMin: 0.1, remArrMax: 2, docColor: '#e5e7eb', delaiPaiement: 30, paComptoir: false, cond: 'Paiement selon les conditions convenues.', mentions: ''};
+const DEF = {retardAlerte: 1, hEnt: '08:00', hSor: '17:00', hEntSam: '08:00', hSorSam: '13:00', hTol: 5, raison: 'CASA-ELECT', mf: '', adresse: '', tel: '', email: '', tva1: 19, tva2: 7, timbre: 1, timbreFC: true, timbreFT: true, fcFormat: 'ttc', tplLib: 0,
+  startFact: 1, startDevis: 1, startRecu: 1, startAvoir: 1, startTicket: 1, startDossier: 1, rc: '', capital: '', banque: '', rib: '', site: '', pied: '', logo: '', validite: 30, delaiAlerte: 3, relanceRetour: 15, margeMin: 10, margeDef: 30, tauxRS: 1, seuilRS: 1000, categSoc: 'PM', arrondiPV: true, arrondiPas: '0.1', arrondiMin: 0.1, remArrMax: 2, docColor: '#e5e7eb', delaiPaiement: 0, paComptoir: false, cond: 'Paiement selon les conditions convenues.', mentions: ''};
 const cfg = () => ({...DEF, ...(D.settings || {})});
 const ROLES = {admin: 'Administrateur', commercial: 'Technico-commercial', technicien: 'Technicien', comptoir: 'Vente comptoir', rh: 'RH'};
 const myRole = () => ctx.admin ? 'admin' : ((D.staff[ctx.uid] || {}).role || null);
@@ -2004,7 +2004,7 @@ let RECALL = false; document.addEventListener('click', e => { if (e.target.close
 /* Remarque 105 : créances douteuses / irrécouvrables (la facture reste, le CA ne change pas), risque client, crédit bloqué */
 const crCls = x => x && x.irrec ? 'irrec' : x && x.douteux ? 'douteux' : '';
 let RISKC = {t: 0, m: {}};
-function riskMap() { if (Date.now() - RISKC.t < 3000) return RISKC.m; const m = {}, seuil = +cfg().retardAlerte || 30;
+function riskMap() { if (Date.now() - RISKC.t < 3000) return RISKC.m; const m = {}, seuil = +cfg().retardAlerte || 0;
   for (const r of recouvList()) { if (r.reste <= 0.0005) continue; const n = normS(cname(r.f)).trim(); if (!n || n === normS('Client comptoir')) continue; const o = m[n] = m[n] || {bad: 0, badD: '', late: 0, lateMax: 0, lateN: '', tot: 0}; o.tot = r3(o.tot + r.reste);
     if (crCls(r.f)) { o.bad = r3(o.bad + r.reste); const d = (r.f.douteux || r.f.irrec || {}).le || ''; if (!o.badD || d < o.badD) o.badD = d; } else if (r.retard > seuil) { o.late = r3(o.late + r.reste); if (r.retard > o.lateMax) { o.lateMax = r.retard; o.lateN = r.f.numero; } } }
   RISKC = {t: Date.now(), m}; return m; }
