@@ -7204,7 +7204,7 @@ function vFidelite() {
   if (tab === 'ratt') return head('Fidélité installateurs', 'Contrôle des points gagnés : qui a rattaché la vente, à quel électricien.', '') + tabs + fidRattHtml();
   if (tab === 'form') {
     const L = [...(D.formfab || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    return head('Fidélité installateurs', 'Formations et journées techniques des fabricants pour vos meilleurs électriciens.', btn('ffnew', 'Nouvelle formation')) + tabs + tbl('<th>Date</th><th>Formation</th><th>Marque</th><th>Lieu</th><th>Invités</th><th>Présents</th><th></th>', L.map(f => `<tr class="fi"><td>${fdate(f.date)}</td><td class="font-semibold">${esc(f.titre)}</td><td>${esc(f.marque || '')}</td><td>${esc(f.lieu || '')}</td><td class="text-sm">${(f.invites || []).map(i => esc((byId(D.installateurs, i) || {}).nom || '?')).join(', ')}</td><td class="text-sm">${(f.presents || []).map(i => esc((byId(D.installateurs, i) || {}).nom || '?')).join(', ')}</td><td>${smb('ffedit', 'Modifier', 'btn-o', 'data-id="' + f.id + '"')}</td></tr>`).join('') || emptyRow(7, 'Aucune formation.'), 800);
+    return head('Fidélité installateurs', 'Formations et journées techniques des fabricants pour vos meilleurs électriciens.', btn('fmfnew', 'Nouvelle formation')) + tabs + tbl('<th>Date</th><th>Formation</th><th>Marque</th><th>Lieu</th><th>Invités</th><th>Présents</th><th></th>', L.map(f => `<tr class="fi"><td>${fdate(f.date)}</td><td class="font-semibold">${esc(f.titre)}</td><td>${esc(f.marque || '')}</td><td>${esc(f.lieu || '')}</td><td class="text-sm">${(f.invites || []).map(i => esc((byId(D.installateurs, i) || {}).nom || '?')).join(', ')}</td><td class="text-sm">${(f.presents || []).map(i => esc((byId(D.installateurs, i) || {}).nom || '?')).join(', ')}</td><td>${smb('fmfedit', 'Modifier', 'btn-o', 'data-id="' + f.id + '"')}</td></tr>`).join('') || emptyRow(7, 'Aucune formation.'), 800);
   }
   const L = instAll().map(i => ({i, v: fidVentes12(i.id), n: fidNiveau(i.id), s: fidSolde(i.id)})).sort((a, b) => b.v - a.v), fpb = fpEnvoiBlock();
   return head('Fidélité installateurs', 'Les électriciens gagnent des points sur les ventes qu\'ils apportent et sur leurs propres achats.', btn('instnew', 'Nouvel installateur') + btn('fidcfg', 'Réglages', 'btn-o', '', 'cog')) + tabs + regles + fpb +
@@ -7224,8 +7224,8 @@ document.addEventListener('click', e => {
   else if (a === 'instfiche') { const i = byId(D.installateurs, id); if (i) instFiche(i); }
   else if (a === 'fidbonus') openPF('fidbonus', null, {iid: id});
   else if (a === 'fidcfg') openPF('fidcfg', null, null);
-  else if (a === 'ffnew') openPF('formfab', null, null);
-  else if (a === 'ffedit') { const f = byId(D.formfab, id); if (f) openPF('formfab', {id}, f); }
+  else if (a === 'fmfnew') openPF('formfab', null, null);
+  else if (a === 'fmfedit') { const f = byId(D.formfab, id); if (f) openPF('formfab', {id}, f); }
   else if (a === 'fiduse') fidUse(id);
   else if (a === 'fidunuse') { CART.lignes = CART.lignes.filter(l => !l.fid); delete CART.fidUse; saveLocal(); render(); }
   else if (a === 'fidlink') openPF('fidlink', null, {id, kind: b.dataset.k});
