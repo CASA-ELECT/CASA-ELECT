@@ -6665,7 +6665,12 @@ document.addEventListener('click', e => {
   if (b.dataset.a === 'bkexp') wr(async () => {
     if (!ctx.dl) return toast('Téléchargement indisponible dans cette vue.', true);
     toast('Préparation de la sauvegarde…'); const out = {app: 'CASA-ELECT', version: 1, date: new Date().toISOString(), source: window.CASA_SB ? 'Supabase' : 'version d\'essai', collections: {}};
-    for (const c of BKCOLS) { try { const s = await ctx.db.collection(c).get(); if (s.docs.length) { out.collections[c] = {}; s.docs.forEach(d => { out.collections[c][d.id] = d.data(); }); } } catch (x) { /* catégorie non lisible pour ce compte */ } }
+    /* lecture page par page (la base renvoie 1 000 lignes au plus par demande) */
+    const sb = window.CASA_SB; let nc = 0;
+    for (const c of BKCOLS) { nc++; toast('Préparation de la sauvegarde… ' + nc + ' / ' + BKCOLS.length); try {
+      if (sb) { for (let from = 0; ; from += 1000) { const {data, error} = await sb.from('docs').select('id,data').eq('col', c).order('id').range(from, from + 999); if (error) throw error; if (data.length) { out.collections[c] = out.collections[c] || {}; data.forEach(r => { out.collections[c][r.id] = r.data; }); } if (data.length < 1000) break; } }
+      else { const s = await ctx.db.collection(c).get(); if (s.docs.length) { out.collections[c] = {}; s.docs.forEach(d => { out.collections[c][d.id] = d.data(); }); } }
+    } catch (x) { /* catégorie non lisible pour ce compte */ } }
     const n = Object.values(out.collections).reduce((s, o) => s + Object.keys(o).length, 0);
     await ctx.dl.save({filename: 'sauvegarde-casa-elect-' + ds() + '.json', data: new TextEncoder().encode(JSON.stringify(out))});
     LS.set('casa_lastbk', new Date().toISOString()); toast('Sauvegarde téléchargée : ' + n + ' fiches'); render();
@@ -6677,11 +6682,13 @@ document.addEventListener('click', e => {
     wr(async () => {
       const cols = Object.keys(BKFILE.collections).filter(c => BKCOLS.includes(c) && (mode === 'tout' || BKPARAM.includes(c)));
       const jobs = []; cols.forEach(c => Object.entries(BKFILE.collections[c]).forEach(([id, d]) => jobs.push([c, id, d])));
-      const pr = $('#bk-prog'); let k = 0, ko = 0;
+      const pr = $('#bk-prog'); let k = 0, ko = 0, err1 = ''; if (pr) pr.textContent = 'Restauration : 0 / ' + jobs.length + (mode === 'tout' ? ' (toutes les fiches)' : ' (paramètres seulement)');
+      if (!jobs.length) { toast('Rien à restaurer dans ce fichier pour ce choix.', true); return; }
       for (let i = 0; i < jobs.length; i += 8) {
-        await Promise.all(jobs.slice(i, i + 8).map(([c, id, d]) => ctx.db.doc(c + '/' + id).set(d).then(() => { k++; }, () => { ko++; })));
+        await Promise.all(jobs.slice(i, i + 8).map(([c, id, d]) => ctx.db.doc(c + '/' + id).set(d).then(() => { k++; }, e => { ko++; if (!err1) err1 = c + '/' + id + ' : ' + ((e && e.message) || e); })));
         if (pr) pr.textContent = 'Restauration : ' + (k + ko) + ' / ' + jobs.length + (ko ? ' (' + ko + ' refusée(s))' : '');
       }
+      if (pr) pr.innerHTML = '<b>Restauration terminée : ' + k + ' fiche(s) restaurée(s)' + (ko ? ', ' + ko + ' refusée(s)' : '') + '</b> (' + (mode === 'tout' ? 'toutes les fiches' : 'paramètres seulement') + ').' + (err1 ? '<br>Premier refus : ' + esc(err1) : '');
       toast('Restauration terminée : ' + k + ' fiche(s)' + (ko ? ', ' + ko + ' refusée(s)' : ''), !!ko); BKFILE = null;
     });
   }
