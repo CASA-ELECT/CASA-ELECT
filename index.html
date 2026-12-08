@@ -1160,6 +1160,8 @@ async function submitForm(f) {
       if (id) { const o = byId(D.articles, id) || {}; if ((o.emplacement || '') !== (v.emplacement || '')) v.empHist = adrHistAdd(o, v.emplacement); await ctx.db.doc('articles/' + id).update(v); await prixLog(id, o, v, 'Modification manuelle'); } else { const nid = uid(); await ctx.db.doc('articles/' + nid).set({...v}); await prixLog(nid, {}, v, 'Création'); }
     } else if (type === 'client') {
       if (!needOn()) return;
+      if (!id) { const S = cliSimilar(v, ''), fm = $('#mf'); if (S.length && !(fm && fm.dataset.simok === '1')) { if (fm) fm.dataset.simok = '1'; let w = $('#cli-sim'); if (!w && fm) { w = document.createElement('div'); w.id = 'cli-sim'; w.className = 'banner'; w.style.cssText = 'background:#fff7ed;color:#9a3412;margin-top:.6rem'; fm.prepend(w); }
+        if (w) w.innerHTML = '<b>Ce client existe peut-être déjà :</b><ul style="margin:.3rem 0 0 1.1rem">' + S.slice(0, 5).map(c => '<li>' + esc(c.nom) + (c.mf ? ' · MF ' + esc(c.mf) : '') + (c.tel ? ' · ' + esc(c.tel) : '') + '</li>').join('') + '</ul>Si c\'est le même, fermez et utilisez la fiche existante. Sinon, cliquez encore sur Enregistrer.'; return toast('Client semblable trouvé : vérifiez avant d\'enregistrer.', true); } }
       if (id) await ctx.db.doc('clients/' + id).update(v); else await ctx.db.doc('clients/' + uid()).set({...v});
     } else if (type === 'dossier') {
       if (!needOn()) return;
@@ -6169,6 +6171,11 @@ function vRechArt() {
 document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.a === 'rartq') { const v = e.target.value, a = D.articles.find(x => (x.ref ? x.ref + ' · ' : '') + x.nom === v) || D.articles.find(x => normS(x.nom) === normS(v) || normS(x.ref || '') === normS(v)); if (a) { FILT.raid = a.id; render(); } else toast('Article introuvable : choisissez-le dans la liste.', true); } });
 
 /* ---------- 2. Fiche client + relevé ---------- */
+/* (08/12) un client qui a des pièces ne se supprime pas ; un client semblable est signalé à la création */
+const cliUses = nom => { const X = cliDocs(nom), n = normS(nom); return X.F.length + X.T.length + X.DV.length + X.BL.length + X.CC.length + X.AV.length + (D.interventions || []).filter(i => normS(typeof i.client === 'string' ? i.client : (i.client || {}).nom || '') === n).length + (D.dossiers || []).filter(d => normS((d.client || {}).nom || '') === n).length + (D.recus || []).filter(r => normS(typeof r.client === 'string' ? r.client : (r.client || {}).nom || '') === n).length; };
+const cliKey = s => normS(s || '').replace(/[^a-z0-9]/g, '');
+const telKey = s => String(s || '').replace(/\D/g, '').slice(-8);
+const cliSimilar = (v, id) => D.clients.filter(c => c.id !== id && ((cliKey(c.nom) && cliKey(c.nom) === cliKey(v.nom)) || (v.mf && c.mf && cliKey(c.mf) === cliKey(v.mf)) || (telKey(v.tel).length === 8 && [c.tel, c.tel2].some(t => telKey(t) === telKey(v.tel))) || (cliKey(v.nom).length >= 3 && cliKey(c.nom).length >= 3 && (cliKey(c.nom).includes(cliKey(v.nom)) || cliKey(v.nom).includes(cliKey(c.nom))))));
 function cliDocs(nom) {
   const n = normS(nom), same = d => normS((d.client || {}).nom || '') === n;
   const F = D.factures.filter(f => same(f) && f.statut !== 'Annulée' && f.source !== 'globale'), T = D.tickets.filter(t => same(t) && t.statut !== 'Annulé');
@@ -8278,7 +8285,7 @@ document.addEventListener('click', e => {
     case 'dccok': if (needOn()) wr(dosCliApply); break;
     case 'newclient': openForm('client'); break;
     case 'editclient': { const x = byId(D.clients, id); if (x) openForm('client', x); break; }
-    case 'delclient': if (!arm(b)) return; wr(() => ctx.db.doc('clients/' + id).delete()); break;
+    case 'delclient': { const c = byId(D.clients, id); if (c) { const n = cliUses(c.nom); if (n) { toast('Impossible de supprimer « ' + c.nom + ' » : ' + n + ' pièce(s) portent ce nom (BL, factures, devis, interventions…). Pour un doublon, gardez cette fiche et supprimez l\'autre si elle est vide.', true); break; } } if (!arm(b, 'Supprimer ce client ? Il n\'a aucune pièce.')) return; wr(() => ctx.db.doc('clients/' + id).delete()); break; }
     case 'logoclear': PL = ''; render(); toast('Logo retiré : cliquez sur Enregistrer en haut de la page.'); break;
     case 'logocasa': fetch('logo-documents.png', {cache: 'reload'}).then(r => r.blob()).then(bl => { const rd = new FileReader(); rd.onload = () => { PL = rd.result; render(); toast('Nouveau logo chargé : cliquez sur Enregistrer en haut de la page.'); }; rd.readAsDataURL(bl); }).catch(() => toast('Logo introuvable : vérifiez la connexion.', true)); break;
     case 'ioexport': ioExport(); break;
