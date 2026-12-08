@@ -1120,7 +1120,7 @@ function fld(f, val) {
 function openForm(type, item) {
   const F = FORMS[type];
   if (type === 'article' && item) item = {...item, mg: +item.pa > 0 ? Math.round((item.prixHT - item.pa) / item.pa * 10000) / 100 : ''};
-  showModal(item ? F.e : F.n, `<form id="mf" data-form="${type}" data-id="${item ? item.id : ''}" class="grid grid-cols-1 sm:grid-cols-2 gap-3">${F.f.map(f => fld(f, item ? item[f.k] : dv(f)) + (type === 'article' && f.k === 'prixHT' ? '<div id="ttc-info" class="ttc-info" aria-live="polite"></div>' : '')).join('')}<div class="sm:col-span-2 flex justify-end gap-2 pt-2"><button type="button" class="btn btn-o" data-a="close">Annuler</button><button type="submit" class="btn btn-p">Enregistrer</button></div></form>`);
+  showModal(item ? F.e : F.n, `<form id="mf" data-form="${type}" data-id="${item ? item.id : ''}" class="grid grid-cols-1 sm:grid-cols-2 gap-3">${F.f.map(f => fld(f, item ? item[f.k] : dv(f)) + (type === 'article' && f.k === 'prixHT' ? '<div><label class="lb" for="f-pvttc">Prix de vente TTC (DT)</label><input id="f-pvttc" class="in" type="number" step="any" min="0" inputmode="decimal" placeholder="ou tapez le TTC"></div><div id="ttc-info" class="ttc-info" aria-live="polite"></div>' : '')).join('')}<div class="sm:col-span-2 flex justify-end gap-2 pt-2"><button type="button" class="btn btn-o" data-a="close">Annuler</button><button type="submit" class="btn btn-p">Enregistrer</button></div></form>`);
   if (type === 'article') { ttcInfo(); famFormInit(item); try { adrFormInit(item); } catch (e) {} }
 }
 async function submitForm(f) {
@@ -1134,7 +1134,7 @@ async function submitForm(f) {
     } else if (type === 'article') {
       if (!needOn()) return;
       if (!v.cat) return toast('Choisissez la famille de l\'article.', true);
-      delete v.mg; const pv0 = v.prixHT; v.prixHT = pvArrondi(v.prixHT, v.tva); if (v.prixHT !== r3(pv0)) toast('Prix arrondi : ' + fmt(pvTTC(v.prixHT, v.tva)) + ' TTC (' + fmt(v.prixHT) + ' HT)');
+      delete v.mg; delete v.pvttc; const pv0 = v.prixHT, ttcT = ($('#mf') || {}).dataset && $('#mf').dataset.ttc === '1' ? +(($('#f-pvttc') || {}).value || 0) : 0; v.prixHT = ttcT > 0 ? htFromTTC(ttcT, v.tva) : pvArrondi(v.prixHT, v.tva); if (!ttcT && v.prixHT !== r3(pv0)) toast('Prix arrondi : ' + fmt(pvTTC(v.prixHT, v.tva)) + ' TTC (' + fmt(v.prixHT) + ' HT)');
       if (id) { const o = byId(D.articles, id) || {}; if ((o.emplacement || '') !== (v.emplacement || '')) v.empHist = adrHistAdd(o, v.emplacement); await ctx.db.doc('articles/' + id).update(v); await prixLog(id, o, v, 'Modification manuelle'); } else { const nid = uid(); await ctx.db.doc('articles/' + nid).set({...v}); await prixLog(nid, {}, v, 'Création'); }
     } else if (type === 'client') {
       if (!needOn()) return;
@@ -1169,8 +1169,12 @@ function pvArrondi(ht, tva, S = cfg()) {
   for (let n = 0; n < 20; n++, cible += mp) { const base = Math.floor(cible / k) - 3; for (let h = Math.max(base, Math.round(ht * 1000)); h <= base + 8; h++) if (Math.round(h * k) === cible && h >= Math.round(ht * 1000)) return h / 1000; }
   return r3(ht);
 }
+/* (08/12, remarque 113) HT exact qui redonne le TTC tapé, au millime */
+function htFromTTC(ttc, tva) { const k = 1 + (+tva || 0) / 100, t = Math.round((+ttc || 0) * 1000); if (!(t > 0)) return 0; for (let h = Math.floor(t / k) - 3; h <= Math.floor(t / k) + 6; h++) if (h > 0 && Math.round(h * k) === t) return h / 1000; return r3(t / 1000 / k); }
 function ttcInfo() {
   const el = $('#ttc-info'); if (!el) return; const g = k => parseFloat(String(($('#f-' + k) || {}).value || '').replace(',', '.')), ht = g('prixHT'), tva = g('tva') || 0;
+  { const fm = $('#mf'), ti = $('#f-pvttc'); if (ti && fm && fm.dataset.ttc !== '1' && document.activeElement !== ti) ti.value = ht > 0 ? pvTTC(pvArrondi(ht, tva), tva) : ''; const mi = $('#f-mg'); if (mi) mi.style.color = parseFloat(mi.value) < 0 ? '#b91c1c' : ''; }
+  if (($('#mf') || {}).dataset && $('#mf').dataset.ttc === '1' && ht > 0) { const pa = g('pa'), mr = pa > 0 ? Math.round((ht - pa) / pa * 1000) / 10 : null; el.innerHTML = `<span class="text-mute">Prix TTC au comptoir (tapé)</span><b>${fmt(pvTTC(ht, tva))}</b><span class="text-xs text-mute">HT enregistré ${fmt(ht)}${mr != null ? ' · marge <b style="color:' + (mr < 0 ? '#b91c1c' : 'inherit') + '">' + String(mr).replace('.', ',') + ' %</b>' : ' · prix d\'achat vide : marge non calculée'}</span>`; return; }
   if (!(ht > 0)) { el.innerHTML = '<span class="text-mute">Prix TTC au comptoir : —</span>'; return; }
   const n = pvArrondi(ht, tva), pa = g('pa'), mr = pa > 0 ? Math.round((n - pa) / pa * 1000) / 10 : null;
   el.innerHTML = `<span class="text-mute">Prix TTC au comptoir</span><b>${fmt(pvTTC(n, tva))}</b>` + (Math.abs(n - ht) > 0.0005 ? `<span class="text-xs text-mute">arrondi depuis ${fmt(pvTTC(ht, tva))} · HT enregistré ${fmt(n)}${mr != null ? ' · marge réelle ' + String(mr).replace('.', ',') + ' %' : ''}</span>` : (mr != null ? `<span class="text-xs text-mute">marge ${String(mr).replace('.', ',')} %</span>` : ''));
@@ -1421,8 +1425,11 @@ document.addEventListener('input', e => {
     CATQ = t.value; $$('.cat-item[data-s]').forEach(b => { b.hidden = !!CATQ.trim() && !matchQ(CATQ, b.dataset.s); });
   } else if (t.id === 'st-q') {
     STQ = t.value; stFilter(); { const al = $('#adr-all'); if (al) al.checked = false; }
-  } else if (['f-pa', 'f-mg', 'f-prixHT'].includes(t.id) && t.closest('#mf[data-form="article"]')) {
-    const g = k => parseFloat(String(($('#f-' + k) || {}).value).replace(',', '.')), pa = g('pa'), mg = g('mg'), pv = g('prixHT');
+  } else if (['f-pa', 'f-mg', 'f-prixHT', 'f-pvttc'].includes(t.id) && t.closest('#mf[data-form="article"]')) {
+    const g = k => parseFloat(String(($('#f-' + k) || {}).value).replace(',', '.')), pa = g('pa'), mg = g('mg'), pv = g('prixHT'), fm = $('#mf');
+    if (t.id === 'f-pvttc') { const ttc = g('pvttc'), tv = +(($('#f-tva') || {}).value || 0); fm.dataset.ttc = ttc > 0 ? '1' : ''; if (ttc > 0) { const ht = htFromTTC(ttc, tv); $('#f-prixHT').value = ht; if (pa > 0) $('#f-mg').value = Math.round((ht - pa) / pa * 10000) / 100; } ttcInfo(); return; }
+    if (t.id === 'f-pa' && fm.dataset.ttc === '1') { const ht = g('prixHT'); if (pa > 0 && ht > 0) $('#f-mg').value = Math.round((ht - pa) / pa * 10000) / 100; ttcInfo(); return; }
+    fm.dataset.ttc = '';
     if (t.id === 'f-prixHT') { if (pa > 0 && pv >= 0) $('#f-mg').value = Math.round((pv - pa) / pa * 10000) / 100; }
     else if (pa > 0 && !isNaN(mg)) $('#f-prixHT').value = pvArrondi(pa * (1 + mg / 100), +(($('#f-tva') || {}).value || 0));
     ttcInfo();
@@ -1452,7 +1459,7 @@ async function ensureClient(c) {
     await ctx.db.doc('clients/' + uid()).set({nom, mf: (c.mf || '').trim(), adresse: (c.adresse || '').trim(), tel: '', email: ''});
   } catch (e) { /* silencieux : la pièce est déjà créée */ }
 }
-document.addEventListener('change', e => { if (e.target.id === 'f-tva' && e.target.closest('#mf[data-form="article"]')) ttcInfo(); });
+document.addEventListener('change', e => { if (e.target.id === 'f-tva' && e.target.closest('#mf[data-form="article"]')) { const fm = $('#mf'), ti = $('#f-pvttc'); if (fm.dataset.ttc === '1' && ti && +ti.value > 0) { const ht = htFromTTC(+ti.value, +e.target.value || 0), pa = parseFloat(($('#f-pa') || {}).value); $('#f-prixHT').value = ht; if (pa > 0) $('#f-mg').value = Math.round((ht - pa) / pa * 10000) / 100; } ttcInfo(); } });
 
 /* ================= 2A : Import / Export Excel (SheetJS) ================= */
 const IO = {type: 'articles', from: '', to: '', parsed: null, file: ''};
