@@ -1167,7 +1167,10 @@ async function submitForm(f) {
       if (!needOn()) return;
       if (!id) { const S = cliSimilar(v, ''), fm = $('#mf'); if (S.length && !(fm && fm.dataset.simok === '1')) { if (fm) fm.dataset.simok = '1'; let w = $('#cli-sim'); if (!w && fm) { w = document.createElement('div'); w.id = 'cli-sim'; w.className = 'banner'; w.style.cssText = 'background:#fff7ed;color:#9a3412;margin-top:.6rem'; fm.prepend(w); }
         if (w) w.innerHTML = '<b>Ce client existe peut-être déjà :</b><ul style="margin:.3rem 0 0 1.1rem">' + S.slice(0, 5).map(c => '<li>' + esc(c.nom) + (c.mf ? ' · MF ' + esc(c.mf) : '') + (c.tel ? ' · ' + esc(c.tel) : '') + '</li>').join('') + '</ul>Si c\'est le même, fermez et utilisez la fiche existante. Sinon, cliquez encore sur Enregistrer.'; return toast('Client semblable trouvé : vérifiez avant d\'enregistrer.', true); } }
-      if (id) await ctx.db.doc('clients/' + id).update(v); else await ctx.db.doc('clients/' + uid()).set({...v});
+      if (id) { const o = byId(D.clients, id) || {}, chg = o.nom && v.nom && normS(o.nom) !== normS(v.nom);
+        if (chg) { const S = cliSimilar(v, id).filter(c => cliKey(c.nom) === cliKey(v.nom)); if (S.length) return toast('Le nom « ' + v.nom + ' » est déjà celui d\'un autre client.', true); v.alias = [...new Set([...(o.alias || []), o.nom])].filter(n => normS(n) !== normS(v.nom)); }
+        await ctx.db.doc('clients/' + id).update(v); if (chg) { closeModal(); render(); setTimeout(() => cliRenAsk(o.nom, v.nom.trim()), 80); return; } }
+      else await ctx.db.doc('clients/' + uid()).set({...v});
     } else if (type === 'dossier') {
       if (!needOn()) return;
       if (id) { const o = byId(D.dossiers, id) || {}, c0 = (D.clients || []).find(c => c.nom === v.client), chg = dosDiff(o, v, [['client', 'Client'], ['lieu', 'Lieu'], ['desc', 'Description'], ['statut', 'Statut'], ['marche', 'Type de marché']]);
@@ -6186,8 +6189,21 @@ const cliUses = nom => { const X = cliDocs(nom), n = normS(nom); return X.F.leng
 const cliKey = s => normS(s || '').replace(/[^a-z0-9]/g, '');
 const telKey = s => String(s || '').replace(/\D/g, '').slice(-8);
 const cliSimilar = (v, id) => D.clients.filter(c => c.id !== id && ((cliKey(c.nom) && cliKey(c.nom) === cliKey(v.nom)) || (v.mf && c.mf && cliKey(c.mf) === cliKey(v.mf)) || (telKey(v.tel).length === 8 && [c.tel, c.tel2].some(t => telKey(t) === telKey(v.tel))) || (cliKey(v.nom).length >= 3 && cliKey(c.nom).length >= 3 && (cliKey(c.nom).includes(cliKey(v.nom)) || cliKey(v.nom).includes(cliKey(c.nom))))));
+/* (08/12) renommer un client : proposer de reporter le nouveau nom sur ses pièces non facturées ; les anciens noms restent reconnus (alias) */
+const cliNomOf = x => normS(typeof x.client === 'string' ? x.client : (x.client || {}).nom || '');
+const cliNames = nom => { const n = normS(nom), c = (D.clients || []).find(x => normS(x.nom) === n); return new Set([n, ...((c && c.alias) || []).map(normS)]); };
+let CRN = null;
+function cliRenTargets(ancien) { const n = normS(ancien), m = x => cliNomOf(x) === n;
+  return [...(D.devis || []).filter(x => m(x) && !['Facturé', 'Annulé'].includes(x.statut)).map(x => ['devis', x, 'devis']), ...(D.livraisons || []).filter(x => m(x) && x.statut !== 'Facturé' && x.statut !== 'Annulé').map(x => ['livraisons', x, 'bon(s) de livraison non facturé(s)']), ...(D.cmdclients || []).filter(x => m(x) && x.statut !== 'Annulée').map(x => ['cmdclients', x, 'commande(s) client']), ...(D.proformas || []).filter(m).map(x => ['proformas', x, 'proforma(s)']), ...(D.interventions || []).filter(x => m(x) && x.statut !== 'Annulée').map(x => ['interventions', x, 'intervention(s)']), ...(D.dossiers || []).filter(m).map(x => ['dossiers', x, 'dossier(s) et chantier(s)']), ...(D.regroupements || []).filter(m).map(x => ['regroupements', x, 'regroupement(s)']), ...(D.contactsadm || []).filter(m).map(x => ['contactsadm', x, 'contact(s) administratif(s)']), ...(D.prepas || []).filter(x => m(x) && !['Annulée', 'Clôturée'].includes(x.statut)).map(x => ['prepas', x, 'liste(s) de matériel'])]; }
+function cliRenAsk(ancien, nouveau) { const T = cliRenTargets(ancien); if (!T.length) { toast('Client renommé « ' + nouveau + ' »'); return; } CRN = {ancien, nouveau, T};
+  const G = {}; T.forEach(t => { G[t[2]] = (G[t[2]] || 0) + 1; }); const F = (D.factures || []).filter(x => cliNomOf(x) === normS(ancien) && x.statut !== 'Annulée').length + (D.tickets || []).filter(x => cliNomOf(x) === normS(ancien)).length;
+  showModal('Reporter le nouveau nom sur les pièces ?', `<p class="text-sm">« <b>${esc(ancien)}</b> » devient « <b>${esc(nouveau)}</b> ». Pièces encore modifiables qui portent l'ancien nom :</p><ul class="text-sm" style="margin:.4rem 0 0 1.1rem;line-height:1.6">${Object.entries(G).map(([l, n]) => '<li>' + n + ' ' + l + '</li>').join('')}</ul>${F ? `<p class="text-sm" style="color:#b45309">${F} facture(s) ou ticket(s) déjà émis gardent l'ancien nom (une pièce émise ne se modifie pas) ; ils restent quand même visibles dans la fiche du client.</p>` : ''}<div class="flex justify-end gap-2 mt-3"><button type="button" class="btn btn-o" data-a="close">Non, seulement la fiche</button><button type="button" class="btn btn-p" data-a="crnok">Oui, mettre à jour ${T.length} pièce(s)</button></div>`); }
+async function cliRenApply() { if (!CRN) return; const c0 = (D.clients || []).find(c => normS(c.nom) === normS(CRN.nouveau)) || {nom: CRN.nouveau}, T = CRN.T;
+  for (let i = 0; i < T.length; i += 8) await Promise.all(T.slice(i, i + 8).map(([col, x]) => ctx.db.doc(col + '/' + x.id).update({client: typeof x.client === 'string' ? c0.nom : {...(x.client || {}), nom: c0.nom, ...(c0.mf ? {mf: c0.mf} : {}), ...(c0.adresse ? {adresse: c0.adresse} : {})}})));
+  toast(T.length + ' pièce(s) passée(s) au nom « ' + c0.nom + ' »'); CRN = null; closeModal(); render(); }
+document.addEventListener('click', e => { if (e.target.closest('[data-a="crnok"]') && needOn()) wr(cliRenApply); });
 function cliDocs(nom) {
-  const n = normS(nom), same = d => normS((d.client || {}).nom || '') === n;
+  const N = cliNames(nom), same = d => N.has(normS((d.client || {}).nom || ''));
   const F = D.factures.filter(f => same(f) && f.statut !== 'Annulée' && f.source !== 'globale'), T = D.tickets.filter(t => same(t) && t.statut !== 'Annulé');
   return {F, T, DV: D.devis.filter(same), BL: D.livraisons.filter(same), CC: D.cmdclients.filter(same), AV: D.avoirs.filter(same)};
 }
@@ -6217,8 +6233,8 @@ function releveHtml(nom, du, au) {
   <p style="font-size:11px;color:#444;margin-top:14px">Merci de nous signaler toute différence avec votre comptabilité. ${S.rib ? 'Règlement par virement : RIB ' + esc(S.rib) + '.' : ''}</p></div>`;
 }
 function cliFiche(nom) {
-  const c = D.clients.find(x => normS(x.nom) === normS(nom)) || {nom}, X = cliDocs(nom), V = saleLines(() => true).filter(r => normS(r.client) === normS(nom));
-  const ca12 = sumBy(V.filter(r => r.date >= dAdd(ds(), -365)), r => r.ht), caT = sumBy(V, r => r.ht), rec = recouvList().filter(x => normS((x.f.client || {}).nom || '') === normS(nom) && x.reste > 0.0005), du = sumBy(rec, x => x.reste), last = V.map(r => r.date).sort().pop();
+  const CN = cliNames(nom), c = D.clients.find(x => normS(x.nom) === normS(nom)) || {nom}, X = cliDocs(nom), V = saleLines(() => true).filter(r => CN.has(normS(r.client)));
+  const ca12 = sumBy(V.filter(r => r.date >= dAdd(ds(), -365)), r => r.ht), caT = sumBy(V, r => r.ht), rec = recouvList().filter(x => CN.has(normS((x.f.client || {}).nom || '')) && x.reste > 0.0005), du = sumBy(rec, x => x.reste), last = V.map(r => r.date).sort().pop();
   const top = Object.values(V.filter(r => r.aid).reduce((m, r) => { (m[r.aid] = m[r.aid] || {d: r.desig, q: 0, ht: 0}); m[r.aid].q += r.qte; m[r.aid].ht += r.ht; return m; }, {})).sort((a, b) => b.ht - a.ht).slice(0, 8);
   const docs = [...X.DV.map(d => ['Devis', 'dev', d, d.totals.ttc]), ...X.CC.map(d => ['Commande', 'cc', d, (d.totals || {}).ttc || 0]), ...X.BL.map(d => ['BL', 'bl', d, (d.totals || {}).ttc || 0]), ...X.F.map(d => ['Facture', 'fact', d, d.totals.ttc]), ...X.T.map(d => ['Ticket', 'tic', d, d.totals.ttc]), ...X.AV.map(d => ['Avoir', 'av', d, -(d.totals.ttc || 0)])].sort((a, b) => (b[2].date || '').localeCompare(a[2].date || '')).slice(0, 80);
   const y0 = ds().slice(0, 4) + '-01-01';
