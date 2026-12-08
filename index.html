@@ -1162,7 +1162,7 @@ async function submitForm(f) {
 let ED = null;
 function openEditor(kind, pre = {}) {
   const S = cfg();
-  ED = {kind, dvEdit: pre.dvEdit || null, client: {nom: '', mf: '', adresse: '', ...(pre.client || {})}, from: pre.from || null, hint: pre.hint || '', edit: pre.edit || null, motif: '', dossier: pre.dossier || '', vehicule: pre.vehicule || '', chauffeur: pre.chauffeur || '', regId: pre.regId || '',
+  ED = {kind, date: pre.date || '', dvEdit: pre.dvEdit || null, client: {nom: '', mf: '', adresse: '', ...(pre.client || {})}, from: pre.from || null, hint: pre.hint || '', edit: pre.edit || null, motif: '', dossier: pre.dossier || '', vehicule: pre.vehicule || '', chauffeur: pre.chauffeur || '', regId: pre.regId || '',
     lignes: (pre.lignes || (kind === 'TC' ? [{}] : [])).map(l => ({...(pre.dvEdit ? l : {}), id: uid(), aid: l.aid || null, desig: l.desig || '', qte: l.qte ?? 1, pu: l.pu ?? 0, pu0: l.pu, rem: l.rem || 0, tva: l.tva ?? S.tva1, ttc: kind === 'TC' ? ttcU({pu: l.pu ?? 0, tva: l.tva ?? S.tva1, rem: l.rem}) : 0}))};
   drawEditor();
 }
@@ -4516,7 +4516,7 @@ async function updateBL(b, client, lignes, motif, x = {}) {
     const ref = ctx.db.doc('livraisons/' + b.id), s = await ref.get(); if (!s.exists) throw new Error('BL introuvable.');
     const cur = s.data(); if (cur.statut !== 'À facturer') throw new Error('Ce BL est déjà facturé ou annulé : passez par un avoir.');
     await applyStock(cur.lignes, cur.numero, +1); const conf = await applyStock(lignes, cur.numero, -1);
-    await ref.update({client: {...cur.client, ...client}, lignes, totals: calc(lignes, 'DV'), ...x, modifs: [...(cur.modifs || []), {at: new Date().toISOString(), by: ctx.uid || '', motif, avant: {lignes: cur.lignes}}]});
+    await ref.update({client: {...cur.client, ...client}, lignes, totals: calc(lignes, 'DV'), ...x, modifs: [...(cur.modifs || []), {at: new Date().toISOString(), by: ctx.uid || '', motif, avant: {lignes: cur.lignes, ...(x.date && x.date !== cur.date ? {date: cur.date} : {}), ...(client.nom && client.nom !== (cur.client || {}).nom ? {client: (cur.client || {}).nom} : {})}, ...(x.date && x.date !== cur.date ? {dateApres: x.date} : {})}]});
     return {conf};
   });
 }
@@ -4551,11 +4551,13 @@ async function saveBLCC(L, client) {
     }
     if (ED.edit) {
       const motif = (ED.motif || '').trim(); if (!motif) { BUSY = false; return toast('Indiquez le motif (retour, erreur de quantité…).', true); }
-      const r = await updateBL(ED.edit, {nom: client.nom.trim(), mf: client.mf || '', adresse: client.adresse || ''}, L, motif, {vehicule: ED.vehicule || '', chauffeur: ED.chauffeur || '', regId: ED.regId || ''}); BUSY = false; closeModal(); render(); toast('BL modifié, stock ajusté' + (r.conf.length ? ' (conflit de stock signalé)' : '')); return;
+      if (ED.date && ED.date > ds()) { BUSY = false; return toast('La date de livraison ne peut pas être dans le futur.', true); }
+      const r = await updateBL(ED.edit, {nom: client.nom.trim(), mf: client.mf || '', adresse: client.adresse || ''}, L, motif, {vehicule: ED.vehicule || '', chauffeur: ED.chauffeur || '', regId: ED.regId || '', ...(ED.date ? {date: ED.date} : {})}); BUSY = false; closeModal(); render(); toast('BL modifié, stock ajusté' + (r.conf.length ? ' (conflit de stock signalé)' : '')); return;
     }
     const cc = ED.from && ED.from.ccId ? byId(D.cmdclients, ED.from.ccId) : null;
     if (riskStop(client.nom, 'un BL est une livraison sans paiement ; faites une vente au comptant')) { BUSY = false; return; }
-    const r = await createBL(client, L, {opId: uid() + uid(), dossier: ED.dossier || '', activite: edAct(), vehicule: ED.vehicule || '', chauffeur: ED.chauffeur || '', regId: ED.regId || '', ...(cc ? {cmdId: cc.id, cmdNumero: cc.numero} : {})});
+    if (ED.date && ED.date > ds()) { BUSY = false; return toast('La date de livraison ne peut pas être dans le futur.', true); }
+    const r = await createBL(client, L, {opId: uid() + uid(), ...(ED.date && ED.date !== ds() ? {date: ED.date} : {}), dossier: ED.dossier || '', activite: edAct(), vehicule: ED.vehicule || '', chauffeur: ED.chauffeur || '', regId: ED.regId || '', ...(cc ? {cmdId: cc.id, cmdNumero: cc.numero} : {})});
     ensureClient(client); BUSY = false; closeModal(); doneDoc({...r.doc, id: r.id}); toast('BL ' + r.numero + ' créé, stock diminué' + (r.conf && r.conf.length ? ' (stock insuffisant signalé)' : ''));
   } catch (e) { BUSY = false; toast(e.message || 'Enregistrement impossible', true); }
 }
@@ -4652,7 +4654,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, id = b.dataset.id;
   switch (a) {
     case 'blnew': openEditor('BL', {hint: 'Le stock diminue à l\'enregistrement du BL. Les prix servent à la facturation ; ils ne sont pas imprimés sur le BL.'}); break;
-    case 'bledit': { const x = byId(D.livraisons, id); if (x && [BLMAT, BLCH].includes(x.statut)) { toast('BL du matériel remis au technicien : il se met à jour tout seul (réception, bilan, retour).'); break; } if (x) openEditor('BL', {client: x.client, lignes: x.lignes, dossier: x.dossier || '', edit: x, vehicule: x.vehicule, chauffeur: x.chauffeur, regId: x.regId, hint: 'Retour ou correction : diminuez ou supprimez les quantités retournées. Le stock est ajusté de la différence.'}); break; }
+    case 'bledit': { const x = byId(D.livraisons, id); if (x && [BLMAT, BLCH].includes(x.statut)) { toast('BL du matériel remis au technicien : il se met à jour tout seul (réception, bilan, retour).'); break; } if (x) openEditor('BL', {client: x.client, lignes: x.lignes, dossier: x.dossier || '', date: x.date || '', edit: x, vehicule: x.vehicule, chauffeur: x.chauffeur, regId: x.regId, hint: 'Retour ou correction : diminuez ou supprimez les quantités retournées. Le stock est ajusté de la différence.'}); break; }
     case 'blcancel': { const x0 = byId(D.livraisons, id); if (x0 && [BLMAT, BLCH].includes(x0.statut)) { toast('BL du matériel remis au technicien : il ne s\'annule pas à la main (le stock est géré par la liste de matériel).', true); break; } if (!arm(b, 'Annuler le BL ?')) return; const x = byId(D.livraisons, id); if (x) wr(async () => { await cancelBL(x); toast('BL annulé, stock remis'); }); break; }
     case 'blshow': { const x = byId(D.livraisons, id); if (x) showDoc(x); break; }
     case 'blinvFT': invoiceBLs('FT'); break;
@@ -4761,7 +4763,8 @@ const regOpts = (sel, cl) => `<option value="">— Aucun —</option>` + regOpen
 function regCartSel() { if (!D.regroupements) return ''; return `<div class="px-4 pb-2"><label class="lb" for="cart-reg">Regroupement (facture unique en fin de période)</label>${regQuick('cart', CART.reg)}</div>`; }
 function blXFields() {
   const veh = [...new Set(D.livraisons.map(b => b.vehicule).filter(Boolean))], chf = [...new Set(D.livraisons.map(b => b.chauffeur).filter(Boolean))];
-  return `<div><label class="lb" for="ed-veh">Véhicule</label><input id="ed-veh" class="in" list="dl-veh" data-edx="vehicule" value="${esc(ED.vehicule || '')}" placeholder="Ex. Partner 123 TU 4567"><datalist id="dl-veh">${veh.map(v => `<option value="${esc(v)}">`).join('')}</datalist></div>
+  return `<div><label class="lb" for="ed-bldate">Date de livraison</label><input id="ed-bldate" class="in" type="date" data-edx="date" max="${ds()}" value="${esc(ED.date || ds())}"></div><div></div>
+    <div><label class="lb" for="ed-veh">Véhicule</label><input id="ed-veh" class="in" list="dl-veh" data-edx="vehicule" value="${esc(ED.vehicule || '')}" placeholder="Ex. Partner 123 TU 4567"><datalist id="dl-veh">${veh.map(v => `<option value="${esc(v)}">`).join('')}</datalist></div>
     <div><label class="lb" for="ed-chf">Chauffeur</label><input id="ed-chf" class="in" list="dl-chf" data-edx="chauffeur" value="${esc(ED.chauffeur || '')}"><datalist id="dl-chf">${chf.map(v => `<option value="${esc(v)}">`).join('')}</datalist></div>
     <div style="grid-column:1/-1"><label class="lb" for="ed-reg">Regroupement (facture unique en fin de période)</label>${regQuick('bl', ED.regId)}</div>`;
 }
