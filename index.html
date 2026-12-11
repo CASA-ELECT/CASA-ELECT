@@ -1606,6 +1606,9 @@ function vIO() {
 
 /* ================= 2B : espace technico-commercial ================= */
 const dd = (a, b) => Math.round((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 864e5);
+/* (11/12, remarque 118) BL daté dans le futur : jusqu'à BLFUT jours (BL de route avec escale), confirmé par un deuxième clic ; la sortie de stock reste au jour réel */
+const BLFUT = 7, blFutMax = () => addD(ds(), BLFUT);
+function blFutChk(dt, ok) { if (!dt || dt <= ds()) return ''; if (dt > blFutMax()) return 'La date de livraison ne peut pas dépasser ' + BLFUT + ' jours après aujourd\'hui (' + fdate(blFutMax()) + ').'; return ok ? '' : '?'; }
 const addD = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 const DOSF = {k: 'dossier', l: 'Dossier / chantier (facultatif)', t: 'select', o: () => dosListWith(PF_CUR), d: '', w: 1};
 let PF_CUR = '';
@@ -2621,7 +2624,7 @@ async function blChantierMaj(p, lignes) { if (p.kind !== 'chantier' || !p.blId) 
   await ctx.db.doc('livraisons/' + p.blId).update({lignes: nl, totals: calc(nl, 'DV'), modifs: [...(x.modifs || []), {at: new Date().toISOString(), by: ctx.uid || '', motif: 'Retour confirmé au magasin : BL mis à jour (utilisé / resté sur le chantier)'}]}); }
 /* imprimer le BL pour la route : chauffeur et véhicule */
 function blRouteOpen(ppId) { const p = byId(D.prepas, ppId), r = p && p.blRoute; if (!r) return; const x = byId(D.livraisons, r.id) || {}, veh = [...new Set([...(D.livraisons || []).map(b => b.vehicule), ...(D.prepas || []).map(q => q.blRoute && q.blRoute.vehicule)].filter(Boolean))], chf = [...new Set([...(D.livraisons || []).map(b => b.chauffeur), ...(D.prepas || []).map(q => q.blRoute && q.blRoute.chauffeur)].filter(Boolean))];
-  showModal('BL ' + r.numero + ' · pour la route', `<div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"><div><label class="lb" for="blr-ch">Chauffeur</label><input class="in" id="blr-ch" list="blr-dlc" value="${esc(r.chauffeur || x.chauffeur || nameOf(p.by) || '')}"><datalist id="blr-dlc">${chf.map(v => `<option value="${esc(v)}">`).join('')}</datalist></div><div><label class="lb" for="blr-v">Matricule du véhicule</label><input class="in" id="blr-v" list="blr-dlv" value="${esc(r.vehicule || x.vehicule || '')}" placeholder="Ex. 123 TU 4567"><datalist id="blr-dlv">${veh.map(v => `<option value="${esc(v)}">`).join('')}</datalist></div></div>
+  showModal('BL ' + r.numero + ' · pour la route', `<div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"><div><label class="lb" for="blr-ch">Chauffeur</label><input class="in" id="blr-ch" list="blr-dlc" value="${esc(r.chauffeur || x.chauffeur || nameOf(p.by) || '')}"><datalist id="blr-dlc">${chf.map(v => `<option value="${esc(v)}">`).join('')}</datalist></div><div><label class="lb" for="blr-v">Matricule du véhicule</label><input class="in" id="blr-v" list="blr-dlv" value="${esc(r.vehicule || x.vehicule || '')}" placeholder="Ex. 123 TU 4567"><datalist id="blr-dlv">${veh.map(v => `<option value="${esc(v)}">`).join('')}</datalist></div><div><label class="lb" for="blr-d">Date du BL</label><input class="in" type="date" id="blr-d" max="${blFutMax()}" value="${esc(x.date || r.date || ds())}"><div class="text-xs text-mute">Escale prévue : mettez la date du départ final (${BLFUT} jours au plus).</div></div></div>
     <div class="flex justify-end gap-2" style="margin-top:.8rem"><button type="button" class="btn btn-o" data-a="close">Fermer</button><button type="button" class="btn btn-p" data-a="blrok" data-id="${p.id}">${ic('down')}Imprimer le BL</button></div>`); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, d = chById(CHX), id = b.dataset.id || '';
   const H = {
@@ -2639,8 +2642,9 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
       PRP = {id: '', kind: 'chantier', ivId: '', dossier: dd.numero, ref: 'Chantier ' + dd.numero, client: (dd.client || {}).nom || '', lignes: lines, hors: '', note: 'Préparée d\'après le chiffrage', compl: true, pour: dd.resp || ''}; ppDraw(); },
     blroute: () => blRouteOpen(b.dataset.id),
     blrok: () => { const p = byId(D.prepas, b.dataset.id), r = p && p.blRoute; if (!r) return; const ch = (($('#blr-ch') || {}).value || '').trim(), v = (($('#blr-v') || {}).value || '').trim(); if (!ch || !v) { toast('Indiquez le chauffeur et le matricule du véhicule.', true); return; }
-      const x = byId(D.livraisons, r.id), doc = x ? {...x} : {type: 'BL', numero: r.numero, date: r.date || ds(), client: r.client || ppClient(p), lignes: (r.lignes || []).map(l => ({...l, pu: 0, tva: 19})), totals: {ht: 0, tva: 0, ttc: 0, by: []}, dossier: p.dossier || ''};
-      ctx.db.doc('prepas/' + p.id).update({blRoute: {...r, chauffeur: ch, vehicule: v}}).catch(() => {}); if (x) ctx.db.doc('livraisons/' + x.id).update({chauffeur: ch, vehicule: v}).catch(() => {}); closeModal(); pdfDoc({...doc, chauffeur: ch, vehicule: v}); }};
+      const x0 = byId(D.livraisons, r.id), d0 = (x0 && x0.date) || r.date || ds(), dt = (($('#blr-d') || {}).value || '') || d0, m = blFutChk(dt, true); if (m) { toast(m, true); return; } if (dt > ds() && dt !== d0 && !arm(b, 'Date future (' + fdate(dt) + ') : confirmer ?')) return;
+      const x = x0 ? {...x0, date: dt} : null, doc = x ? {...x} : {type: 'BL', numero: r.numero, date: r.date || ds(), client: r.client || ppClient(p), lignes: (r.lignes || []).map(l => ({...l, pu: 0, tva: 19})), totals: {ht: 0, tva: 0, ttc: 0, by: []}, dossier: p.dossier || ''}; doc.date = dt;
+      ctx.db.doc('prepas/' + p.id).update({blRoute: {...r, chauffeur: ch, vehicule: v, date: dt}}).catch(() => {}); if (x0) ctx.db.doc('livraisons/' + x0.id).update({chauffeur: ch, vehicule: v, ...(dt !== d0 ? {date: dt, ...(x0.dateCreation ? {} : {dateCreation: (x0.at || '').slice(0, 10) || d0}), modifs: [...(x0.modifs || []), {at: new Date().toISOString(), by: ctx.uid || '', motif: 'Date du BL de route' + (dt > ds() ? ' (escale)' : ''), avant: {date: d0}, dateApres: dt}]} : {})}).catch(() => {}); closeModal(); pdfDoc({...doc, chauffeur: ch, vehicule: v}); }};
   if (H[a]) { e.preventDefault(); e.stopPropagation(); H[a](); } }, true);
 
 const CHTABS = [['plan', 'Planning'], ['bord', 'Bordereau'], ['equipe', 'Équipe'], ['journal', 'Journal'], ['mat', 'Matériel'], ['sit', 'Situations'], ['recep', 'Réception']];
@@ -4574,13 +4578,13 @@ async function saveBLCC(L, client) {
     }
     if (ED.edit) {
       const motif = (ED.motif || '').trim(); if (!motif) { BUSY = false; return toast('Indiquez le motif (retour, erreur de quantité…).', true); }
-      if (ED.date && ED.date > ds()) { BUSY = false; return toast('La date de livraison ne peut pas être dans le futur.', true); }
+      { const m = blFutChk(ED.date, ED.futOk === ED.date || ED.date === (ED.edit || {}).date); if (m) { BUSY = false; if (m === '?') { ED.futOk = ED.date; return toast('Date dans le futur (' + fdate(ED.date) + ') : BL de route avec escale ? Cliquez encore sur « Enregistrer » pour confirmer.', true); } return toast(m, true); } }
       const r = await updateBL(ED.edit, {nom: client.nom.trim(), mf: client.mf || '', adresse: client.adresse || ''}, L, motif, {vehicule: ED.vehicule || '', chauffeur: ED.chauffeur || '', regId: ED.regId || '', livreA: ED.livreA && ED.livreA.nom ? ED.livreA : null, ...(ED.date ? {date: ED.date} : {})}); BUSY = false; closeModal(); render(); toast('BL modifié, stock ajusté' + (r.conf.length ? ' (conflit de stock signalé)' : '')); return;
     }
     const cc = ED.from && ED.from.ccId ? byId(D.cmdclients, ED.from.ccId) : null;
     if (riskStop(client.nom, 'un BL est une livraison sans paiement ; faites une vente au comptant')) { BUSY = false; return; }
-    if (ED.date && ED.date > ds()) { BUSY = false; return toast('La date de livraison ne peut pas être dans le futur.', true); }
-    const r = await createBL(client, L, {opId: uid() + uid(), ...(ED.livreA && ED.livreA.nom ? {livreA: ED.livreA} : {}), ...(ED.date && ED.date !== ds() ? {date: ED.date} : {}), dossier: ED.dossier || '', activite: edAct(), vehicule: ED.vehicule || '', chauffeur: ED.chauffeur || '', regId: ED.regId || '', ...(cc ? {cmdId: cc.id, cmdNumero: cc.numero} : {})});
+    { const m = blFutChk(ED.date, ED.futOk === ED.date); if (m) { BUSY = false; if (m === '?') { ED.futOk = ED.date; return toast('Date dans le futur (' + fdate(ED.date) + ') : BL de route avec escale ? Cliquez encore sur « Créer le BL » pour confirmer.', true); } return toast(m, true); } }
+    const r = await createBL(client, L, {opId: uid() + uid(), ...(ED.livreA && ED.livreA.nom ? {livreA: ED.livreA} : {}), ...(ED.date && ED.date !== ds() ? {date: ED.date, dateCreation: ds()} : {}), dossier: ED.dossier || '', activite: edAct(), vehicule: ED.vehicule || '', chauffeur: ED.chauffeur || '', regId: ED.regId || '', ...(cc ? {cmdId: cc.id, cmdNumero: cc.numero} : {})});
     ensureClient(client); BUSY = false; closeModal(); doneDoc({...r.doc, id: r.id}); toast('BL ' + r.numero + ' créé, stock diminué' + (r.conf && r.conf.length ? ' (stock insuffisant signalé)' : ''));
   } catch (e) { BUSY = false; toast(e.message || 'Enregistrement impossible', true); }
 }
@@ -4786,7 +4790,7 @@ const regOpts = (sel, cl) => `<option value="">— Aucun —</option>` + regOpen
 function regCartSel() { if (!D.regroupements) return ''; return `<div class="px-4 pb-2"><label class="lb" for="cart-reg">Regroupement (facture unique en fin de période)</label>${regQuick('cart', CART.reg)}</div>`; }
 function blXFields() {
   const veh = [...new Set(D.livraisons.map(b => b.vehicule).filter(Boolean))], chf = [...new Set(D.livraisons.map(b => b.chauffeur).filter(Boolean))];
-  return `<div><label class="lb" for="ed-bldate">Date de livraison</label><input id="ed-bldate" class="in" type="date" data-edx="date" max="${ds()}" value="${esc(ED.date || ds())}"></div><div></div>
+  return `<div><label class="lb" for="ed-bldate">Date de livraison</label><input id="ed-bldate" class="in" type="date" data-edx="date" max="${blFutMax()}" value="${esc(ED.date || ds())}"></div><div></div>
     <div><label class="lb" for="ed-veh">Véhicule</label><input id="ed-veh" class="in" list="dl-veh" data-edx="vehicule" value="${esc(ED.vehicule || '')}" placeholder="Ex. Partner 123 TU 4567"><datalist id="dl-veh">${veh.map(v => `<option value="${esc(v)}">`).join('')}</datalist></div>
     <div><label class="lb" for="ed-chf">Chauffeur</label><input id="ed-chf" class="in" list="dl-chf" data-edx="chauffeur" value="${esc(ED.chauffeur || '')}"><datalist id="dl-chf">${chf.map(v => `<option value="${esc(v)}">`).join('')}</datalist></div>
     <div style="grid-column:1/-1"><label class="lb" for="ed-reg">Regroupement (facture unique en fin de période)</label>${regQuick('bl', ED.regId)}</div>
