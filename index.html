@@ -346,26 +346,27 @@ async function already(col, opId) {
   return s.empty ? null : {id: s.docs[0].id, numero: s.docs[0].data().numero, conf: [], doc: s.docs[0].data(), dup: true};
 }
 let NO_RPC = false;
+/* (11/12) barre « Enregistrement en cours » : une pièce de nombreux articles prend quelques secondes, l'attente ne doit plus être silencieuse */
+let SVHOLD = false;
+function svBar(n, t, msg) { let b = document.getElementById('svbar'); if (n < 0) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'svbar'; b.setAttribute('role', 'status'); b.style.cssText = 'position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:99999;background:#0f2a4a;color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.3);font-size:14px;min-width:260px;max-width:92vw;text-align:center'; document.body.appendChild(b); }
+  const pc = t ? Math.round(n / t * 100) : 0; b.innerHTML = '<div>⏳ ' + esc(msg || 'Enregistrement en cours') + (t ? ' · ' + n + ' / ' + t + ' articles' : '…') + '</div>' + (t ? '<div style="height:5px;background:rgba(255,255,255,.25);border-radius:3px;margin-top:6px;overflow:hidden"><div style="height:100%;width:' + pc + '%;background:#f97316;transition:width .2s"></div></div>' : '') + '<div style="font-size:12px;opacity:.8;margin-top:4px">Ne fermez pas la page</div>'; }
 async function applyStock(lignes, numero, sign = -1) {
-  const out = [];
-  for (const l of lignes) {
-    if (!l.aid) continue;
-    const q = +l.qte || 0; let st, ns, nm = '', rf = '';
+  /* une opération par article (lignes du même article additionnées), 8 articles en parallèle : 70 articles ≈ 2 s au lieu de 15 */
+  const G = new Map(); for (const l of lignes || []) { if (!l.aid) continue; const q = +l.qte || 0; G.set(l.aid, r3((G.get(l.aid) || 0) + q)); }
+  const A = [...G.entries()], t = A.length, big = t >= 8; let n = 0; if (big) svBar(0, t);
+  const one = async ([aid, q]) => { let st, ns, nm = '', rf = '', viaRpc = false;
     /* tout article peut être vendu à stock zéro : le stock devient négatif (vendu avant d'être reçu), la réception le ramène à zéro */
-    let viaRpc = false;
     if (window.CASA_SB && !NO_RPC) { /* version en ligne : le stock est calculé dans la base, en une seule opération (remarque 23) */
-      const {data, error} = await window.CASA_SB.rpc('stock_maj', {p_aid: l.aid, p_delta: r3(sign * q)});
+      const {data, error} = await window.CASA_SB.rpc('stock_maj', {p_aid: aid, p_delta: r3(sign * q)});
       if (error && (error.code === 'PGRST202' || /stock_maj|function/i.test(error.message || ''))) NO_RPC = true; /* script SQL 3 pas encore installé */
-      else if (error) throw error; else { if (!data) continue; viaRpc = true; st = +data.avant; ns = +data.apres; nm = data.nom || ''; rf = data.ref || ''; }
+      else if (error) throw error; else { if (!data) return; viaRpc = true; st = +data.avant; ns = +data.apres; nm = data.nom || ''; rf = data.ref || ''; }
     }
-    if (!viaRpc) { const ref = ctx.db.doc('articles/' + l.aid), s = await ref.get(); if (!s.exists) continue; st = +s.data().stock || 0; ns = r3(st + sign * q); nm = s.data().nom || ''; rf = s.data().ref || ''; await ref.update({stock: ns}); }
-    try { await ctx.db.doc('mouvements/' + uid() + uid()).set({aid: l.aid, nom: nm, ref: rf, qte: r3(sign * q), avant: st, apres: ns, numero: numero || '', date: ds(), at: new Date().toISOString(), by: ctx.uid || ''}); } catch (e) {}
-    if (false) {
-      const c = {numero, article: s.data().nom, demande: q, dispo: st, date: ds()};
-      await ctx.db.collection('conflicts').add(c); out.push(c);
-    }
-  }
-  return out;
+    if (!viaRpc) { const ref = ctx.db.doc('articles/' + aid), s = await ref.get(); if (!s.exists) return; st = +s.data().stock || 0; ns = r3(st + sign * q); nm = s.data().nom || ''; rf = s.data().ref || ''; await ref.update({stock: ns}); }
+    try { await ctx.db.doc('mouvements/' + uid() + uid()).set({aid, nom: nm, ref: rf, qte: r3(sign * q), avant: st, apres: ns, numero: numero || '', date: ds(), at: new Date().toISOString(), by: ctx.uid || ''}); } catch (e) {} };
+  try { for (let i = 0; i < t; i += 8) { await Promise.all(A.slice(i, i + 8).map(async x => { await one(x); n++; if (big) svBar(n, t); })); } }
+  finally { if (big) { if (SVHOLD) svBar(0, 0); else svBar(-1); } }
+  return [];
 }
 /* coût de revient figé sur chaque ligne au moment de la vente (CMP du jour) */
 const frz = L => (L || []).map(l => l.aid && l.pr == null ? {...l, pr: +((D.articles.find(a => a.id === l.aid) || {}).pa) || 0} : l);
@@ -8348,7 +8349,7 @@ document.addEventListener('click', e => {
     case 'saveparams': saveParams(); break;
     case 'edadd': ED.lignes.push({id: uid(), aid: null, desig: '', qte: 1, pu: 0, tva: cfg().tva1}); drawEditor(); break;
     case 'edrm': ED.lignes.splice(+d.i, 1); if (!ED.lignes.length) ED.lignes.push({id: uid(), aid: null, desig: '', qte: 1, pu: 0, tva: cfg().tva1}); drawEditor(); break;
-    case 'edsave': edSave(); break;
+    case 'edsave': { if (BUSY) break; SVHOLD = true; svBar(0, 0); Promise.resolve().then(edSave).catch(() => {}).finally(() => { SVHOLD = false; svBar(-1); }); break; }
   }
 });
 document.addEventListener('change', e => {
