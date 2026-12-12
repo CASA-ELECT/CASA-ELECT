@@ -4750,11 +4750,15 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a^="
   else if (a === 'rlbfin') { rlbSave(); return rlbFinish(); }
   rlbSave(); rlbDraw(); });
 /* ---------- Achat direct (sans bon de commande) ---------- */
-const DPAY = ['Facture à saisir plus tard', 'À payer (crédit fournisseur)', 'Payé en espèces', 'Payé par chèque', 'Payé par virement', 'Payé par carte'];
-const DPM = {'Payé en espèces': 'Espèces', 'Payé par chèque': 'Chèque', 'Payé par virement': 'Virement', 'Payé par carte': 'Carte'};
+const DPAY = ['Facture à saisir plus tard', 'À payer (crédit fournisseur)', 'Payé en espèces', 'Payé par chèque', 'Payé par traite', 'Payé par virement', 'Payé par carte'];
+const DPM = {'Payé en espèces': 'Espèces', 'Payé par chèque': 'Chèque', 'Payé par traite': 'Traite', 'Payé par virement': 'Virement', 'Payé par carte': 'Carte'};
+/* (12/12) n°, échéance et compte pour un achat payé par chèque, traite, virement ou carte */
+const dpEch = () => { const f = fournByNom((CE && CE.partie) || '') || {}; return +f.delai > 0 ? dAdd(ds(), +f.delai) : ds(); };
+const dpxHtml = () => { const m = DPM[CE.pay]; if (!m || m === 'Espèces') return ''; if (CE.payEch == null) CE.payEch = m === 'Traite' ? dpEch() : ds(); if (CE.payCpt == null) CE.payCpt = defCompte() || '';
+  return `<div><label class="lb" for="ce-pref">N° ${m === 'Traite' ? 'de la traite' : m === 'Chèque' ? 'du chèque' : 'du virement / de l\'opération'}</label><input id="ce-pref" class="in" data-ce="payRef" value="${esc(CE.payRef || '')}"></div>${['Traite', 'Chèque'].includes(m) ? `<div><label class="lb" for="ce-pech">Échéance${m === 'Traite' ? ' de la traite' : ''}</label><input id="ce-pech" class="in" type="date" data-ce="payEch" value="${esc(CE.payEch || ds())}"></div>` : ''}<div><label class="lb" for="ce-pcpt">Compte bancaire</label><select id="ce-pcpt" class="in" data-ce="payCpt">${comptes().map(c => `<option value="${c.id}"${c.id === CE.payCpt ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}</select></div>`; };
 function directFields() {
   return `<div><label class="lb" for="ce-blf">N° BL ou facture du fournisseur</label><input id="ce-blf" class="in" data-ce="blf" value="${esc(CE.blf || '')}"></div>
-    <div><label class="lb" for="ce-pay">Règlement</label><select id="ce-pay" class="in" data-ce="pay">${(ctx.admin ? DPAY : DPAY.slice(0, 1)).map(x => `<option${x === CE.pay ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
+    <div><label class="lb" for="ce-pay">Règlement</label><select id="ce-pay" class="in" data-ce="pay">${(ctx.admin ? DPAY : DPAY.slice(0, 1)).map(x => `<option${x === CE.pay ? ' selected' : ''}>${x}</option>`).join('')}</select></div><div id="ce-payx" style="display:contents">${dpxHtml()}</div>
     <div class="hint" style="align-self:end">Le prix d'achat des articles est recalculé au coût moyen pondéré.</div>`;
 }
 const openDirect = () => openCmd(null, {direct: true, categorie: 'Fournisseur', pay: DPAY[0], upPa: 'Oui', blf: ''});
@@ -4771,14 +4775,15 @@ async function saveDirect(L) {
     const fo = await ensureFourn(four.nom, four.mf, four.adresse);
     if (ctx.admin && CE.pay && CE.pay !== DPAY[0]) {
       const f = fo || {}, fid = 'ff' + uid() + uid(), ttc = r3(t.ttc);
-      await ctx.db.doc('facfourn/' + fid).set({fournId: f.id || '', fournisseur: four.nom, numero: CE.blf || brn, date: ds(), ht: r3(t.ht), tva: r3(ttc - t.ht), ventil: (t.by || []).filter(b => b.base > 0).map(b => ({rate: b.rate, ht: r3(b.base), tva: r3(b.tva)})), ...Object.fromEntries((t.by || []).filter(b => [19, 7, 13, 0].includes(+b.rate)).map(b => ['ht' + b.rate, r3(b.base)])), timbre: 0, ttc, echeance: DPM[CE.pay] ? ds() : dAdd(ds(), +f.delai || 30), brs: brn, dossier: CE.dossier || '', statut: 'Enregistrée', ...stamp()});
-      if (DPM[CE.pay]) { const rs = (f.rs !== 'Exonéré' && rsTaux() > 0 && ttc >= rsSeuil() - 0.0005) ? rsOf(ttc) : 0; await ctx.db.doc('reglfourn/' + uid()).set({factureId: fid, numero: CE.blf || brn, fournisseur: four.nom, fournId: f.id || '', mfFournisseur: f.mf || four.mf || '', montant: r3(ttc - rs), retenue: rs, tauxRS: rs > 0 ? rsTaux() : 0, date: ds(), mode: DPM[CE.pay], ref: '', ...(rs > 0 ? {tej: 'À déclarer'} : {}), ...stamp()}); }
+      await ctx.db.doc('facfourn/' + fid).set({fournId: f.id || '', fournisseur: four.nom, numero: CE.blf || brn, date: ds(), ht: r3(t.ht), tva: r3(ttc - t.ht), ventil: (t.by || []).filter(b => b.base > 0).map(b => ({rate: b.rate, ht: r3(b.base), tva: r3(b.tva)})), ...Object.fromEntries((t.by || []).filter(b => [19, 7, 13, 0].includes(+b.rate)).map(b => ['ht' + b.rate, r3(b.base)])), timbre: 0, ttc, echeance: DPM[CE.pay] ? (['Traite', 'Chèque'].includes(DPM[CE.pay]) ? (CE.payEch || ds()) : ds()) : dAdd(ds(), +f.delai || 30), brs: brn, dossier: CE.dossier || '', statut: 'Enregistrée', ...stamp()});
+      if (DPM[CE.pay]) { const rs = (f.rs !== 'Exonéré' && rsTaux() > 0 && ttc >= rsSeuil() - 0.0005) ? rsOf(ttc) : 0; await ctx.db.doc('reglfourn/' + uid()).set({factureId: fid, numero: CE.blf || brn, fournisseur: four.nom, fournId: f.id || '', mfFournisseur: f.mf || four.mf || '', montant: r3(ttc - rs), retenue: rs, tauxRS: rs > 0 ? rsTaux() : 0, date: ds(), mode: DPM[CE.pay], ref: (CE.payRef || '').trim(), compte: DPM[CE.pay] === 'Espèces' ? '' : (CE.payCpt || defCompte() || ''), echeance: ['Traite', 'Chèque'].includes(DPM[CE.pay]) ? (CE.payEch || ds()) : '', ...(rs > 0 ? {tej: 'À déclarer'} : {}), ...stamp()}); }
     }
     if (CE.besoinId && CE.besLines) { try { await besAfterDirect(CE.besoinId, CE.besLines, four.nom, brn, L); } catch (e) {} }
     BUSY = false; closeModal(); render(); toast('Achat direct ' + brn + ' enregistré, stock mis à jour');
   } catch (e) { BUSY = false; toast(e.message || 'Enregistrement impossible', true); }
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="brdirect"]'); if (b) openDirect(); });
+document.addEventListener('change', e => { if (e.target.id !== 'ce-pay' || !CE) return; CE.pay = e.target.value; CE.payEch = null; const x = $('#ce-payx'); if (x) x.innerHTML = dpxHtml(); });
 
 /* ================= Étape 6 : commandes clients, bons de livraison, facturation de BL ================= */
 const lkey = l => l.aid || ('t:' + normS(l.desig || ''));
