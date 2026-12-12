@@ -7759,9 +7759,10 @@ function droitsDb(lv, sens) {
   const out = {}; DROLES.forEach(r => { const o = {}, set = (c, n) => { o[c] = Math.max(o[c] || 0, n); };
     MODULES.forEach(m => { if (MOD_FIXE.includes(m.id)) return; const n = lv[r] && lv[r][m.id] != null ? +lv[r][m.id] : lvDef(r, m); (MODCOLS[m.id] || []).forEach(c => set(c, n)); });
     Object.values(MODCOLS).flat().forEach(c => { if (!(c in o)) o[c] = 0; }); CORE_READ.forEach(c => set(c, 1));
-    if (!(sens[r] && sens[r].caisse)) { o.caisse = Math.min(o.caisse || 0, 0); o.clotures = Math.min(o.clotures || 0, 0); }
-    if (!(sens[r] && sens[r].salaires)) ['rh'].forEach(c => { o[c] = 0; });
-    o.couts = (sens[r] && sens[r].pa) ? Math.max(1, o.articles >= 2 ? 2 : 1) : 0;
+    const sv = k => sens[r] && sens[r][k] != null ? !!sens[r][k] : (k === 'pa' ? r === 'commercial' : false); /* (12/12) mêmes valeurs par défaut que l'écran : le technico-commercial voit les prix d'achat tant que rien n'est enregistré */
+    if (!sv('caisse')) { o.caisse = Math.min(o.caisse || 0, 0); o.clotures = Math.min(o.clotures || 0, 0); }
+    if (!sv('salaires')) ['rh'].forEach(c => { o[c] = 0; });
+    o.couts = sv('pa') ? Math.max(1, o.articles >= 2 ? 2 : 1) : 0;
     /* une vente modifie le stock (fonction de la base), le journal et les mouvements : collections techniques non bloquées */
     out[r] = o; });
   return out;
@@ -7777,9 +7778,9 @@ function vDroits() {
     tbl(`<th>Informations sensibles</th>${DROLES.map(r => `<th>${esc(ROLES[r])}</th>`).join('')}`, sens, 700) + '<div style="height:.75rem"></div>' +
     tbl(`<th>Menu</th>${DROLES.map(r => `<th>${esc(ROLES[r])}</th>`).join('')}`, rows, 760);
 }
-const DRV = 79; /* à augmenter quand MODCOLS change : les droits enregistrés sont republiés dans la base à l'ouverture par l'administrateur */
-let DRVOK = false; setInterval(() => { try { if (DRVOK || !ctx.ready || OFF || !ctx.admin || !ctx.db || !D.settings) return; DRVOK = true; const c = droitsCfg(); if (!c || !c.le || c.v === DRV) return;
-  const lv = c.lv || {}, sens = c.sens || {}; ctx.db.doc('settings/droitsdb').set({roles: droitsDb(lv, sens), le: new Date().toISOString()}).then(() => ctx.db.doc('settings/company').update({droits: {...c, v: DRV}})).catch(() => {}); } catch (e) {} }, 5000);
+const DRV = 80; /* à augmenter quand MODCOLS change : les droits enregistrés sont republiés dans la base à l'ouverture par l'administrateur */
+let DRVOK = false; setInterval(() => { try { if (DRVOK || !ctx.ready || OFF || !ctx.admin || !ctx.db || !D.settings) return; DRVOK = true; const c = droitsCfg() || {}; if (c.v === DRV) return;
+  const lv = c.lv || {}, sens = c.sens || {}; ctx.db.doc('settings/droitsdb').set({roles: droitsDb(lv, sens), le: new Date().toISOString()}).then(() => ctx.db.doc('settings/company').update({droits: {...c, lv, sens, v: DRV}})).catch(() => {}); } catch (e) {} }, 5000);
 async function droitsSave(reset) {
   const lv = {}, sens = {};
   if (!reset) { const M = MODULES.filter(m => !MOD_FIXE.includes(m.id) && m.id !== 'droits'); DROLES.forEach(r => { lv[r] = {}; M.forEach(m => { lv[r][m.id] = lvOf(r, m, true); }); sens[r] = {}; SENS.forEach(([k]) => { sens[r][k] = sensOf(r, k, true); }); }); }
@@ -7810,14 +7811,14 @@ function wrapDb(db) {
   return W;
 }
 /* Abonnements selon les droits : couts pour les profils autorisés ; collections réservées si un droit est donné */
-let XSUBS = new Set();
+let XSUBS = new Set(), CRETRY = 0;
 function extraSubs() {
   if (!ctx.db || !ctx.ready) return; const want = [];
   if (ctx.admin || myRoles().some(r => sensOf(r, 'pa'))) want.push(['couts', 'couts']);
   if (!ctx.admin) { const adm = [['depenses', 'depenses'], ['facfourn', 'facfourn'], ['reglfourn', 'reglfourn'], ['caisse', 'caisse'], ['avoirsfourn', 'avoirsfourn'], ['clotures', 'clotures'], ['contactsadm', 'contactsadm'], ['retoursfourn', 'retoursfourn'], ['rhformations', 'formations'], ['rhrecrut', 'recrut']];
     const has = c => Object.keys(MODCOLS).some(id => (MODCOLS[id] || []).includes(c) && modLv(id) >= 1); adm.forEach(x => { if (has(x[0])) want.push(x); });
     if (modLv('rh') >= 1 && myRoles().some(r => sensOf(r, 'salaires'))) ['pointages', 'demandes', 'rh'].forEach(c => { if (!XSUBS.has(c)) { XSUBS.add(c); ctx.db.collection(c).onSnapshot(s => { D[c] = {}; s.docs.forEach(d => { D[c][d.id] = d.data(); }); rq(); }, () => {}); } }); }
-  want.forEach(([c, k]) => { if (XSUBS.has(c)) return; XSUBS.add(c); ctx.db.collection(c).onSnapshot(s => { if (c === 'couts') { COUTS = {}; s.docs.forEach(d => { COUTS[d.id] = d.data(); }); mergeCouts(); } else D[k] = s.docs.map(d => ({id: d.id, ...d.data()})); rq(); }, () => {}); });
+  want.forEach(([c, k]) => { if (XSUBS.has(c)) return; XSUBS.add(c); ctx.db.collection(c).onSnapshot(s => { if (c === 'couts') { COUTS = {}; s.docs.forEach(d => { COUTS[d.id] = d.data(); }); mergeCouts(); if (!s.docs.length && (D.articles || []).length && !ctx.admin && (CRETRY = (CRETRY || 0) + 1) <= 20) setTimeout(() => XSUBS.delete('couts'), 45000); } else D[k] = s.docs.map(d => ({id: d.id, ...d.data()})); rq(); }, () => {}); });
 }
 setInterval(() => { try { extraSubs(); } catch (e) {} }, 3000);
 /* Migration unique : les prix d'achat déjà enregistrés dans les articles passent dans « couts » (version en ligne) */
