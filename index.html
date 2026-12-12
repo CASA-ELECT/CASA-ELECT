@@ -1789,6 +1789,7 @@ function openRecep(c) {
     <label class="chk"><input type="radio" name="rc-rel" value="attente">Les laisser en attente sur cette commande</label>
     <label class="chk"><input type="radio" name="rc-rel" value="abandon">Les abandonner (le fournisseur ne les livrera pas)</label></fieldset>
   ${rxBlock()}
+  ${ctx.admin ? `<div class="flex flex-wrap gap-3" style="margin-top:.6rem"><div><label class="lb" for="rc-pay">Règlement</label><select id="rc-pay" class="in" style="width:auto">${DPAY.map(x => `<option>${x}</option>`).join('')}</select></div><div id="rc-payx" class="flex flex-wrap gap-3"></div></div>` : ''}
   <div class="hint" style="margin-top:.6rem">Le prix d'achat des articles est recalculé au coût moyen pondéré avec les prix de cette réception.</div>
   <div class="flex justify-end gap-2 pt-3"><button type="button" class="btn btn-o" data-a="close">Annuler</button><button type="button" class="btn btn-p" data-a="cmdrecok">Valider la réception</button></div>`, true);
 }
@@ -1810,7 +1811,9 @@ async function doRecep() {
   const blF = (($('#rc-bl') || {}).value || '').trim(), blMv = (($('#rc-blm') || {}).value || '').trim(), blM = blMv === '' ? null : {v: r3(parseFloat(blMv.replace(',', '.')) || 0), type: ($('#rc-blt') || {}).value || 'ttc'}; let brn = '', reln = '';
   const relMode = (document.querySelector('input[name="rc-rel"]:checked') || {}).value || 'report';
   const rv = i => { const e = $('#rp-' + i); return e ? Math.max(0, parseFloat(String(e.value).replace(',', '.')) || 0) : null; }, pv = i => { const e = $('#rv-' + i); return e ? Math.max(0, parseFloat(String(e.value).replace(',', '.')) || 0) : null; };
-  const PU = c.lignes.map((l, i) => rv(i) ?? (+l.pu || 0)), PV = c.lignes.map((l, i) => pv(i));
+  const PU = c.lignes.map((l, i) => rv(i) ?? (+l.pu || 0)), PV = c.lignes.map((l, i) => pv(i)); let LR = null;
+  const PAY = {pay: ($('#rc-pay') || {}).value || DPAY[0], ref: (($('#rc-pref') || {}).value || '').trim(), ech: ($('#rc-pech') || {}).value || '', cpt: ($('#rc-pcpt') || {}).value || ''};
+  if (DPM[PAY.pay] === 'Chèque' || DPM[PAY.pay] === 'Traite') { if (!PAY.ref) return toast('Indiquez le n° ' + (DPM[PAY.pay] === 'Traite' ? 'de la traite.' : 'du chèque.'), true); }
   try {
     BUSY = true; rcProg(0, 0);
     await withLock(async () => {
@@ -1834,8 +1837,9 @@ async function doRecep() {
       await ctx.db.doc('commandes/' + c.id).update({lignes: L, statut, recuLe: ds(), ...ext});
       const lr = L.map((l, i) => ({aid: l.aid || null, desig: l.desig, qte: q[i], pu: PU[i], tva: l.tva})).filter(l => l.qte > 0).concat(X.map(l => ({aid: l.aid, desig: l.desig + ' (hors commande)', qte: l.qte, pu: l.pu, tva: l.tva}))), b = await alloc('br', ['BR'], 'BR', 'receptions');
       await ctx.db.doc('receptions/' + b.id).set({type: 'BR', numero: b.numero, seq: b.seq, annee: b.y, date: ds(), commandeId: c.id, commande: cur.numero, categorie: cur.categorie || '', fournisseur: cur.fournisseur || {}, blFourn: blF, ...(blM ? {blMontant: blM} : {}), dossier: cur.dossier || '', lignes: lr, totals: calc(lr, 'FT'), ...stamp()});
-      await b.cref.set({last: b.seq}); brn = b.numero;
+      await b.cref.set({last: b.seq}); brn = b.numero; LR = lr;
     });
+    if (PAY.pay !== DPAY[0] && LR) { try { const four = c.fournisseur || {}, fo = fournByNom(four.nom || '') || await ensureFourn(four.nom || '', four.mf || '', four.adresse || ''); await dpPay(fo, four, calc(LR, 'FT'), blF, brn, c.dossier || '', PAY); } catch (e) { toast('Réception enregistrée, mais le règlement n\'a pas pu être enregistré : saisissez la facture fournisseur.', true); } }
     try { besRecep(c.numero); } catch (e) {}
     BUSY = false; closeModal(); render(); toast('Réception ' + brn + ' enregistrée, stock mis à jour' + (reln ? '. Reliquat reporté sur ' + reln + ' à relancer' : ''));
   } catch (e) { BUSY = false; rcProg(-1); toast(e.message || 'Réception impossible', true); }
@@ -4761,8 +4765,16 @@ function directFields() {
     <div><label class="lb" for="ce-pay">Règlement</label><select id="ce-pay" class="in" data-ce="pay">${(ctx.admin ? DPAY : DPAY.slice(0, 1)).map(x => `<option${x === CE.pay ? ' selected' : ''}>${x}</option>`).join('')}</select></div><div id="ce-payx" style="display:contents">${dpxHtml()}</div>
     <div class="hint" style="align-self:end">Le prix d'achat des articles est recalculé au coût moyen pondéré.</div>`;
 }
+/* règlement à la livraison */
+async function dpPay(fo, four, t, blf, brn, dossier, P) { /* (12/12) règlement à la réception : facture fournisseur + règlement (achat direct et réception de commande) */
+    if (ctx.admin && P.pay && P.pay !== DPAY[0]) {
+      const f = fo || {}, fid = 'ff' + uid() + uid(), ttc = r3(t.ttc);
+      await ctx.db.doc('facfourn/' + fid).set({fournId: f.id || '', fournisseur: four.nom, numero: blf || brn, date: ds(), ht: r3(t.ht), tva: r3(ttc - t.ht), ventil: (t.by || []).filter(b => b.base > 0).map(b => ({rate: b.rate, ht: r3(b.base), tva: r3(b.tva)})), ...Object.fromEntries((t.by || []).filter(b => [19, 7, 13, 0].includes(+b.rate)).map(b => ['ht' + b.rate, r3(b.base)])), timbre: 0, ttc, echeance: DPM[P.pay] ? (['Traite', 'Chèque'].includes(DPM[P.pay]) ? (P.ech || ds()) : ds()) : dAdd(ds(), +f.delai || 30), brs: brn, dossier: dossier || '', statut: 'Enregistrée', ...stamp()});
+      if (DPM[P.pay]) { const rs = (f.rs !== 'Exonéré' && rsTaux() > 0 && ttc >= rsSeuil() - 0.0005) ? rsOf(ttc) : 0; await ctx.db.doc('reglfourn/' + uid()).set({factureId: fid, numero: blf || brn, fournisseur: four.nom, fournId: f.id || '', mfFournisseur: f.mf || four.mf || '', montant: r3(ttc - rs), retenue: rs, tauxRS: rs > 0 ? rsTaux() : 0, date: ds(), mode: DPM[P.pay], ref: (P.ref || '').trim(), compte: DPM[P.pay] === 'Espèces' ? '' : (P.cpt || defCompte() || ''), echeance: ['Traite', 'Chèque'].includes(DPM[P.pay]) ? (P.ech || ds()) : '', ...(rs > 0 ? {tej: 'À déclarer'} : {}), ...stamp()}); }
+    } }
 const openDirect = () => openCmd(null, {direct: true, categorie: 'Fournisseur', pay: DPAY[0], upPa: 'Oui', blf: ''});
 async function saveDirect(L) {
+  if (ctx.admin && ['Chèque', 'Traite'].includes(DPM[CE.pay]) && !(CE.payRef || '').trim()) return toast('Indiquez le n° ' + (DPM[CE.pay] === 'Traite' ? 'de la traite.' : 'du chèque.'), true);
   BUSY = true; let brn = '';
   try {
     const four = {nom: CE.partie.trim(), mf: (CE.mf || '').trim(), adresse: CE.adresse || ''}, t = calc(L, 'FT');
@@ -4773,16 +4785,14 @@ async function saveDirect(L) {
       await b.cref.set({last: b.seq}); brn = b.numero;
     });
     const fo = await ensureFourn(four.nom, four.mf, four.adresse);
-    if (ctx.admin && CE.pay && CE.pay !== DPAY[0]) {
-      const f = fo || {}, fid = 'ff' + uid() + uid(), ttc = r3(t.ttc);
-      await ctx.db.doc('facfourn/' + fid).set({fournId: f.id || '', fournisseur: four.nom, numero: CE.blf || brn, date: ds(), ht: r3(t.ht), tva: r3(ttc - t.ht), ventil: (t.by || []).filter(b => b.base > 0).map(b => ({rate: b.rate, ht: r3(b.base), tva: r3(b.tva)})), ...Object.fromEntries((t.by || []).filter(b => [19, 7, 13, 0].includes(+b.rate)).map(b => ['ht' + b.rate, r3(b.base)])), timbre: 0, ttc, echeance: DPM[CE.pay] ? (['Traite', 'Chèque'].includes(DPM[CE.pay]) ? (CE.payEch || ds()) : ds()) : dAdd(ds(), +f.delai || 30), brs: brn, dossier: CE.dossier || '', statut: 'Enregistrée', ...stamp()});
-      if (DPM[CE.pay]) { const rs = (f.rs !== 'Exonéré' && rsTaux() > 0 && ttc >= rsSeuil() - 0.0005) ? rsOf(ttc) : 0; await ctx.db.doc('reglfourn/' + uid()).set({factureId: fid, numero: CE.blf || brn, fournisseur: four.nom, fournId: f.id || '', mfFournisseur: f.mf || four.mf || '', montant: r3(ttc - rs), retenue: rs, tauxRS: rs > 0 ? rsTaux() : 0, date: ds(), mode: DPM[CE.pay], ref: (CE.payRef || '').trim(), compte: DPM[CE.pay] === 'Espèces' ? '' : (CE.payCpt || defCompte() || ''), echeance: ['Traite', 'Chèque'].includes(DPM[CE.pay]) ? (CE.payEch || ds()) : '', ...(rs > 0 ? {tej: 'À déclarer'} : {}), ...stamp()}); }
-    }
+    await dpPay(fo, four, t, CE.blf, brn, CE.dossier, {pay: CE.pay, ref: CE.payRef, ech: CE.payEch, cpt: CE.payCpt});
     if (CE.besoinId && CE.besLines) { try { await besAfterDirect(CE.besoinId, CE.besLines, four.nom, brn, L); } catch (e) {} }
     BUSY = false; closeModal(); render(); toast('Achat direct ' + brn + ' enregistré, stock mis à jour');
   } catch (e) { BUSY = false; toast(e.message || 'Enregistrement impossible', true); }
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="brdirect"]'); if (b) openDirect(); });
+document.addEventListener('change', e => { if (e.target.id !== 'rc-pay') return; const m = DPM[e.target.value], x = $('#rc-payx'); if (!x) return; const c = byId(D.commandes, RCV) || {}, f = fournByNom((c.fournisseur || {}).nom || '') || {};
+  x.innerHTML = !m || m === 'Espèces' ? '' : `<div><label class="lb" for="rc-pref">N° ${m === 'Traite' ? 'de la traite' : m === 'Chèque' ? 'du chèque' : 'de l\'opération'}</label><input id="rc-pref" class="in" style="width:10rem"></div>${['Traite', 'Chèque'].includes(m) ? `<div><label class="lb" for="rc-pech">Échéance</label><input id="rc-pech" class="in" type="date" value="${m === 'Traite' && +f.delai > 0 ? dAdd(ds(), +f.delai) : ds()}"></div>` : ''}<div><label class="lb" for="rc-pcpt">Compte bancaire</label><select id="rc-pcpt" class="in" style="width:auto">${comptes().map(k => `<option value="${k.id}"${k.id === defCompte() ? ' selected' : ''}>${esc(k.nom)}</option>`).join('')}</select></div>`; });
 document.addEventListener('change', e => { if (e.target.id !== 'ce-pay' || !CE) return; CE.pay = e.target.value; CE.payEch = null; const x = $('#ce-payx'); if (x) x.innerHTML = dpxHtml(); });
 
 /* ================= Étape 6 : commandes clients, bons de livraison, facturation de BL ================= */
