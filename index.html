@@ -4488,8 +4488,9 @@ PF.facf = {n: 'Facture fournisseur', e: 'Modifier la facture fournisseur', f: [{
       if (dj.length) { const x = dj[0], n = brNums(x.brs || '').find(n => bn.includes(n)); toast('Le bon de réception ' + n + ' est déjà facturé par la facture ' + x.numero + ' du ' + fdate(x.date) + payee(x) + '. Retirez-le des « Bons de réception concernés ».', true); return false; } } const V = [[19, v.ht19], [7, v.ht7], [13, v.ht13], [0, v.ht0]].map(([rate, h]) => ({rate, ht: r3(+h || 0), tva: r3((+h || 0) * rate / 100)})).filter(x => x.ht > 0); ['ht19', 'ht7', 'ht13', 'ht0'].forEach(k => { v[k] = r3(+v[k] || 0); });
     v.ventil = V; v.ht = r3(V.reduce((s, x) => s + x.ht, 0)); v.tva = +v.tva > 0 ? r3(+v.tva) : r3(V.reduce((s, x) => s + x.tva, 0)); v.timbre = r3(+v.timbre || 0); v.ttc = r3(+v.ttc || (v.ht + v.tva + v.timbre)); if (!(v.ttc > 0)) { toast('Montant manquant.', true); return false; }
     if (!v.echeance) { const d = new Date(v.date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + (+f.delai || 30)); v.echeance = d.toISOString().slice(0, 10); } v.fournisseur = f.nom || ''; await setOrUpd('facfourn', id, v, {statut: 'Enregistrée'}); toast('Facture fournisseur enregistrée'); }};
-PF.reglf = {n: 'Règlement fournisseur', ok: 'Enregistrer', f: [{k: 'montant', l: 'Montant payé (DT)', t: 'number', req: 1, d: x => x ? x.reste : 0}, {k: 'date', l: 'Date', t: 'date', d: () => ds()}, {k: 'mode', l: 'Mode', t: 'select', o: MODEP, d: 'Chèque'}, {k: 'ref', l: 'N° chèque / virement'}],
-  save: async (v, id, x) => { const m = r3(+v.montant); if (!(m > 0)) { toast('Montant invalide.', true); return false; } if (m > x.reste + 0.0005) { toast('Supérieur au reste à payer (' + fmt(x.reste) + ').', true); return false; } await ctx.db.doc('reglfourn/' + uid()).set({factureId: x.id, numero: x.numero, fournisseur: x.fournisseur, montant: m, date: v.date, mode: v.mode, ref: v.ref, ...stamp()}); toast('Règlement enregistré'); }};
+PF.reglf = {n: 'Règlement fournisseur', ok: 'Enregistrer', f: [{k: 'montant', l: 'Montant payé (DT)', t: 'number', req: 1, d: x => x ? x.reste : 0}, {k: 'date', l: 'Date', t: 'date', d: () => ds()}, {k: 'mode', l: 'Mode', t: 'select', o: MODEP, d: 'Chèque'}, {k: 'ref', l: 'N° chèque / traite / virement'}, {k: 'echeance', l: 'Échéance (chèque ou traite)', t: 'date', d: x => (x && x.echeance && x.echeance > ds()) ? x.echeance : ds()}, {k: 'compte', l: 'Compte bancaire', t: 'select', o: () => comptes().map(c => [c.id, c.nom]), d: () => defCompte() || ''}],
+  save: async (v, id, x) => { const m = r3(+v.montant); if (!(m > 0)) { toast('Montant invalide.', true); return false; } if (m > x.reste + 0.0005) { toast('Supérieur au reste à payer (' + fmt(x.reste) + ').', true); return false; } if (['Chèque', 'Traite'].includes(v.mode) && !(v.ref || '').trim()) { toast('Indiquez le n° ' + (v.mode === 'Traite' ? 'de la traite.' : 'du chèque.'), true); return false; }
+    await ctx.db.doc('reglfourn/' + uid()).set({factureId: x.id, numero: x.numero, fournisseur: x.fournisseur, fournId: x.fournId || '', montant: m, date: v.date, mode: v.mode, ref: (v.ref || '').trim(), compte: v.mode === 'Espèces' ? '' : (v.compte || defCompte() || ''), echeance: ['Chèque', 'Traite'].includes(v.mode) ? (v.echeance || v.date) : '', ...stamp()}); toast(v.mode === 'Traite' || v.mode === 'Chèque' ? 'Règlement enregistré · ' + v.mode.toLowerCase() + ' visible dans Chèques & traites (émis aux fournisseurs)' : 'Règlement enregistré'); }};
 function vFacf() {
   const f = FILT.ffs || 'apayer', today = ds(), all = D.facfourn.filter(x => x.statut !== 'Annulée'), L = all.filter(x => f === 'toutes' || (f === 'apayer' ? ffReste(x) > 0 : f === 'retard' ? ffReste(x) > 0 && x.echeance < today : ffReste(x) === 0)).sort((a, b) => (a.echeance || '').localeCompare(b.echeance || ''));
   const dette = sumBy(all, ffReste), ret = sumBy(all.filter(x => x.echeance < today), ffReste), sem = sumBy(all.filter(x => x.echeance >= today && x.echeance <= dAdd(today, 7)), ffReste);
@@ -5643,8 +5644,12 @@ function vEffets() {
   const sel = `<select class="in" style="width:auto" data-a="filt" data-f="efs">${[['actifs', 'À suivre'], ['En portefeuille', 'En portefeuille'], ['Remis à la banque', 'Remis à la banque'], ['Encaissé', 'Encaissés'], ['Impayé', 'Impayés'], ['tous', 'Tous']].map(([v, l]) => `<option value="${v}"${f === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   return head('Chèques & traites', 'Suivi de l\'encaissement : en portefeuille, remis à la banque, encaissé ou impayé. Un impayé remet la somme à recouvrer.', sel) +
     `<div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-top:1rem">${kpi('En portefeuille', fmt(sumBy(port, p => p.montant)), port.length + ' pièce(s) à remettre', 'receipt', port.length ? 't-warn' : 't-ok')}${kpi('Remis, en attente', fmt(sumBy(rem, p => p.montant)), rem.length + ' pièce(s)', 'clip')}${kpi('Échéance sous 7 jours', fmt(sumBy(soon, p => p.montant)), soon.length + ' pièce(s)', 'cal', soon.length ? 't-warn' : 't-ok')}${kpi('Impayés', fmt(sumBy(imp, p => p.montant)), imp.length + ' pièce(s), à recouvrer', 'euro', imp.length ? 't-bad' : 't-ok')}</div>` +
-    tbl('<th>Pièce</th><th>Client / document</th><th>Reçu le</th><th>Échéance</th><th class="num">Montant</th><th>État</th><th></th>', rows, 900);
+    tbl('<th>Pièce</th><th>Client / document</th><th>Reçu le</th><th>Échéance</th><th class="num">Montant</th><th>État</th><th></th>', rows, 900) + effEmisHtml(f);
 }
+/* (12/12) chèques et traites donnés aux fournisseurs : à débiter → débités */
+function effEmisHtml(f) { if (!ctx.admin) return ''; const today = ds(), E = effFourn().filter(p => f === 'tous' || (f === 'Encaissé' ? p.debite : !p.debite)).sort((a, b) => a.echeance.localeCompare(b.echeance));
+  const rows = E.map(p => `<tr class="fi"><td class="font-semibold">${esc(p.mode)} ${esc(p.ref || '')}<div class="text-xs text-mute">${esc(compteNom(p.compte || defCompte()) || '')}</div></td><td>${esc(p.fournisseur || '')}<div class="text-xs text-mute">facture ${esc(p.numero || '')}</div></td><td>${fdate(p.date)}</td><td>${fdate(p.echeance)}${!p.debite && p.echeance <= today ? ' ' + bd('À débiter', 'b-warn') : ''}</td><td class="num">${fmt(p.montant)}</td><td>${p.debite ? bd('Débité', 'b-ok') + (p.debiteLe ? `<div class="text-xs text-mute">${fdate(p.debiteLe)}</div>` : '') : bd('À débiter', 'b-info')}</td><td><div class="acts">${p.mode === 'Traite' ? smb('trprint', 'Imprimer', 'btn-o', 'data-id="' + p.id + '"') : ''}${p.debite ? '' : smb('trdeb', 'Débité', 'btn-o', 'data-id="' + p.id + '"')}</div></td></tr>`).join('') || emptyRow(7, 'Aucun chèque ni traite émis à suivre.');
+  return `<h2 class="sec" style="margin-top:1.4rem">Émis aux fournisseurs (chèques et traites à débiter)</h2><p class="hint" style="margin-top:0">${fmt(sumBy(E.filter(p => !p.debite), p => +p.montant || 0))} à débiter · cliquez « Débité » quand la banque l'a prélevé (le solde de la banque en tient compte).</p>` + tbl('<th>Pièce</th><th>Fournisseur / facture</th><th>Émis le</th><th>Échéance</th><th class="num">Montant</th><th>État</th><th></th>', rows, 900); }
 /* ---------- Crédit client : fiche ---------- */
 function showCredit(nom) {
   const L = creditOf(nom).sort((a, b) => (a.date || '').localeCompare(b.date || '')); let s = 0;
@@ -5846,9 +5851,10 @@ PF.reglf = {n: 'Règlement fournisseur', ok: 'Enregistrer', f: [{k: 'brut', l: '
   save: async (v, id, x) => {
     const brut = r3(+v.brut), rs = r3(Math.max(0, +v.retenue || 0)); if (!(brut > 0)) { toast('Montant invalide.', true); return false; }
     if (brut > x.reste + 0.0005) { toast('Supérieur au reste à payer (' + fmt(x.reste) + ').', true); return false; } if (rs >= brut) { toast('Retenue incohérente.', true); return false; }
+    if (['Chèque', 'Traite'].includes(v.mode) && !(v.ref || '').trim()) { toast('Indiquez le n° ' + (v.mode === 'Traite' ? 'de la traite.' : 'du chèque.'), true); return false; }
     const f = byId(D.facfourn, x.id) || x, fo = byId(D.fournisseurs, f.fournId) || {}, tb = r3(Math.min(tbRest(f), brut));
     await ctx.db.doc('reglfourn/' + uid() + uid()).set({factureId: x.id, numero: x.numero, fournisseur: x.fournisseur, fournId: f.fournId || '', mfFournisseur: fo.mf || '', montant: r3(brut - rs), retenue: rs, timbre: tb, tauxRS: rs > 0 ? rsTaux() : 0, date: v.date, mode: v.mode, compte: v.mode === 'Espèces' ? '' : v.compte, ref: v.ref, echeance: ['Traite', 'Chèque'].includes(v.mode) ? (v.echeance || v.date) : '', ...(rs > 0 ? {tej: 'À déclarer'} : {}), ...stamp()});
-    toast('Règlement enregistré' + (rs > 0 ? ' : net versé ' + fmt(brut - rs) + (tb > 0 ? ' (timbre ' + fmt(tb) + ' compris)' : '') + ', retenue ' + fmt(rs) : ''));
+    toast('Règlement enregistré' + (['Chèque', 'Traite'].includes(v.mode) ? ' · ' + v.mode.toLowerCase() + ' dans Chèques & traites (émis aux fournisseurs)' : '') + (rs > 0 ? ' : net versé ' + fmt(brut - rs) + (tb > 0 ? ' (timbre ' + fmt(tb) + ' compris)' : '') + ', retenue ' + fmt(rs) : ''));
   }};
 document.addEventListener('input', e => { const t = e.target; if (t.id !== 'f-brut') return; const r = $('#f-retenue'), fm = t.closest('form'); if (!r || !fm || fm.dataset.pf !== 'reglf' || !(+r.value > 0 || r.dataset.auto)) return; r.dataset.auto = '1'; r.value = rsOf(rsBase(parseFloat(String(t.value).replace(',', '.')) || 0, +(fm.dataset.tb || 0))); });
 
@@ -5957,7 +5963,8 @@ document.addEventListener('click', e => {
 });
 
 /* ================= Traites fournisseurs et échéancier fournisseurs ================= */
-const effFourn = () => D.reglfourn.filter(p => ['Traite', 'Chèque'].includes(p.mode) && p.echeance);
+const efAD = p => p.mode === 'Traite' || (p.mode === 'Chèque' && !!p.echeance); /* (12/12) traite saisie sans échéance : comptée quand même */
+const effFourn = () => D.reglfourn.filter(efAD).map(p => p.echeance ? p : {...p, echeance: p.date});
 const effFSt = p => p.debite ? 'Débité' : 'À payer';
 function traiteHtml(p) {
   const S = cfg(), brut = r3((+p.montant || 0)), f = byId(D.facfourn, p.factureId) || {};
@@ -6141,14 +6148,14 @@ function bankLines(cid) {
   D.caisse.forEach(x => { if (x.type === 'Versement banque' && on(x.compte)) L.push({date: x.date, lib: 'Versement d\'espèces' + (x.ref ? ' · bordereau ' + x.ref : ''), m: +x.montant, src: 'Caisse'}); else if (x.type === 'Retrait banque' && on(x.compte)) L.push({date: x.date, lib: 'Retrait pour la caisse', m: -x.montant, src: 'Caisse'}); });
   D.reglfourn.forEach(p => {
     if (p.mode === 'Espèces' || !on(p.compte)) return;
-    if (['Chèque', 'Traite'].includes(p.mode) && p.echeance && !p.debite) return; /* encore « à débiter » */
+    if (efAD(p) && !p.debite) return; /* encore « à débiter » */
     L.push({date: p.debiteLe || p.date, lib: p.mode + (p.ref ? ' n° ' + p.ref : '') + ' · ' + p.fournisseur + ' · ' + p.numero, m: -(+p.montant || 0), src: 'Fournisseur'});
   });
   D.depenses.forEach(x => { if (x.mode === 'Espèces' || !depOk(x) || !on(x.compte)) return; L.push({date: x.date, lib: x.categorie + ' · ' + x.libelle, m: -r3(x.montant - (+x.retenue || 0)), src: 'Dépense'}); });
   D.remboursements.forEach(x => { if (!['Chèque', 'Virement'].includes(x.mode) || !on(x.compte)) return; L.push({date: x.date, lib: 'Remboursement ' + x.client + (x.avoir ? ' · avoir ' + x.avoir : ''), m: -x.montant, src: 'Client'}); });
   return L.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 }
-const aDebiter = cid => D.reglfourn.filter(p => ['Chèque', 'Traite'].includes(p.mode) && p.echeance && !p.debite && (p.compte || defCompte()) === cid);
+const aDebiter = cid => D.reglfourn.filter(p => efAD(p) && !p.debite && (p.compte || defCompte()) === cid).map(p => p.echeance ? p : {...p, echeance: p.date});
 PF.compte = {n: 'Nouveau compte bancaire', e: 'Modifier le compte bancaire', f: [{k: 'nom', l: 'Nom du compte (ex. BH Bank)', req: 1}, {k: 'rib', l: 'RIB (20 chiffres)'}, {k: 'agence', l: 'Agence'}, {k: 'usage', l: 'Utilisation (ex. opérations courantes, prêts)'}, {k: 'soldeInit', l: 'Solde au démarrage (DT)', t: 'number', d: 0}, {k: 'dateInit', l: 'Date du solde de démarrage', t: 'date', d: () => ds()}, {k: 'defaut', l: 'Compte proposé par défaut', t: 'select', o: ['Non', 'Oui'], d: 'Non'}],
   save: async (v, id) => { if (!v.nom) { toast('Nom du compte obligatoire.', true); return false; } const stored = cfg().comptes || []; let L = stored.map(c => ({...c}));
     const cid = id || (stored.length ? 'c' + uid().slice(0, 6) : 'c1'); if (!stored.length) v.defaut = 'Oui'; if (v.defaut === 'Oui') L = L.map(c => ({...c, defaut: 'Non'}));
