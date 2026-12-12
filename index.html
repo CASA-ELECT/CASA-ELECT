@@ -4386,7 +4386,7 @@ function vRecept() {
   const rows = L.map(r => `<tr class="fi"><td class="font-semibold">${esc(r.numero)}<div class="text-xs text-mute">${r.direct ? bd('Achat direct', 'b-info') : esc(r.commande || '')}</div></td><td>${fdate(r.date)}</td><td>${esc((r.fournisseur || {}).nom || '')}${r.blFourn ? `<div class="text-xs text-mute">BL fournisseur ${esc(r.blFourn)}</div>` : ''}${dosTag(r.dossier)}</td><td>${foldL(r.lignes, l => esc(l.desig) + ' × ' + l.qte)}</td><td class="num">${fmt(r.totals.ttc)}</td><td>${smb('brshow', 'Voir', 'btn-o', 'data-id="' + r.id + '"')}</td></tr>`).join('') || emptyRow(6, 'Aucune réception ce mois. Réceptionnez une commande depuis Commandes, ou faites un achat direct.');
   const AR = D.commandes.filter(c => c.categorie === 'Fournisseur' && ['Brouillon', 'Envoyée', 'Reçue partiellement'].includes(c.statut)).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const ar = AR.map(c => { const tot = c.lignes.reduce((s, l) => s + (+l.qte || 0), 0), rec = c.lignes.reduce((s, l) => s + (+l.recu || 0), 0); return `<tr class="fi"><td class="font-semibold">${esc(c.numero)}${dosTag(c.dossier)}</td><td>${fdate(c.date)}${c.prevue ? `<div class="text-xs text-mute">prévue ${fdate(c.prevue)}</div>` : ''}</td><td>${esc((c.fournisseur || {}).nom || '')}</td><td class="text-sm">${foldL(c.lignes, l => esc(l.desig) + ' × ' + l.qte + (l.recu ? ' (reçu ' + l.recu + ')' : ''))}</td><td>${bd(c.statut, {Brouillon: 'b-mute', 'Envoyée': 'b-info', 'Reçue partiellement': 'b-warn'}[c.statut])}<div class="text-xs text-mute">${rec}/${tot}</div></td><td>${smb('cmdrecep', 'Réceptionner', 'btn-p', 'data-id="' + c.id + '"', 'box')}</td></tr>`; }).join('') || emptyRow(6, 'Aucune commande fournisseur en attente de réception.');
-  return head('Bons de réception', 'Réceptionnez une commande fournisseur ou faites un achat direct : chaque entrée crée un bon numéroté (BR) et augmente le stock.', monthSel('brm') + btn('brdirect', 'Achat direct')) +
+  return head('Bons de réception', 'Réceptionnez une commande fournisseur ou faites un achat direct : chaque entrée crée un bon numéroté (BR) et augmente le stock.', monthSel('brm') + (canPA() ? btn('rlbopen', 'Lire le BL du fournisseur', 'btn-p', '', 'upload') : '') + btn('brdirect', 'Achat direct')) +
     `<h2 class="sec">Commandes fournisseurs à réceptionner</h2>` + tbl('<th>Commande</th><th>Date</th><th>Fournisseur</th><th>Articles</th><th>État</th><th></th>', ar, 760) + `<h2 class="sec">Bons de réception du mois</h2>` + tbl('<th>N° BR / commande</th><th>Date</th><th>Fournisseur</th><th>Articles reçus</th><th class="num">Valeur TTC</th><th></th>', rows, 760);
 }
 
@@ -4538,6 +4538,186 @@ document.addEventListener('input', e => {
   [['mf', f.mf], ['adresse', f.adresse]].forEach(([k, v]) => { const el = document.querySelector('[data-ce=' + k + ']'); if (el && !el.value && v) { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); } });
 });
 
+/* ---------- (12/12, remarque 121) Lire le BL du fournisseur (photo, scan, PDF) : lecture sur l'appareil, vérification ligne par ligne, puis bon de réception ---------- */
+let RLB = null; const RLBK = 'casa-rlb', rbt = (a, l, c) => btn(a, l, c, '', '');
+const rlbSave = () => { try { if (RLB && RLB.step > 0) localStorage.setItem(RLBK, JSON.stringify(RLB)); else localStorage.removeItem(RLBK); } catch (e) {} };
+const rlbLoad = () => { try { const x = JSON.parse(localStorage.getItem(RLBK) || 'null'); return x && x.lines ? x : null; } catch (e) { return null; } };
+const rlbScript = src => new Promise((ok, ko) => { if (document.querySelector('script[data-rlb="' + src + '"]')) return ok(); const s = document.createElement('script'); s.src = src; s.dataset.rlb = src; s.onload = () => ok(); s.onerror = () => ko(new Error('Chargement impossible : ' + src)); document.head.appendChild(s); });
+/* nombres écrits à la tunisienne : 1 234,500 · 1.234,500 · 12,5 · 0.750 */
+function rlbNum(t) { let s = String(t || '').replace(/[Oo](?=[\d,.])|(?<=[\d,.])[Oo]/g, '0').replace(/[^\d.,-]/g, ''); if (!/\d/.test(s)) return null;
+  if (s.includes(',') && s.includes('.')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  else if (s.includes(',')) s = (s.match(/,/g).length > 1 ? s.replace(/,(?=.*,)/g, '') : s).replace(',', '.'); else if ((s.match(/\./g) || []).length > 1) s = s.replace(/\.(?=.*\.)/g, '');
+  const v = parseFloat(s); return isFinite(v) ? v : null; }
+const RLB_NUMT = /^-?\(?\d[\d.,]*%?\)?$/, RLB_UNIT = /^(u|un|unit[ée]?s?|pce?s?|pi[eè]ces?|p|m|ml|mt?r?s?|m2|kg|rlx?|rouleaux?|bt|boites?|lot|ens|pqt|paquets?|cart|carton|h|ff|forf?)$/i;
+const RLB_SKIP = /total|net\s*[àa]\s*payer|timbre|arr[êe]t[ée]|montant\s+en|^\s*(base|tva)\b|report|sous-?total|reste\s+[àa]|acompte|signature|cachet|r[èe]glement/i;
+/* une ligne d'article : référence, désignation, puis quantité × prix (− remise) = montant ; sans prix : quantité seule */
+function rlbLine(raw) {
+  const txt = String(raw || '').replace(/[  ]/g, ' ')
+    .replace(/[|¦\[\]{}]/g, ' ').trim(); if (txt.length < 3 || RLB_SKIP.test(txt)) return null;
+  const T = txt.split(/\s+/); let e = T.length; const A = [];
+  while (e > 0 && (RLB_NUMT.test(T[e - 1]) || RLB_UNIT.test(T[e - 1]) || /^(dt|tnd|ht|ttc|%)$/i.test(T[e - 1]) || (/^\D{1,3}$/.test(T[e - 1]) && e >= 2 && RLB_NUMT.test(T[e - 2])))) e--;
+  for (let i = e; i < T.length; i++) { if (!RLB_NUMT.test(T[i])) continue; const pc = /%/.test(T[i]), v = rlbNum(T[i]); if (v == null) continue; A.push({v, i, j: i, pc});
+    /* 1 234,500 écrit avec une espace : on essaie aussi le nombre collé */
+    if (i + 1 < T.length && /^\d{1,3}$/.test(T[i]) && /^\d{3}([.,]\d+)?$/.test(T[i + 1])) { const m = rlbNum(T[i] + T[i + 1]); if (m != null) A.push({v: m, i, j: i + 1, pc: false}); } }
+  const okm = (q, pu, r, mt) => { const x = q * pu * (1 - (r || 0) / 100); return Math.abs(x - mt) <= Math.max(0.011, mt * 0.004); };
+  let best = null;
+  for (const a of A) for (const b of A) { if (b.i <= a.j || a.pc || b.pc || !(a.v > 0) || !(b.v > 0)) continue;
+    for (const c of A) { if (c.i <= b.j || c.pc) continue;
+      if (okm(a.v, b.v, 0, c.v)) { const s = {q: a.v, pu: b.v, rem: 0, mt: c.v, st: a.i}; if (!best || s.st < best.st) best = s; }
+      for (const d of A) { if (d.i <= c.j || !(c.v > 0 && c.v < 100)) continue; if (okm(a.v, b.v, c.v, d.v)) { const s = {q: a.v, pu: b.v, rem: c.v, mt: d.v, st: a.i}; if (!best || s.st < best.st) best = s; } } } }
+  let q = null, pu = null, rem = 0, mt = null, st = e, sure = false;
+  if (best) ({q, pu, rem, mt, st} = best), sure = true;
+  else { if (/t[ée]l|fax|gsm|\bm\.?f\b|matricule|\br\.?c\b|\brib\b|iban|page|code\s*(tva|postal)|adresse|client|date|capital|si[èe]ge/i.test(txt)) return null; const nb = A.filter(x => !x.pc && x.j === x.i); if (!nb.length) return null;
+    if (nb.length === 1 && e > 0) { q = nb[0].v; st = nb[0].i; } /* BL sans prix : quantité seule */
+    else if (nb.length >= 2) { /* colonne quantité mal lue : prix × quantité = montant, la quantité se déduit (à vérifier) */
+      let inf = null; for (let k = 0; k + 1 < nb.length && !inf; k++) { const x = nb[k].v, y = nb[k + 1].v, r = x > 0 ? y / x : 0; if (r >= 1 && r <= 100000 && Math.abs(r - Math.round(r)) < 0.003 * Math.max(1, r) && Math.round(r) !== 1) inf = {q: Math.round(r), pu: x, mt: y, st: nb[k].i}; }
+      if (inf) ({q, pu, mt, st} = inf); else { q = nb[0].v; pu = nb[1].v; st = nb[0].i; } } else return null;
+    if (!(q > 0) || q > 100000) return null; }
+  /* référence au début si elle contient un chiffre (ou tout en majuscules), le reste est la désignation */
+  let w = T.slice(0, st); while (w.length > 1 && RLB_UNIT.test(w[w.length - 1])) w.pop(); let ref = '';
+  if (w.length > 1 && /^[A-Z0-9][A-Za-z0-9\-\/._]{2,}$/.test(w[0]) && /\d/.test(w[0]) && !/^\d{1,3}$/.test(w[0])) ref = w.shift();
+  if (w.length > 1 && /^\d+$/.test(w[0]) && +w[0] < 300 && !ref) w.shift(); /* n° de ligne */
+  const desig = w.join(' ').replace(/^[-–:.\s]+|[-–:.\s]+$/g, ''); if (!desig && !ref) return null; if (desig.length < 2 && !ref) return null;
+  return {raw: txt, ref, desig, q, pu, rem, mt, sure}; }
+const rlbMF = s => String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+function rlbParse(lines) {
+  const full = lines.join('\n'), out = {lines: [], mf: '', num: '', date: '', total: null, totalTy: 'ht', nom: '', tel: '', adresse: ''};
+  const mine = rlbMF(cfg().mf), mfs = [...full.matchAll(/\b(\d{6,7}\s?[A-Z])\s?[\/\-. ]?\s?([A-Z])\s?[\/\-. ]?\s?([A-Z])\s?[\/\-. ]?\s?(\d{3})\b/g)].map(m => m[1].replace(/\s/g, '') + '/' + m[2] + '/' + m[3] + '/' + m[4]).filter(m => rlbMF(m) !== mine);
+  out.mf = mfs[0] || '';
+  const dm = full.match(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](20\d{2}|\d{2})\b/); if (dm) { const y = dm[3].length === 2 ? '20' + dm[3] : dm[3]; out.date = y + '-' + dm[2].padStart(2, '0') + '-' + dm[1].padStart(2, '0'); }
+  const nm = full.match(/(?:bon\s+de\s+livraison|\bB\.?L\.?)\s*(?:n[°o.]*|num[ée]ro)?\s*[:#°]?\s*([A-Z0-9][A-Z0-9\/\-._]{2,})/i) || full.match(/\bn[°o]\s*[:]?\s*([A-Z0-9][A-Z0-9\/\-._]{2,})/i); if (nm) out.num = nm[1];
+  const tl = lines.slice().reverse(); for (const [re, ty] of [[/net\s*[àa]\s*payer|total\s*t\.?t\.?c/i, 'ttc'], [/total\s*h\.?t|total\b/i, 'ht']]) { const l = tl.find(x => re.test(x)); if (l) { const ns = (l.match(/\d[\d .,]*\d|\d/g) || []).map(rlbNum).filter(v => v != null && v > 0); if (ns.length) { out.total = ns[ns.length - 1]; out.totalTy = ty; break; } } }
+  const tm = full.match(/(?:t[ée]l|gsm|mobile|fax)\.?\s*[:.]?\s*((?:\+?216)?[\s.]?\d{2}[\s.]?\d{3}[\s.]?\d{3})/i); if (tm) out.tel = tm[1].replace(/[^\d+]/g, '');
+  const me = normS(cfg().raison || cfg().nom || 'casa-elect'); out.nom = (lines.slice(0, 8).find(l => /[A-Za-z]{3}/.test(l) && !normS(l).includes(me) && !/bon\s+de\s+livraison|date|client|page/i.test(l)) || '').trim().slice(0, 60);
+  lines.forEach(l => { const r = rlbLine(l); if (r) out.lines.push(r); });
+  return out; }
+/* rapprochement : appris pour ce fournisseur → code identique → désignation proche */
+const RLB_STOP = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'et', 'en', 'pour', 'avec', 'sans', 'au', 'aux']), rlbWords = s => normS(s).split(/[^a-z0-9]+/).filter(x => x.length >= 2 && !RLB_STOP.has(x));
+function rlbMatch(L, f) { const M = (f && f.ocr) || {}, R = M.refs || {}, N = M.noms || {}, byRef = {}; D.articles.forEach(a => { if (a.ref) byRef[refKey(a.ref)] = a; });
+  return L.map(l => { const kr = refKey(l.ref), kn = normS(l.desig); let a = null, how = '';
+    if (kr && R[kr] && byId(D.articles, R[kr])) { a = byId(D.articles, R[kr]); how = 'appris'; }
+    else if (kn && N[kn] && byId(D.articles, N[kn])) { a = byId(D.articles, N[kn]); how = 'appris'; }
+    else if (kr && byRef[kr]) { a = byRef[kr]; how = 'code'; }
+    else { const W = rlbWords(l.desig); if (W.length) { let bs = 0, ba = null; D.articles.forEach(x => { const X = new Set(rlbWords(x.nom + ' ' + (x.ref || ''))); if (!X.size) return; let c = 0; W.forEach(w => { if (X.has(w)) c += /\d/.test(w) ? 1.5 : 1; }); const sc = c >= 2 ? c / Math.max(W.length, X.size * 0.8) : 0; if (sc > bs) { bs = sc; ba = x; } }); if (bs >= 0.6) { a = ba; how = 'proche'; } } }
+    const pa0 = a ? (+a.paDernier || +a.pa || 0) : 0, pu = l.pu != null ? r3(l.pu * (1 - (l.rem || 0) / 100)) : null;
+    const sure = !!a && (how === 'appris' || how === 'code') && (l.sure || l.pu == null) && (pu == null || !(pa0 > 0) || Math.abs(pu - pa0) <= 0.0015);
+    return {...l, id: uid(), aid: a ? a.id : '', how, puNet: pu != null ? pu : pa0, pa0, sure, ok: false, skip: false, nouv: null}; }); }
+async function rlbRead(files) {
+  const lines = []; const st = m => { const el = $('#rlb-st'); if (el) el.textContent = m; };
+  for (const [fi, file] of [...files].entries()) {
+    if (/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)) { st('Lecture du PDF…'); await rlbScript('lib/ocr/pdf.min.js'); const pj = window.pdfjsLib; pj.GlobalWorkerOptions.workerSrc = 'lib/ocr/pdf.worker.min.js';
+      const doc = await pj.getDocument({data: new Uint8Array(await file.arrayBuffer())}).promise; let txt = 0;
+      for (let p = 1; p <= doc.numPages; p++) { const tc = await (await doc.getPage(p)).getTextContent(), G = [];
+        tc.items.filter(x => x.str && x.str.trim()).forEach(x => { const y = x.transform[5], g = G.find(z => Math.abs(z.y - y) < 3); (g || (G.push({y, it: []}), G[G.length - 1])).it.push(x); });
+        G.sort((a, b) => b.y - a.y).forEach(g => { const it = g.it.sort((a, b) => a.transform[4] - b.transform[4]); lines.push(it.map(x => x.str.trim()).join(' ')); txt += it.length; }); }
+      if (txt > 5) continue; st('PDF scanné : reconnaissance du texte…'); /* PDF sans texte (scan) : on lit l'image de chaque page */
+      for (let p = 1; p <= doc.numPages; p++) { const pg = await doc.getPage(p), vp = pg.getViewport({scale: 2.5}), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await pg.render({canvasContext: c.getContext('2d'), viewport: vp}).promise; lines.push(...await rlbOcr(c, st, (fi + 1) + '.' + p)); } }
+    else { const img = await createImageBitmap(file), k = Math.min(3, 2800 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext('2d'); g.filter = 'grayscale(1) contrast(1.35)'; g.drawImage(img, 0, 0, c.width, c.height); g.filter = 'none'; rlbClean(c); lines.push(...await rlbOcr(c, st, String(fi + 1))); } }
+  return lines; }
+/* traits du tableau (longues lignes sombres) effacés : sinon les colonnes étroites (quantités) sont perdues */
+function rlbClean(c) { try { const W = c.width, H = c.height, g = c.getContext('2d'), im = g.getImageData(0, 0, W, H), d = im.data, dk = new Uint8Array(W * H); let s = 0; for (let i = 0; i < W * H; i++) { const v = d[i * 4]; s += v; } const th = Math.min(160, s / (W * H) * 0.62);
+  for (let i = 0; i < W * H; i++) dk[i] = d[i * 4] < th ? 1 : 0; const wipe = i => { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; }, hx = Math.max(60, W * 0.12), vy = Math.max(45, H * 0.035);
+  for (let y = 0; y < H; y++) { let r = 0; for (let x = 0; x <= W; x++) { if (x < W && dk[y * W + x]) r++; else { if (r > hx) for (let k = x - r; k < x; k++) wipe(y * W + k); r = 0; } } }
+  for (let x = 0; x < W; x++) { let r = 0; for (let y = 0; y <= H; y++) { if (y < H && dk[y * W + x]) r++; else { if (r > vy) for (let k = y - r; k < y; k++) wipe(k * W + x); r = 0; } } }
+  g.putImageData(im, 0, 0); } catch (e) {} }
+async function rlbOcr(canvas, st, lab) { await rlbScript('lib/ocr/tesseract.min.js'); const base = new URL('lib/ocr/', location.href).href;
+  const w = await window.Tesseract.createWorker('fra', 1, {workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, logger: m => { if (m.status === 'recognizing text') st('Reconnaissance du texte (page ' + lab + ') : ' + Math.round((m.progress || 0) * 100) + ' %'); else if (m.status) st('Préparation de la lecture…'); }});
+  try { await w.setParameters({preserve_interword_spaces: '1', tessedit_pageseg_mode: '6'}); const r = await w.recognize(canvas); return (r.data.text || '').split('\n').map(x => x.trim()).filter(Boolean); } finally { try { await w.terminate(); } catch (e) {} } }
+/* ---------- écrans ---------- */
+function rlbOpen() { const old = rlbLoad(); RLB = null;
+  showModal('Lire le BL du fournisseur', `<p class="text-sm" style="margin-top:0">Photo du téléphone, scan ou PDF reçu par mail. La lecture se fait sur cet appareil (rien n'est envoyé ailleurs), puis vous vérifiez <b>ligne par ligne</b> avant de préparer le bon de réception.</p>
+    ${old ? `<div class="banner" style="background:#eff6ff;color:#1e3a8a;margin-bottom:.6rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center"><span style="flex:1">Vérification en cours : ${esc(old.nom || 'fournisseur ?')} · ${old.lines.length} ligne(s) · étape ${old.step}/4</span>${rbt('rlbresume', 'Reprendre', 'btn-p')}${rbt('rlbdrop', 'Abandonner', 'btn-o')}</div>` : ''}
+    <div class="flex flex-wrap gap-2"><label class="btn btn-p" style="cursor:pointer">${ic('upload')}Prendre une photo<input type="file" accept="image/*" capture="environment" data-rlbf="1" hidden></label><label class="btn btn-o" style="cursor:pointer">${ic('doc')}Choisir un fichier (photo, scan, PDF)<input type="file" accept="image/*,application/pdf" multiple data-rlbf="1" hidden></label></div>
+    <p class="hint">Un BL de plusieurs pages : choisissez toutes les photos d'un coup. Pour une bonne lecture : BL à plat, bien éclairé, photo droite et nette.</p><div id="rlb-st" class="text-sm font-semibold" style="margin-top:.5rem" role="status"></div>`, true); }
+async function rlbFiles(files) { if (!files || !files.length) return; const st = $('#rlb-st');
+  try { const L = await rlbRead(files); if (st) st.textContent = 'Analyse…'; const P = rlbParse(L);
+    let f = P.mf ? D.fournisseurs.find(x => x.mf && rlbMF(x.mf) === rlbMF(P.mf)) : null;
+    if (!f) { const T = normS(L.slice(0, 25).join(' ')); f = D.fournisseurs.filter(x => x.nom && normS(x.nom).length >= 4 && T.includes(normS(x.nom))).sort((a, b) => b.nom.length - a.nom.length)[0] || null; }
+    if (!P.lines.length) { if (st) st.innerHTML = '<span style="color:#b91c1c">Aucune ligne d\'article reconnue.</span> Reprenez la photo (à plat, nette, bien éclairée) ou saisissez le bon à la main.'; return; }
+    RLB = {step: 1, i: 0, fid: f ? f.id : '', fnew: f ? null : {nom: P.nom, mf: P.mf, tel: P.tel, adresse: ''}, nom: f ? f.nom : P.nom, num: P.num, date: P.date || ds(), total: P.total, totalTy: P.totalTy, cmd: '', lines: rlbMatch(P.lines, f), texte: L.slice(0, 400)};
+    rlbSave(); rlbDraw(); } catch (e) { console.error(e); if (st) st.innerHTML = '<span style="color:#b91c1c">' + esc(e.message || 'Lecture impossible') + '</span>'; } }
+const rlbF = () => RLB.fid ? byId(D.fournisseurs, RLB.fid) : null;
+const rlbCmds = () => { const f = rlbF(), n = normS(f ? f.nom : RLB.nom); return D.commandes.filter(c => c.categorie === 'Fournisseur' && ['Brouillon', 'Envoyée', 'Reçue partiellement'].includes(c.statut) && n && normS((c.fournisseur || {}).nom) === n); };
+const rlbSureN = () => RLB.lines.filter(l => l.sure && !l.ok && !l.skip).length;
+function rlbDraw() { if (!RLB) return; const S = RLB.step, n = RLB.lines.length, done = RLB.lines.filter(l => l.ok || l.skip).length;
+  const bar = `<div style="display:flex;gap:.3rem;margin-bottom:.7rem">${['Fournisseur', 'BL', 'Lignes', 'Récapitulatif'].map((t, i) => `<div style="flex:1;text-align:center;font-size:12px;padding:.3rem;border-radius:6px;background:${i + 1 === S ? '#0f2a4a' : i + 1 < S ? '#dcfce7' : 'var(--surface-2,#f1f5f9)'};color:${i + 1 === S ? '#fff' : 'inherit'}">${i + 1}. ${t}${i === 2 ? ' (' + done + '/' + n + ')' : ''}</div>`).join('')}</div>`;
+  let body = '';
+  if (S === 1) { const f = rlbF(), fo = D.fournisseurs.slice().sort((a, b) => a.nom.localeCompare(b.nom));
+    body = `<p class="text-sm">${f ? '✓ Fournisseur reconnu : <b>' + esc(f.nom) + '</b>' + (f.mf ? ' · MF ' + esc(f.mf) : '') : '⚠ Fournisseur non reconnu sur le BL. Choisissez-le, ou créez sa fiche.'}</p>
+      <label class="lb" for="rlb-fs">Fournisseur</label><select id="rlb-fs" class="in"><option value="">— Nouveau fournisseur —</option>${fo.map(x => `<option value="${x.id}"${x.id === RLB.fid ? ' selected' : ''}>${esc(x.nom)}${x.mf ? ' · ' + esc(x.mf) : ''}</option>`).join('')}</select>
+      <div id="rlb-fn" ${RLB.fid ? 'hidden' : ''} class="cols2" style="margin-top:.5rem"><div><label class="lb" for="rlb-n">Nom du nouveau fournisseur</label><input id="rlb-n" class="in" value="${esc((RLB.fnew || {}).nom || '')}"></div><div><label class="lb" for="rlb-mf">Matricule fiscal</label><input id="rlb-mf" class="in" value="${esc((RLB.fnew || {}).mf || '')}"></div><div><label class="lb" for="rlb-tel">Téléphone</label><input id="rlb-tel" class="in" value="${esc((RLB.fnew || {}).tel || '')}"></div><div><label class="lb" for="rlb-ad">Adresse</label><input id="rlb-ad" class="in" value="${esc((RLB.fnew || {}).adresse || '')}"></div></div>`; }
+  else if (S === 2) { const C = rlbCmds(); if (!RLB.cmd && !RLB.cmdVu) { RLB.cmdVu = 1; const A = new Set(RLB.lines.map(l => l.aid).filter(Boolean)), C2 = C.filter(c => c.lignes.some(l => A.has(l.aid))); if (C2.length === 1) RLB.cmd = C2[0].id; }
+    body = `<div class="cols2"><div><label class="lb" for="rlb-num">N° du BL du fournisseur</label><input id="rlb-num" class="in" value="${esc(RLB.num || '')}"></div><div><label class="lb" for="rlb-dt">Date du BL</label><input id="rlb-dt" class="in" type="date" value="${esc(RLB.date || ds())}"></div>
+      <div><label class="lb" for="rlb-tot">Total lu sur le BL</label><div class="flex gap-2"><input id="rlb-tot" class="in" type="number" step="any" min="0" value="${RLB.total == null ? '' : RLB.total}" style="width:9rem"><select id="rlb-tt" class="in" style="width:auto"><option value="ht"${RLB.totalTy === 'ht' ? ' selected' : ''}>HT</option><option value="ttc"${RLB.totalTy === 'ttc' ? ' selected' : ''}>TTC</option></select></div></div>
+      <div><label class="lb" for="rlb-cmd">Commande fournisseur liée</label><select id="rlb-cmd" class="in"><option value="">— Aucune : achat direct —</option>${C.map(c => `<option value="${c.id}"${c.id === RLB.cmd ? ' selected' : ''}>${esc(c.numero)} du ${fdate(c.date)} · ${c.lignes.length} ligne(s) · ${esc(c.statut)}</option>`).join('')}</select></div></div>
+      <p class="hint">${n} ligne(s) d'article trouvée(s) sur le BL, dont ${RLB.lines.filter(l => l.sure).length} reconnue(s) avec certitude.</p>`; }
+  else if (S === 3) { const l = RLB.lines[RLB.i], a = l.aid ? byId(D.articles, l.aid) : null, sn = rlbSureN(), chg = a && l.pa0 > 0 && Math.abs(l.puNet - l.pa0) > 0.0015;
+    const hits = (RLB.q || '').trim().length >= 2 ? artFindAll(RLB.q.trim()).slice(0, 8) : [];
+    body = `${sn ? `<div class="banner" style="background:#ecfdf5;color:#065f46;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.6rem"><span style="flex:1">${sn} ligne(s) sûre(s) : article reconnu, prix inchangé.</span>${rbt('rlball', 'Valider toutes les lignes sûres (' + sn + ')', 'btn-p')}</div>` : ''}
+      <div class="flex justify-between items-center"><b>Ligne ${RLB.i + 1} / ${n}</b>${l.skip ? bd('ignorée', 'b-mute') : l.ok ? bd('validée', 'b-ok') : l.sure ? bd('sûre', 'b-ok') : l.nouv ? bd('nouvel article', 'b-info') : bd('à vérifier', 'b-warn')}</div>
+      <div style="height:5px;background:var(--surface-2,#e2e8f0);border-radius:3px;margin:.35rem 0 .6rem"><div style="height:100%;width:${Math.round((RLB.i + 1) / n * 100)}%;background:#f97316;border-radius:3px"></div></div>
+      <div class="text-xs text-mute">Lu sur le BL :</div><pre style="white-space:pre-wrap;background:var(--surface-2,#f1f5f9);padding:.45rem .6rem;border-radius:6px;margin:.2rem 0 .6rem;font-size:12.5px">${esc(l.raw)}</pre>
+      ${l.nouv ? `<div style="border:1px solid #93c5fd;border-radius:8px;padding:.5rem .6rem"><b class="text-sm">Nouvel article</b> ${smb('rlbnouvx', 'Choisir un article existant', 'btn-o')}
+        <div class="cols2" style="margin-top:.4rem"><div><label class="lb" for="rlb-an">Désignation</label><input id="rlb-an" class="in" data-rlbn="nom" value="${esc(l.nouv.nom)}"></div><div><label class="lb" for="rlb-ar">Code article</label><input id="rlb-ar" class="in" data-rlbn="ref" value="${esc(l.nouv.ref)}">${l.nouv.ref && refDup(l.nouv.ref) ? `<div class="text-xs" style="color:#b91c1c">Code déjà utilisé : ${esc(refDup(l.nouv.ref).nom)}</div>` : ''}</div>
+        <div><label class="lb" for="rlb-af">Famille</label><select id="rlb-af" class="in" data-rlbn="cat"><option value="">— à choisir —</option>${famNoms().map(x => `<option${x === l.nouv.cat ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div><div><label class="lb" for="rlb-as">Sous-famille</label><select id="rlb-as" class="in" data-rlbn="sfam"><option value="">—</option>${famSous(l.nouv.cat).map(x => `<option${x === l.nouv.sfam ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+        <div><label class="lb" for="rlb-au">Vendu au</label><select id="rlb-au" class="in" data-rlbn="unite"><option value="pcs"${l.nouv.unite !== 'm' ? ' selected' : ''}>Pièce</option><option value="m"${l.nouv.unite === 'm' ? ' selected' : ''}>Mètre</option></select></div><div><label class="lb" for="rlb-av">Prix de vente HT (marge par défaut)</label><input id="rlb-av" class="in" type="number" step="any" min="0" data-rlbn="pv" value="${l.nouv.pv}"></div></div></div>`
+      : `<div class="text-sm">${a ? `Article : <b>${esc(a.nom)}</b> <span class="text-xs text-mute">${esc(a.ref || '')} · stock ${a.stock || 0}${l.how === 'proche' ? ' · <b style="color:#c2410c">proposé d\'après la désignation, à confirmer</b>' : l.how === 'appris' ? ' · reconnu (déjà rattaché avant)' : ' · même code'}</span>` : '<b style="color:#c2410c">Aucun article trouvé.</b>'}</div>
+        <div class="flex gap-2 flex-wrap" style="margin-top:.4rem"><input id="rlb-q" class="in" type="search" autocomplete="off" placeholder="Chercher un autre article (code ou nom)…" value="${esc(RLB.q || '')}" style="flex:1;min-width:200px">${rbt('rlbnouv', 'Nouvel article', 'btn-o')}</div>
+        <div id="rlb-hits">${hits.map(x => `<button type="button" class="btn btn-o" style="margin:.2rem .2rem 0 0;font-size:12.5px" data-a="rlbpick" data-id="${x.id}">${esc(x.ref || '')} · ${esc(x.nom)}</button>`).join('')}</div>`}
+      <div class="flex gap-3 flex-wrap" style="margin-top:.6rem"><div><label class="lb" for="rlb-lq">Quantité reçue</label><input id="rlb-lq" class="in" type="number" step="any" min="0" style="width:8rem" value="${l.q}"></div><div><label class="lb" for="rlb-lp">Prix d'achat HT net</label><input id="rlb-lp" class="in" type="number" step="any" min="0" style="width:9rem" value="${l.puNet}">${l.pu == null ? '<div class="text-xs text-mute">pas de prix sur le BL : prix actuel repris</div>' : l.rem ? '<div class="text-xs text-mute">' + l.pu + ' − ' + l.rem + ' %</div>' : ''}</div>
+        <div style="align-self:end" class="text-sm">${chg ? `<span style="color:${l.puNet > l.pa0 ? '#b91c1c' : '#047857'};font-weight:600">Prix d'achat ${fmt(l.pa0)} → ${fmt(l.puNet)} (${l.puNet > l.pa0 ? '+' : ''}${Math.round((l.puNet / l.pa0 - 1) * 1000) / 10} %)</span>` : a && l.pa0 > 0 ? '<span class="text-mute">prix inchangé</span>' : ''}</div></div>`; }
+  else { const L = RLB.lines.filter(l => l.ok && !l.skip), t = calc(L.map(l => { const a = byId(D.articles, l.aid); return {qte: l.q, pu: l.puNet, tva: a ? a.tva : cfg().tva1}; }), 'FT'), ref = RLB.totalTy === 'ttc' ? t.ttc : t.ht, d = RLB.total != null ? r3(RLB.total - ref) : null, nv = L.filter(l => l.nouv), ch = L.filter(l => !l.nouv && l.pa0 > 0 && Math.abs(l.puNet - l.pa0) > 0.0015), rest = RLB.lines.filter(l => !l.ok && !l.skip);
+    body = `${rest.length ? `<div class="banner" style="background:#fff7ed;color:#9a3412;margin-bottom:.5rem">${rest.length} ligne(s) pas encore vérifiée(s) : ${rest.map(l => `<a href="#" data-a="rlbgo" data-i="${RLB.lines.indexOf(l)}">ligne ${RLB.lines.indexOf(l) + 1}</a>`).join(', ')}.</div>` : ''}
+      <div style="overflow-x:auto">${tbl('<th>#</th><th>Article</th><th class="num">Qté</th><th class="num">PA HT</th><th class="num">Montant HT</th><th></th>', RLB.lines.map((l, i) => { const a = byId(D.articles, l.aid); return `<tr${l.skip ? ' style="opacity:.45"' : ''}><td>${i + 1}</td><td>${l.nouv ? bd('nouveau', 'b-info') + ' ' + esc(l.nouv.nom) : esc(a ? a.nom : l.desig)}${l.skip ? ' <i>(ignorée)</i>' : ''}</td><td class="num">${l.q}</td><td class="num">${fmt(l.puNet)}</td><td class="num">${fmt(r3(l.q * l.puNet))}</td><td>${smb('rlbgo', 'Revoir', 'btn-o', 'data-i="' + i + '"')}</td></tr>`; }).join(''), 560)}</div>
+      <div class="text-sm" style="margin-top:.5rem">Total calculé : <b>${fmt(t.ht)} HT · ${fmt(t.ttc)} TTC</b>${d == null ? '' : Math.abs(d) <= 0.011 ? ' · <b style="color:#047857">✓ égal au total du BL</b>' : ` · <b style="color:#b91c1c">écart avec le BL (${RLB.totalTy.toUpperCase()} ${fmt(RLB.total)}) : ${d > 0 ? '+' : ''}${fmt(d)}</b>`}</div>
+      <div class="text-sm">${nv.length} nouvel(s) article(s) à créer · ${ch.length} prix d'achat changé(s)${RLB.cmd ? ' · commande ' + esc((byId(D.commandes, RLB.cmd) || {}).numero || '') : ' · achat direct'}</div>`; }
+  const nav = S === 3 ? `${rbt('rlbprev', '◀ Précédent', 'btn-o')}${rbt('rlbskip', 'Ignorer la ligne', 'btn-o')}${rbt('rlbok', 'Valider et suivant ▶', 'btn-p')}` : S === 4 ? `${rbt('rlbprev', '◀ Retour aux lignes', 'btn-o')}${rbt('rlbfin', 'Préparer le bon de réception', 'btn-p')}` : `${S > 1 ? rbt('rlbprev', '◀ Précédent', 'btn-o') : ''}${rbt('rlbok', 'Valider et suivant ▶', 'btn-p')}`;
+  showModal('Lire le BL du fournisseur' + (RLB.nom ? ' · ' + RLB.nom : ''), bar + body + `<div class="flex flex-wrap justify-between gap-2" style="margin-top:.9rem"><div>${rbt('rlbclose', 'Fermer (reprendre plus tard)', 'btn-o')}</div><div class="flex gap-2 flex-wrap">${nav}</div></div>`, true); }
+function rlbGrab() { if (!RLB) return; const v = id => { const e = $(id); return e ? e.value : null; };
+  if (RLB.step === 1) { const s = v('#rlb-fs'); if (s != null) { RLB.fid = s; const f = rlbF(); if (f) RLB.nom = f.nom; else { RLB.fnew = {nom: v('#rlb-n') || '', mf: v('#rlb-mf') || '', tel: v('#rlb-tel') || '', adresse: v('#rlb-ad') || ''}; RLB.nom = RLB.fnew.nom; } } }
+  else if (RLB.step === 2) { RLB.num = v('#rlb-num') || ''; RLB.date = v('#rlb-dt') || ds(); const t = v('#rlb-tot'); RLB.total = t === '' || t == null ? null : +t; RLB.totalTy = v('#rlb-tt') || 'ht'; RLB.cmd = v('#rlb-cmd') || ''; }
+  else if (RLB.step === 3) { const l = RLB.lines[RLB.i], q = v('#rlb-lq'), p = v('#rlb-lp'); if (q != null) l.q = Math.max(0, +q || 0); if (p != null) l.puNet = Math.max(0, +p || 0);
+    if (l.nouv) document.querySelectorAll('[data-rlbn]').forEach(e => { l.nouv[e.dataset.rlbn] = e.dataset.rlbn === 'pv' ? +e.value || 0 : e.value; }); }
+  rlbSave(); }
+const rlbNext = () => { const k = RLB.lines.findIndex((l, j) => j > RLB.i && !l.ok && !l.skip); if (k >= 0) RLB.i = k; else { const k2 = RLB.lines.findIndex(l => !l.ok && !l.skip); if (k2 >= 0 && k2 !== RLB.i) RLB.i = k2; else RLB.step = 4; } };
+function rlbNouv(l) { const g = famGuess(l.desig) || {}, pv = pvArrondi(r3((+l.puNet || 0) * (1 + (cfg().margeDef === '' || cfg().margeDef == null ? 30 : +cfg().margeDef) / 100)), cfg().tva1);
+  return {nom: l.desig || l.ref, ref: l.ref && !refDup(l.ref) ? l.ref : '', cat: g.cat || '', sfam: g.sfam || '', marque: (typeof marqueGuess === 'function' && marqueGuess(l.desig)) || '', unite: /\b(c[âa]ble|fil|gaine|tube|conduit)\b/i.test(l.desig) ? 'm' : 'pcs', pv}; }
+async function rlbFinish() { const L = RLB.lines.filter(l => l.ok && !l.skip && l.q > 0); if (!L.length) return toast('Aucune ligne validée.', true);
+  for (const l of L) if (l.nouv) { if (!l.nouv.nom) return toast('Ligne ' + (RLB.lines.indexOf(l) + 1) + ' : désignation du nouvel article manquante.', true); if (!l.nouv.cat) { RLB.step = 3; RLB.i = RLB.lines.indexOf(l); rlbDraw(); return toast('Choisissez la famille du nouvel article.', true); } if (l.nouv.ref && refDup(l.nouv.ref)) { RLB.step = 3; RLB.i = RLB.lines.indexOf(l); rlbDraw(); return toast('Code ' + l.nouv.ref + ' déjà utilisé.', true); } }
+  if (!needOn()) return;
+  await wr(async () => { let f = rlbF();
+    if (!f) { const n = (RLB.fnew || {}).nom || RLB.nom; if (!n) { RLB.step = 1; rlbDraw(); throw new Error('Indiquez le fournisseur.'); } f = await ensureFourn(n, (RLB.fnew || {}).mf || '', (RLB.fnew || {}).adresse || ''); if (f && RLB.fnew.tel && !f.tel) await ctx.db.doc('fournisseurs/' + f.id).update({tel: RLB.fnew.tel}); RLB.fid = f.id; }
+    for (const l of L) if (l.nouv) { const nid = uid(), v = {ref: l.nouv.ref || ('F-' + nid.slice(0, 6).toUpperCase()), nom: l.nouv.nom, marque: l.nouv.marque || '', cat: l.nouv.cat, sfam: l.nouv.sfam || '', pa: l.puNet, prixHT: +l.nouv.pv || 0, tva: cfg().tva1, unite: l.nouv.unite || 'pcs', stock: 0, seuil: 0, fournId: f ? f.id : ''};
+      await ctx.db.doc('articles/' + nid).set(v); try { await prixLog(nid, {}, v, 'Création (BL fournisseur ' + (RLB.num || '') + ')'); } catch (e) {} l.aid = nid; D.articles.push({id: nid, ...v}); }
+    /* apprentissage : réf. / désignation du fournisseur → notre article */
+    if (f) { const o = f.ocr || {}, R = {...(o.refs || {})}, N = {...(o.noms || {})}; L.forEach(l => { if (l.ref) R[refKey(l.ref)] = l.aid; if (l.desig) N[normS(l.desig)] = l.aid; });
+      const cap = x => Object.fromEntries(Object.entries(x).slice(-1500)); await ctx.db.doc('fournisseurs/' + f.id).update({ocr: {refs: cap(R), noms: cap(N), le: ds()}}); } });
+  const f = rlbF() || {}, c = RLB.cmd ? byId(D.commandes, RLB.cmd) : null, tot = RLB.total, tty = RLB.totalTy, num = RLB.num, dt = RLB.date, L2 = L.map(l => { const a = byId(D.articles, l.aid) || {}; return {aid: l.aid, desig: a.nom || (l.nouv || {}).nom || l.desig, qte: l.q, pu: l.puNet, tva: a.tva != null ? a.tva : cfg().tva1}; });
+  RLB = null; rlbSave(); try { localStorage.removeItem(RLBK); } catch (e) {}
+  if (c) { openRecep(c); setTimeout(() => { const used = new Set(); c.lignes.forEach((cl, i) => { const q = $('#rq-' + i); if (q) q.value = 0; const k = L2.findIndex((l, j) => !used.has(j) && l.aid && l.aid === cl.aid); if (k >= 0) { used.add(k); if (q) q.value = Math.min(L2[k].qte, r3(cl.qte - (cl.recu || 0))); const p = $('#rp-' + i); if (p) { p.value = L2[k].pu; p.dispatchEvent(new Event('input', {bubbles: true})); } if (q) q.dispatchEvent(new Event('input', {bubbles: true})); } });
+      L2.forEach((l, j) => { if (used.has(j)) return; const a = byId(D.articles, l.aid); RX.push({aid: l.aid, desig: l.desig, qte: l.qte, pu: l.pu, pv: pvAuto(a, l.pu), tva: l.tva}); }); rxDraw();
+      const bl = $('#rc-bl'); if (bl) bl.value = num || ''; const bm = $('#rc-blm'); if (bm && tot != null) { bm.value = tot; const bt = $('#rc-blt'); if (bt) bt.value = tty; bm.dispatchEvent(new Event('input', {bubbles: true})); } setTimeout(rcTot, 50); toast('Bon de réception préparé : vérifiez puis « Valider la réception »'); }, 60); }
+  else { openCmd(null, {direct: true, categorie: 'Fournisseur', partie: f.nom || '', mf: f.mf || '', adresse: f.adresse || '', pay: DPAY[0], upPa: 'Oui', blf: num || '', note: 'BL fournisseur ' + (num || '') + ' du ' + fdate(dt) + (tot != null ? ' · total lu ' + fmt(tot) + ' ' + tty.toUpperCase() : ''), lignes: L2}); toast('Achat direct préparé : vérifiez puis enregistrez'); } }
+document.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.rlbf) { rlbFiles(t.files); return; } if (!RLB) return;
+  if (t.id === 'rlb-fs') { const fn = $('#rlb-fn'); if (fn) fn.hidden = !!t.value; }
+  else if (t.id === 'rlb-af' && RLB.step === 3) { rlbGrab(); RLB.lines[RLB.i].nouv.sfam = ''; rlbDraw(); } });
+document.addEventListener('input', e => { if (e.target.id === 'rlb-q' && RLB) { RLB.q = e.target.value; const h = $('#rlb-hits'); if (h) h.innerHTML = (RLB.q.trim().length >= 2 ? artFindAll(RLB.q.trim()).slice(0, 8) : []).map(x => `<button type="button" class="btn btn-o" style="margin:.2rem .2rem 0 0;font-size:12.5px" data-a="rlbpick" data-id="${x.id}">${esc(x.ref || '')} · ${esc(x.nom)}</button>`).join(''); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-a^="rlb"]'); if (!b) return; const a = b.dataset.a; e.preventDefault();
+  if (a === 'rlbopen') return rlbOpen(); if (a === 'rlbresume') { RLB = rlbLoad(); return RLB ? rlbDraw() : rlbOpen(); } if (a === 'rlbdrop') { RLB = null; try { localStorage.removeItem(RLBK); } catch (x) {} return rlbOpen(); }
+  if (!RLB) return; if (a === 'rlbclose') { rlbGrab(); closeModal(); return toast('Vérification gardée : « Lire le BL du fournisseur » → Reprendre'); }
+  rlbGrab(); const l = RLB.lines[RLB.i];
+  if (a === 'rlbok') { if (RLB.step === 1 && !RLB.fid && !(RLB.fnew || {}).nom) return toast('Choisissez le fournisseur ou indiquez son nom.', true);
+    if (RLB.step === 3) { if (!l.aid && !l.nouv) return toast('Choisissez l\'article, ou « Nouvel article », ou « Ignorer la ligne ».', true); if (!(l.q > 0)) return toast('Indiquez la quantité reçue.', true); l.ok = true; l.skip = false; RLB.q = ''; rlbNext(); } else { RLB.step++; if (RLB.step === 3) { const k = RLB.lines.findIndex(x => !x.ok && !x.skip); RLB.i = k >= 0 ? k : 0; } } }
+  else if (a === 'rlbprev') { if (RLB.step === 3 && RLB.i > 0) RLB.i--; else if (RLB.step === 4) { RLB.step = 3; RLB.i = RLB.lines.length - 1; } else RLB.step = Math.max(1, RLB.step - 1); RLB.q = ''; }
+  else if (a === 'rlbskip') { l.skip = true; l.ok = false; RLB.q = ''; rlbNext(); }
+  else if (a === 'rlball') { RLB.lines.forEach(x => { if (x.sure && !x.skip) x.ok = true; }); const k = RLB.lines.findIndex(x => !x.ok && !x.skip); if (k >= 0) RLB.i = k; else RLB.step = 4; }
+  else if (a === 'rlbpick') { const x = byId(D.articles, b.dataset.id); if (x) { l.aid = x.id; l.how = 'choisi'; l.nouv = null; l.pa0 = +x.paDernier || +x.pa || 0; if (l.pu == null) l.puNet = l.pa0; RLB.q = ''; } }
+  else if (a === 'rlbnouv') { l.nouv = rlbNouv(l); l.aid = ''; }
+  else if (a === 'rlbnouvx') { l.nouv = null; }
+  else if (a === 'rlbgo') { RLB.step = 3; RLB.i = +b.dataset.i || 0; }
+  else if (a === 'rlbfin') { rlbSave(); return rlbFinish(); }
+  rlbSave(); rlbDraw(); });
 /* ---------- Achat direct (sans bon de commande) ---------- */
 const DPAY = ['Facture à saisir plus tard', 'À payer (crédit fournisseur)', 'Payé en espèces', 'Payé par chèque', 'Payé par virement', 'Payé par carte'];
 const DPM = {'Payé en espèces': 'Espèces', 'Payé par chèque': 'Chèque', 'Payé par virement': 'Virement', 'Payé par carte': 'Carte'};
