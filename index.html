@@ -1125,6 +1125,8 @@ async function saveParams() {
   if (!needOn()) return;
   const v = {}, num = ['tva1', 'tva2', 'timbre', 'startFact', 'startDevis', 'startRecu', 'startAvoir', 'startTicket', 'startDossier', 'margeMin', 'margeDef', 'lcW', 'lcH', 'lcDx', 'lcDy', 'tauxRS', 'seuilRS', 'arrondiMin', 'remArrMax', 'coutHoraire', 'delaiPaiement', 'retardAlerte', 'techJours', 'validite', 'delaiAlerte', 'relanceRetour', 'hTol'];
   Object.keys(DEF).forEach(k => { const el = $('#p-' + k); if (!el) { v[k] = cfg()[k]; return; } v[k] = typeof DEF[k] === 'boolean' ? el.checked : num.includes(k) ? (parseFloat(String(el.value).replace(',', '.')) || 0) : el.value.trim(); });
+  /* (13/12) champs de la page absents de la liste par défaut (agence, ville, coût horaire, réglages de la traite…) : ils n'étaient pas enregistrés */
+  document.querySelectorAll('#view [id^="p-"]').forEach(el => { const k = el.id.slice(2); if (k in DEF || el.type === 'file' || !/^[A-Za-z]\w*$/.test(k) || k === 'logofile') return; v[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' || num.includes(k) ? (parseFloat(String(el.value).replace(',', '.')) || 0) : el.value.trim(); });
   if (!(v.tva1 >= 0 && v.tva2 >= 0 && v.timbre >= 0)) return toast('Vérifiez les taux et le timbre.', true);
   try { await ctx.db.doc('settings/company').set({...(D.settings || {}), ...v}); PL = null; toast('Paramètres enregistrés'); } catch (e) { toast('Enregistrement refusé : réservé aux administrateurs.', true); }
 }
