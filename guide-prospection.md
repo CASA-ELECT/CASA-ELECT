@@ -270,6 +270,6 @@ Exemple : chantier signé de 10 000 DT HT dont 4 000 DT de main-d'œuvre, repér
 
 Ce guide grandit avec l'expérience de l'équipe : chaque idée qui marche y entre, chaque idée qui ne marche pas en sort.
 
-**Comment proposer une idée :** dans l'application, menu **Mes propositions**, ou par un commentaire sur ce guide. Les idées sont revues au bilan du vendredi. Une idée « Retenue » est ensuite ajoutée dans les sections 1 à 5, en français et en arabe.
+**Comment proposer une idée :** dans l'application, menu **Mes propositions**. Les idées sont revues au bilan du vendredi. Une idée « Retenue » est ensuite ajoutée dans les sections 1 à 5, en français et en arabe.
 
-**كيفاش تقترح فكرة:** في التطبيقة، **Mes propositions**، ولا بتعليق على هالدليل. نشوفو الأفكار نهار الجمعة، والفكرة اللي تنجح تتزاد في الدليل بالفرنسية والعربية.
+**كيفاش تقترح فكرة:** في التطبيقة، **Mes propositions**. نشوفو الأفكار نهار الجمعة، والفكرة اللي تنجح تتزاد في الدليل بالفرنسية والعربية.
