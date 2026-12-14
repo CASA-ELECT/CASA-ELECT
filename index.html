@@ -1,12 +1,14 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
-<script>/* Mise à jour forcée : chaque appareil vérifie la version publiée et se recharge tout seul (13/12) */
-window.APPV="202612142058";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),600000)).catch(()=>{}));
-(function(){let busy=false,pend=false;const ok=()=>{const o=document.getElementById("ov");return !o||o.hidden;};
+<script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
+window.APPV="202612142111";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+(function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov");return !o||o.hidden;};
+["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
-async function chk(){if(busy)return;busy=true;try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.v&&String(j.v)>String(window.APPV)){tv=String(j.v);pend=true;}}}catch(e){}busy=false;if(pend&&ok())go();}
-setInterval(chk,60000);setInterval(()=>{if(pend&&ok())go();},5000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")chk();});addEventListener("load",()=>setTimeout(chk,8000));})();</script>
+const may=()=>pend&&ok()&&(urg||hid||Date.now()-act>600000);
+async function chk(){if(busy)return;busy=true;try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.v&&String(j.v)>String(window.APPV)){tv=String(j.v);pend=true;urg=!!j.urgent;}}}catch(e){}busy=false;if(may())go();}
+setInterval(chk,300000);setInterval(()=>{if(may())go();},15000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){hid=true;}else{if(pend&&hid&&ok())go();else chk().then(()=>{hid=false;});}});addEventListener("load",()=>setTimeout(chk,20000));})();</script>
 <script src="lib/supabase.js"></script>
 <script src="sbshim.js?v=202612141021"></script>
 </head><body>
