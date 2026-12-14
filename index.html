@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour forcée : chaque appareil vérifie la version publiée et se recharge tout seul (13/12) */
-window.APPV="202612132222";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),600000)).catch(()=>{}));
+window.APPV="202612140813";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),600000)).catch(()=>{}));
 (function(){let busy=false,pend=false;const ok=()=>{const o=document.getElementById("ov");return !o||o.hidden;};
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
 async function chk(){if(busy)return;busy=true;try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.v&&String(j.v)>String(window.APPV)){tv=String(j.v);pend=true;}}}catch(e){}busy=false;if(pend&&ok())go();}
@@ -2428,7 +2428,7 @@ PF.chpv = {n: 'Procès-verbal de réception', ok: 'Enregistrer le PV', f: [{k: '
 /* ----- journal du jour (chef de chantier) ----- */
 let CJ = null;
 function chJourOpen(did, eid) {
-  const d = chById(did); if (!d) return; const e = eid ? byId(D.journal, eid) : null, date = e ? e.date : ds(), team = chEquipeJour(d, date), hp = +cfg().heuresJour || 8;
+  const d = chById(did); if (!d) return; /* (14/12) « Journal du jour » rouvre la journée déjà enregistrée au lieu d'en créer une nouvelle (présents cochés gardés) */ if (!eid) { const j0 = chJour(d.numero).find(x => x.date === ds()); if (j0) eid = j0.id; } const e = eid ? byId(D.journal, eid) : null, date = e ? e.date : ds(), team = chEquipeJour(d, date), hp = +cfg().heuresJour || 8;
   CJ = {did, id: e ? e.id : '', date, phase: e ? e.phase || '' : (chPhasesJour(d, date)[0] || {}).id || '', presents: e ? (e.presents || []).map(x => ({...x})) : team.map(u => ({u, h: hp})), texte: e ? e.texte || '' : '', problemes: e ? e.problemes || '' : '', pctPhase: '', photos: e ? (e.photos || []).slice() : []};
   chJourDraw();
 }
