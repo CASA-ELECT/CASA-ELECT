@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour forcée : chaque appareil vérifie la version publiée et se recharge tout seul (13/12) */
-window.APPV="202612141021";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),600000)).catch(()=>{}));
+window.APPV="202612141529";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),600000)).catch(()=>{}));
 (function(){let busy=false,pend=false;const ok=()=>{const o=document.getElementById("ov");return !o||o.hidden;};
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
 async function chk(){if(busy)return;busy=true;try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.v&&String(j.v)>String(window.APPV)){tv=String(j.v);pend=true;}}}catch(e){}busy=false;if(pend&&ok())go();}
@@ -3858,7 +3858,8 @@ async function besUpd(x, L, extra, msg) {
 }
 const besNotifNew = x => notify(nUsersRole('admin', 'commercial'), 'besnew' + x.id, 'Nouveau besoin d\'achat' + (x.urgence && x.urgence !== 'Normale' ? ' (' + x.urgence.toLowerCase() + ')' : '') + ' · ' + meLbl(), besResume(x), './#besoins', 'mat');
 const besPourOpts = () => { const tech = myRole() === 'technicien', IV = (tech ? myIv() : (D.interventions || [])).filter(x => ivOuverte(x)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 150);
-  const md = new Set(myIv().map(i => i.dossier).filter(Boolean)), DO = (D.dossiers || []).filter(d => d.statut !== 'Clôturé' && (!tech || md.has(d.numero) || d.resp === tid())).sort((a, b) => (b.numero || '').localeCompare(a.numero || '')).slice(0, 150);
+  /* (14/12) un technicien de l'équipe d'un chantier (ou présent au journal de ces 30 derniers jours) le voit aussi */
+  const md = new Set(myIv().map(i => i.dossier).filter(Boolean)), cm = new Set(tech ? [...chMine(tid()).map(d => d.numero), ...(D.journal || []).filter(j => j.date >= dAdd(ds(), -30) && (j.presents || []).includes(tid())).map(j => j.dossier)] : []), DO = (D.dossiers || []).filter(d => d.statut !== 'Clôturé' && (!tech || md.has(d.numero) || d.resp === tid() || cm.has(d.numero))).sort((a, b) => (b.numero || '').localeCompare(a.numero || '')).slice(0, 150);
   return [['', '— Interne / magasin / sans intervention —'], ...IV.map(x => [x.id, 'Intervention · ' + ivLabel(x)]), ...DO.map(d => ['dos:' + d.numero, 'Chantier · ' + d.numero + ' · ' + ((d.client || {}).nom || '')])]; };
 const besBadge = () => { const B = (D.besoins || []).filter(x => x.statut !== 'Brouillon'); let n = B.filter(x => x.by === ctx.uid && besL(x).some(besLibre)).length; if (besTrait()) n += B.filter(x => besL(x).some(l => besLSt(l) === 'À traiter')).length; return n; };
 
