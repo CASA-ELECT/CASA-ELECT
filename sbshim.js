@@ -185,7 +185,7 @@
       <div class="ln">${mode === 'login' ? '<a data-m="reset">Mot de passe oublié ?</a><a data-m="signup">Créer mon compte</a>' : mode === 'wait' ? '<a data-m="logout">Changer de compte</a>' : '<a data-m="login">← Retour à la connexion</a>'}</div>
       ${msg ? `<div class="msg ${cls || ''}">${msg}</div>` : ''}</form>`;
     const f = el.querySelector('form'), v = id => (el.querySelector('#' + id) || {}).value || '';
-    el.querySelectorAll('[data-m]').forEach(a => a.onclick = async () => { if (a.dataset.m === 'logout') { await sb.auth.signOut(); return box('login'); } box(a.dataset.m); });
+    el.querySelectorAll('[data-m]').forEach(a => a.onclick = async () => { if (a.dataset.m === 'logout') return hardOut(); box(a.dataset.m); });
     f.onsubmit = async e => {
       e.preventDefault(); const b = f.querySelector('button'); b.disabled = true;
       try {
@@ -209,10 +209,16 @@
     const el = document.getElementById('lg'); if (el) el.remove();
     if (!entered) { entered = true; readyRes(); addLogout(); }
   }
+  /* (14/12) Déconnexion sûre : même si la base ne répond pas, la session de l'appareil est effacée et la page revient à la connexion */
+  async function hardOut() { const b = document.getElementById('lg-out'); if (b) { b.disabled = true; b.textContent = 'Déconnexion…'; }
+    try { await Promise.race([IDB.clear(), new Promise(r => setTimeout(r, 3000))]); } catch (e) {}
+    try { await Promise.race([sb.auth.signOut({scope: 'local'}), new Promise(r => setTimeout(r, 3000))]); } catch (e) {}
+    try { Object.keys(localStorage).filter(k => /^sb-|supabase/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    location.replace(location.pathname); }
   function addLogout() {
     const go = () => { const av = document.getElementById('av'); if (!av || document.getElementById('lg-out')) return;
       av.parentElement.insertAdjacentHTML('beforeend', `<button type="button" id="lg-out" class="ib" title="Se déconnecter" aria-label="Se déconnecter" style="width:auto;height:auto;display:inline-flex;align-items:center;gap:.3rem;margin-left:.5rem;white-space:nowrap;font-size:12px;padding:.3rem .55rem;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);cursor:pointer">Déconnexion</button>`);
-      document.getElementById('lg-out').onclick = async () => { await IDB.clear(); await sb.auth.signOut(); location.reload(); };
+      document.getElementById('lg-out').onclick = () => hardOut();
       document.getElementById('lg-out').insertAdjacentHTML('beforebegin', `<button type="button" id="lg-pw" class="ib" title="Changer mon mot de passe" style="width:auto;height:auto;display:inline-flex;align-items:center;gap:.3rem;margin-left:.5rem;white-space:nowrap;font-size:12px;padding:.3rem .55rem;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);cursor:pointer">Mot de passe</button>`);
       document.getElementById('lg-pw').onclick = () => box('newpw'); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
