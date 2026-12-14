@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour forcée : chaque appareil vérifie la version publiée et se recharge tout seul (13/12) */
-window.APPV="202612141538";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),600000)).catch(()=>{}));
+window.APPV="202612141551";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),600000)).catch(()=>{}));
 (function(){let busy=false,pend=false;const ok=()=>{const o=document.getElementById("ov");return !o||o.hidden;};
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
 async function chk(){if(busy)return;busy=true;try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.v&&String(j.v)>String(window.APPV)){tv=String(j.v);pend=true;}}}catch(e){}busy=false;if(pend&&ok())go();}
@@ -3809,6 +3809,21 @@ PF.besoin = {n: 'Nouveau besoin', e: 'Brouillon · besoin', ok: 'Envoyer', draft
     const data = {...v, interventionId: ivId, dossier: dos || iv.dossier || '', client: v.client || iv.client || '', lignes: parseMat(v.materiel).map(l => ({...l, st: 'À traiter'})), statut: dr ? 'Brouillon' : 'À traiter', date: ds(), v: 2, ...(dr ? {} : {envoyeLe: new Date().toISOString()})};
     data.nature = (data.interventionId || data.dossier) ? 'Stock' : (v.nature || besGuess(data.lignes));
     const nid = id || uid(); if (cur) await ctx.db.doc('besoins/' + id).update(data); else await ctx.db.doc('besoins/' + nid).set({...data, ...stamp()}); if (!dr) besNotifNew({...data, id: nid}); toast(dr ? 'Brouillon enregistré (pas encore envoyé)' : 'Besoin envoyé : le bureau le traite, suivez-le dans « Besoins d\'achat »'); }};
+/* (14/12) Saisie des articles du besoin : une ligne = un article + une quantité (au lieu du texte libre, qui mélangeait tout en un seul article) */
+let BML = null;
+function bmlDraw() { const el = $('#bml'); if (!el || !BML) return; el.innerHTML = BML.map((r, i) => `<div class="flex gap-2" style="margin-top:.35rem;align-items:center"><input class="in" list="bml-dl" data-bmd="${i}" placeholder="Article (désignation ou code)" value="${esc(r.d)}" style="flex:1;min-width:0" autocomplete="off"><input class="in" type="number" inputmode="decimal" min="0" step="any" data-bmq="${i}" value="${esc(r.q)}" aria-label="Quantité" style="width:5.5rem;text-align:right"><button type="button" class="ib" data-a="bmldel" data-i="${i}" aria-label="Retirer la ligne" title="Retirer">✕</button></div>`).join(''); bmlSync(); }
+function bmlSync() { const ta = $('#f-materiel'); if (!ta || !BML) return; ta.value = BML.filter(r => r.d.trim()).map(r => { let d = r.d.trim(); const m = d.match(/^(.+?) · (.+)$/); if (m && D.articles.some(a => a.ref === m[1])) d = m[2]; const q = parseFloat(String(r.q).replace(',', '.')); return d + ' × ' + (q > 0 ? q : 1); }).join('\n'); }
+PF.besoin.after = () => { const ta = $('#f-materiel'); if (!ta || $('#bml')) return; const box = ta.parentElement; ta.hidden = true;
+  const lab = box.querySelector('label'); if (lab) { lab.textContent = 'Articles nécessaires (un article par ligne). Article hors stock accepté : écrivez sa désignation.'; lab.removeAttribute('for'); }
+  const rows = (ta.value || '').split('\n').map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^(.*?)[\s,;:x×-]+(\d+(?:[.,]\d+)?)\s*$/); return {d: (m ? m[1] : s).trim(), q: m ? m[2].replace(',', '.') : '1'}; });
+  box.insertAdjacentHTML('beforeend', `<datalist id="bml-dl">${ppArtOpts()}</datalist><div id="bml"></div><button type="button" class="btn btn-o btn-sm" data-a="bmladd" style="margin-top:.4rem">${ic('plus')}Ajouter un article</button>`);
+  BML = rows.length ? rows : [{d: '', q: '1'}]; bmlDraw(); };
+document.addEventListener('input', e => { const t = e.target; if (!BML || !t.dataset) return; if (t.dataset.bmd != null && BML[+t.dataset.bmd]) { BML[+t.dataset.bmd].d = t.value; bmlSync(); } else if (t.dataset.bmq != null && BML[+t.dataset.bmq]) { BML[+t.dataset.bmq].q = t.value; bmlSync(); } });
+document.addEventListener('keydown', e => { const t = e.target; if (e.key !== 'Enter' || !t.dataset || (t.dataset.bmd == null && t.dataset.bmq == null)) return; e.preventDefault(); const i = +(t.dataset.bmd != null ? t.dataset.bmd : t.dataset.bmq);
+  if (t.dataset.bmd != null) { const q = $('[data-bmq="' + i + '"]'); if (q) { q.focus(); q.select(); } return; } BML.push({d: '', q: '1'}); bmlDraw(); const L = $$('[data-bmd]'); if (L.length) L[L.length - 1].focus(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-a="bmladd"],[data-a="bmldel"]'); if (!b || !BML) return; e.preventDefault();
+  if (b.dataset.a === 'bmladd') { BML.push({d: '', q: '1'}); bmlDraw(); const L = $$('[data-bmd]'); if (L.length) L[L.length - 1].focus(); }
+  else { BML.splice(+b.dataset.i, 1); if (!BML.length) BML.push({d: '', q: '1'}); bmlDraw(); } });
 function parseMat(txt) {
   return txt.split('\n').map(s => s.trim()).filter(Boolean).map(s => {
     const m = s.match(/^(.*?)[\s,;:x×-]+(\d+(?:[.,]\d+)?)\s*$/); const desig = (m ? m[1] : s).trim(), qte = m ? parseFloat(m[2].replace(',', '.')) : 1;
@@ -5334,6 +5349,7 @@ function applyTpl(k, m) {
   PF[k].f.forEach(fd => { if (fd.t === 'date' || !(fd.k in m.data)) return; const val = m.data[fd.k];
     if (fd.t === 'multi') { f.querySelectorAll('input[name="' + fd.k + '"]').forEach(c => { c.checked = (val || []).includes(c.value); }); return; }
     const el = f.elements[fd.k]; if (el) { el.value = val; el.dispatchEvent(new Event('input', {bubbles: true})); } });
+  if (k === 'besoin') { ['#bml', '#bml-dl', '[data-a="bmladd"]'].forEach(s => { const x = $(s); if (x) x.remove(); }); PF.besoin.after(); }
   if (k === 'interv' && IVT && !IVT.some(t => t.sid === 'm:' + m.id)) { IVT.push({sid: 'm:' + m.id, code: m.code || '', nom: m.nom, unite: 'forfait', pu: 0, tva: 19, qte: 1}); ivtDraw(); }
   toast('Modèle « ' + m.nom + ' » appliqué : vérifiez puis enregistrez');
 }
