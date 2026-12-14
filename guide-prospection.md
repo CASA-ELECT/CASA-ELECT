@@ -20,7 +20,7 @@ Quand il n'y a pas de travail client, on prospecte : chaque heure creuse doit ra
 
 ### Interdits
 
-**Tout contact avec un client ou un prospect qui n'est pas enregistré dans l'application est une faute grave.** Chaque échange (visite, appel, message, prix demandé, travail proposé) est enregistré le jour même dans l'application. Seule exception : une panne de l'application. Le contact est alors signalé au bureau par téléphone, puis enregistré dès que l'application remarche.
+**Tout contact avec un client ou un prospect qui n'est pas enregistré dans l'application est une faute grave.** Chaque échange (visite, appel, message, prix demandé, travail proposé) est enregistré le jour même dans l'application. Seules exceptions : une panne de l'application ou l'absence de réseau. Le contact est alors signalé au bureau par téléphone, puis enregistré dès que l'application remarche ou que le réseau revient.
 
 - Donner un prix, un délai ou une remise : c'est le bureau qui chiffre.
 - Entrer sur un chantier ou dans une propriété sans autorisation.
@@ -158,7 +158,7 @@ Un endroit intéressant mais pas le temps d'y aller ? **Cible à visiter plus ta
 - Si l'affaire est **uniquement de la vente d'articles** : 2 % du HT des articles.
 - Pour le technicien qui a saisi le contact **en premier** dans l'application.
 - En équipe : partagée à parts égales entre les collègues cochés présents.
-- Valable 12 mois après la saisie.
+- Valable 12 mois après la saisie. Vendeuse et technico-commerciale : commission sur les travaux seulement (main-d'œuvre), sur accord de l'administrateur.
 - Versée avec le salaire, une fois que le client a payé.
 - Chacun suit sa commission dans **Prospection → Ma commission** et dans **Mon espace RH**.
 
@@ -184,7 +184,7 @@ Exemple : chantier signé de 10 000 DT HT dont 4 000 DT de main-d'œuvre, repér
 
 **الممنوعات**
 
-**أي اتصال بحريف ولا بحريف محتمل ما تسجّلش في التطبيقة يُعتبر خطأ فادح.** كل اتصال (زيارة، تليفون، ميساج، سوم، خدمة) لازم يتسجّل نفس النهار في التطبيقة. الاستثناء الوحيد: كي تكون التطبيقة طايحة. وقتها تبلّغ البيرو بالتليفون، وتسجّلو في التطبيقة أول ما ترجع تخدم.
+**أي اتصال بحريف ولا بحريف محتمل ما تسجّلش في التطبيقة يُعتبر خطأ فادح.** كل اتصال (زيارة، تليفون، ميساج، سوم، خدمة) لازم يتسجّل نفس النهار في التطبيقة. الاستثناء: كي تكون التطبيقة طايحة ولا ما فمّاش ريزو. وقتها تبلّغ البيرو بالتليفون، وتسجّلو في التطبيقة أول ما ترجع تخدم ولا يرجع الريزو.
 
 - ما تعطيش سوم ولا مدّة ولا remise: البيرو هو اللي يحسب.
 - ما تدخلش لشنطي ولا دار بلا إذن.
@@ -262,7 +262,7 @@ Exemple : chantier signé de 10 000 DT HT dont 4 000 DT de main-d'œuvre, repér
 - كان الخدمة **بيع سلعة برك**: 2 % من HT متاع السلعة.
 - للتقني اللي سجّل الـ contact **الأول** في التطبيقة.
 - كان فريق: تتقسم بالتساوي على الزملاء اللي تحطّت عليهم علامة.
-- صالحة 12 شهر بعد التسجيل.
+- صالحة 12 شهر بعد التسجيل. البيّاعة والمكلّفة بالمبيعات: كوميسيون على الخدمة (اليد العاملة) برك، وبموافقة الإدارة.
 - تتخلص مع الشهرية، كي الحريف يخلّص.
 - كل واحد يتبّع الكوميسيون متاعو في **Prospection ← Ma commission** وفي **Mon espace RH**
 
