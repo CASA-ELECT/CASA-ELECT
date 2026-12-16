@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612162304";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612162315";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -856,7 +856,7 @@ function vDash() {
   if (can('admin', 'commercial', 'comptoir') && (D.recus || []).some(encAremettre)) h += argTechBlock(true);
   if (can('admin', 'commercial', 'comptoir')) h += rcEnvoiBlock() + avEnvoiBlock() + fpEnvoiBlock();
   if (myRole() === 'technicien' && ctx.uid && !ctx.realAdmin) { const x = ((cfg().scores || {})[ds().slice(0, 7)] || {})[ctx.uid] || {score: null, C: {}, det: {}, classe: false, rien: 1}; h += `<section class="card" style="margin-top:1rem;padding:.8rem 1rem"><b>Mon score du mois : ${x.score == null ? '—' : x.score + '/100'}</b>${x.rien ? '<div class="text-xs text-mute">Votre score sera affiché après la prochaine mise à jour par le bureau.</div>' : x.classe ? '' : '<span class="text-xs text-mute"> (classement à partir de 10 jours pointés)</span>'}<ul style="margin:.4rem 0 0 1.1rem;padding:0;line-height:1.6;font-size:13px">${SCW.map(([k, l]) => `<li>${esc(l)} : ${x.C[k] == null ? '<span class="text-mute">' + esc(x.det[k] || 'non compté') + '</span>' : '<b>' + Math.round(x.C[k]) + ' %</b> <span class="text-mute">' + esc(x.det[k] || '') + '</span>'}</li>`).join('')}</ul></section>`; }
-  if (ctx.admin) { if (new Date().getDay() === 1) h += resumeSemaine(); const O = cfg().objectifs || {}; if (+O.comptoir || +O.travaux || +O.marge) h += `<h2 class="sec">Objectifs du mois</h2>` + objBlock(ds().slice(0, 7), true); }
+  if (ctx.admin) { h += resumeSemaine(); const O = cfg().objectifs || {}; if (+O.comptoir || +O.travaux || +O.marge) h += `<h2 class="sec">Objectifs du mois</h2>` + objBlock(ds().slice(0, 7), true); }
   if (ctx.admin) { try { h += espBanner(); } catch (e) {} }
   if (ctx.admin && rfLate().length) { const rl = rfLate(); h += `<div class="banner" style="display:flex;justify-content:space-between;gap:.75rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem"><span><b>${rl.length} retour(s) fournisseur à relancer</b> : ${fmt(sumBy(rl, r => r.totals.ht))} HT en attente depuis plus de ${rfRelance()} jours.</span><button type="button" class="btn btn-p" data-a="go" data-go="retfourn">Voir les retours</button></div>`; }
   if (ctx.admin) {
@@ -3731,15 +3731,38 @@ function vPilotage() {
     body = `<div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:1rem">${kpi('Note moyenne', m == null ? '—' : m + ' / 5', I.length + ' avis ce mois', 'check', m != null && m < 4 ? 't-warn' : 't-ok')}${kpi('Clients mécontents', I.filter(i => avisOf(i) <= 2).length, 'note 1 ou 2', 'users', I.some(i => avisOf(i) <= 2) ? 't-bad' : 't-ok')}</div><div class="flex flex-wrap gap-2 items-center" style="margin-top:.6rem">${btn('avliens', 'Liens Google et réseaux sociaux', 'btn-o btn-sm')}<span class="hint">${cfg().avisGoogle ? 'Lien Google enregistré ✓' : 'Lien Google pas encore enregistré'}</span></div><p class="hint">Le client donne lui-même sa note (1 à 5 étoiles) sur une page en ligne envoyée après l'intervention (avec le reçu s'il a payé). Tous les clients sont ensuite invités à laisser un avis Google. Note 1 ou 2 : tâche « Rappeler » créée automatiquement. Taux de réponse : ${(() => { const S = D.interventions.filter(i => i.avisLien && inMonth(i.date, ym)); return S.length ? Math.round(S.filter(i => avisOf(i) > 0).length / S.length * 100) + ' % (' + S.filter(i => avisOf(i) > 0).length + '/' + S.length + ')' : '—'; })()}.</p>` + tbl('<th>Date</th><th>Client</th><th>Intervention</th><th>Responsable</th><th class="num">Note</th><th>Commentaire</th>', I.sort((a, b) => avisOf(a) - avisOf(b)).map(i => `<tr class="fi"><td>${fdate(i.date)}</td><td>${esc(i.client || '')}</td><td>${esc(i.titre || '')}</td><td>${esc(tname(ivChef(i)))}</td><td class="num"><b style="color:${avisOf(i) <= 2 ? '#b91c1c' : 'inherit'}">${'★'.repeat(avisOf(i))}${'☆'.repeat(5 - avisOf(i))}</b></td><td>${esc(avisCm(i))}</td></tr>`).join('') || emptyRow(6, 'Aucun avis ce mois.'), 760); }
   return head('Pilotage', 'Indicateurs pour décider : objectifs, remises, techniciens, devis perdus, clients, fournisseurs, stock, satisfaction.', ['obj', 'vend', 'tech', 'stock', 'satis'].includes(tab) ? monthSel('pilm') : '') + tabs + body;
 }
-/* Résumé de la semaine (affiché le lundi sur le tableau de bord de l'administrateur) */
-function resumeSemaine() {
+/* Résumé de la semaine (affiché le lundi sur le tableau de bord de l'administrateur) — remarque 167 : bilan du lundi complet, consultable tous les jours, PDF */
+function resumeData() {
   const today = ds(), d = new Date(today + 'T00:00:00'), dow = (d.getDay() + 6) % 7, lun = addD(today, -dow - 7), dim = addD(lun, 6), lun0 = addD(lun, -7), dim0 = addD(lun, -1), inW = (x, a, b) => x >= a && x <= b;
-  const ca = (a, b) => r3(sumBy(ventes(x => inW(x || '', a, b)), x => htOf(x.d))), c1 = ca(lun, dim), c0 = ca(lun0, dim0), enc = r3(sumBy((D.paiements || []).filter(p => !p.annule && inW(p.date || '', lun, dim)), p => +p.montant || 0));
+  const V1 = ventes(x => inW(x || '', lun, dim)), ca = (a, b) => r3(sumBy(ventes(x => inW(x || '', a, b)), x => htOf(x.d))), c1 = r3(sumBy(V1, x => htOf(x.d))), c0 = ca(lun0, dim0), enc = r3(sumBy((D.paiements || []).filter(p => !p.annule && inW(p.date || '', lun, dim)), p => +p.montant || 0));
+  let mg = null; try { mg = margeVentes(V1); } catch (e) {}
   const ret = recouvList().filter(x => x.reste > 0.0005 && x.retard > 0), rec = (D.problemes || []).filter(p => p.nature === 'Réclamation' && !['Résolu', 'Brouillon'].includes(p.statut)).length, man = (D.manquees || []).filter(x => inW(x.date, lun, dim)).length;
+  let rj = 0, blq = 0; try { RISKC.t = 0; rj = relDue().length; blq = Object.keys(riskMap()).filter(n => riskBlocked(n)).length; } catch (e) {}
   let neg = null; try { const D0 = tpDepart(), {M, ret: rt} = tpMouvements(); let c = r3(D0.tot + rt.filter(x => x.m < 0).reduce((t, x) => t + x.m, 0)); for (const x of M) { c = r3(c + x.m); if (x.date > addD(today, 30)) break; if (c < 0) { neg = x.date; break; } } } catch (e) {}
+  let pdc = null; try { const P = pdcCalc(), w = P.W[0]; if (w && w.cap > 0) pdc = {h: r3(w.iv + w.ch + w.dv), cap: w.cap, pct: Math.round((w.iv + w.ch + w.dv) / w.cap * 100)}; } catch (e) {}
   const I = D.interventions.filter(i => avisOf(i) > 0 && inW(i.date || '', lun, dim)), note = I.length ? Math.round(sumBy(I, i => avisOf(i)) / I.length * 10) / 10 : null;
-  return `<section class="card" style="margin-top:1rem;padding:.9rem 1rem;border-left:4px solid #2563eb"><b>📊 Résumé de la semaine du ${fdate(lun)} au ${fdate(dim)}</b><ul style="margin:.4rem 0 0 1.1rem;padding:0;line-height:1.7"><li>Chiffre d'affaires HT : <b>${fmt(c1)}</b> (semaine précédente ${fmt(c0)}, ${c0 ? (c1 >= c0 ? '+' : '') + Math.round((c1 - c0) / c0 * 100) + ' %' : '—'})</li><li>Encaissements : <b>${fmt(enc)}</b></li><li>Créances en retard : <b>${fmt(sumBy(ret, x => x.reste))}</b> (${ret.length} pièce(s))</li><li>Trésorerie : ${neg ? '<b style="color:#b91c1c">solde prévu négatif le ' + fdate(neg) + '</b>' : 'pas de solde négatif prévu dans les 30 jours'}</li><li>Réclamations ouvertes : <b>${rec}</b> · ventes manquées notées : <b>${man}</b>${note != null ? ' · note clients : <b>' + note + ' / 5</b>' : ''}</li></ul><div class="acts" style="margin-top:.5rem">${smb('go-pil', 'Ouvrir le pilotage', 'btn-o')}${smb('go-treso', 'Prévision de trésorerie', 'btn-o')}</div></section>`;
+  const al = []; if (neg) al.push('Trésorerie négative prévue le ' + fdate(neg)); if (rj) al.push(rj + ' relance(s) d\'impayé à faire'); if (blq) al.push(blq + ' client(s) au crédit bloqué'); if (pdc && pdc.pct > 100) al.push('Semaine surchargée (' + pdc.pct + ' % de la capacité)'); if (rec) al.push(rec + ' réclamation(s) ouverte(s)');
+  return {lun, dim, c1, c0, evo: c0 ? (c1 >= c0 ? '+' : '') + Math.round((c1 - c0) / c0 * 100) + ' %' : '—', mg, enc, ret: r3(sumBy(ret, x => x.reste)), retN: ret.length, rj, blq, neg, pdc, rec, man, note, al};
 }
+function resumeLines(R) { return [
+  ['Chiffre d\'affaires HT', fmt(R.c1) + ' (semaine précédente ' + fmt(R.c0) + ', ' + R.evo + ')'],
+  ['Marge brute', R.mg && R.mg.couv ? fmt(R.mg.mb) + (R.mg.taux != null ? ' (' + R.mg.taux + ' % sur le coût)' : '') + (R.mg.couv < 100 ? ' · calculée sur ' + R.mg.couv + ' % des ventes (prix d\'achat connus)' : '') : '—'],
+  ['Encaissements', fmt(R.enc)],
+  ['Impayés en retard', fmt(R.ret) + ' (' + R.retN + ' pièce(s)) · relances à faire : ' + R.rj + ' · clients bloqués : ' + R.blq],
+  ['Trésorerie (30 jours)', R.neg ? 'solde prévu négatif le ' + fdate(R.neg) : 'pas de solde négatif prévu'],
+  ['Charge de cette semaine', R.pdc ? R.pdc.h + ' h prévues sur ' + R.pdc.cap + ' h disponibles (' + R.pdc.pct + ' %)' : '—'],
+  ['Clients', 'réclamations ouvertes : ' + R.rec + ' · ventes manquées : ' + R.man + (R.note != null ? ' · note clients : ' + R.note + ' / 5' : '')]]; }
+function resumeSemaine() { let R; try { R = resumeData(); } catch (e) { return ''; } const lundi = new Date().getDay() === 1;
+  return `<details class="card" style="margin-top:1rem;padding:.9rem 1rem;border-left:4px solid #2563eb"${lundi ? ' open' : ''}><summary style="cursor:pointer"><b>📊 Bilan de la semaine du ${fdate(R.lun)} au ${fdate(R.dim)}</b>${R.al.length ? ' ' + bd(R.al.length + ' alerte(s)', 'b-bad') : ''}</summary>
+    ${R.al.length ? `<div class="banner bad" style="margin:.5rem 0">⚠ ${R.al.map(esc).join(' · ')}</div>` : ''}<ul style="margin:.4rem 0 0 1.1rem;padding:0;line-height:1.7">${resumeLines(R).map(([k, v]) => `<li>${esc(k)} : <b>${esc(v)}</b></li>`).join('')}</ul>
+    <div class="acts" style="margin-top:.5rem">${smb('bilpdf', 'PDF à partager', 'btn-p', '', 'down')}${smb('go-pil', 'Ouvrir le pilotage', 'btn-o')}${smb('go-treso', 'Prévision de trésorerie', 'btn-o')}${R.rj ? smb('go-relj', 'Relances du jour', 'btn-o') : ''}</div></details>`; }
+function resumePdf() { const R = resumeData(), S = cfg(), F = footLines(S);
+  const html = `<div style="font-family:Inter,Arial,sans-serif;font-size:13px;color:#111;line-height:1.5">${logoBlock(S)}<h2 style="margin:18px 0 2px">Bilan de la semaine</h2><p style="margin:0 0 14px;color:#555">du ${fdate(R.lun)} au ${fdate(R.dim)} · édité le ${fdate(ds())}</p>
+    ${R.al.length ? `<div style="border:1px solid #fca5a5;background:#fef2f2;padding:8px 10px;border-radius:6px;margin-bottom:12px"><b>Alertes :</b> ${R.al.map(esc).join(' · ')}</div>` : ''}
+    <table style="width:100%;border-collapse:collapse">${resumeLines(R).map(([k, v]) => `<tr><td style="padding:7px 8px;border:1px solid #ddd;width:32%;background:#f8fafc"><b>${esc(k)}</b></td><td style="padding:7px 8px;border:1px solid #ddd">${esc(v)}</td></tr>`).join('')}</table>
+    ${F.length ? `<div style="margin-top:30px;border-top:1px solid #ccc;padding-top:6px;font-size:10.5px;color:#555;text-align:center">${F.map(esc).join('<br>')}</div>` : ''}</div>`;
+  pdfHtml(html, 'Bilan-semaine-' + R.lun + '.pdf'); }
+
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
   if (a === 'piltab') { FILT.pilTab = b.dataset.id; render(); }
   else if (a === 'pilobj') openPF('objectifs', null, null);
@@ -3748,6 +3771,8 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
   else if (a === 'manq') openPF('manquee', null, null);
   else if (a === 'go-pil') go('pilotage');
   else if (a === 'go-treso') go('treso');
+  else if (a === 'bilpdf') resumePdf();
+  else if (a === 'go-relj') { FILT.rec = 'jour'; go('recouv'); }
 });
 
 /* ================= Remarque 67 : prévision de trésorerie 30 / 60 / 90 / 120 / 180 jours ================= */
