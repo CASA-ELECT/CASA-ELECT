@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612160741";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612160749";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -4120,15 +4120,21 @@ async function besCmdOk(x) {
 function besAchPick(x) {
   const L = besL(x), I = besSel(L, besOkT); if (!I.length) return toast('Cochez les lignes achetées ailleurs.', true); BT.ci = I; const allA = I.every(i => L[i].aid);
   showModal('Acheter ailleurs', besLst(L, I) + `<label class="lb" for="bac-l">Acheté où (magasin, fournisseur)</label><input class="in" id="bac-l" list="bes-fdl" autocomplete="off">${besFournDl()}<div style="margin-top:.6rem">${besPuRows(L, I, 'bacp')}</div>
-    ${allA ? '<label class="chk" style="margin-top:.4rem"><input type="checkbox" id="bac-st">Entrer en stock (achat direct avec bon de réception, puis servir du stock)</label>' : '<p class="hint">Article hors stock : l\'achat est noté sur le besoin ; la dépense se saisit dans Dépenses ou la caisse.</p>'}
+    ${allA ? '<label class="chk" style="margin-top:.4rem"><input type="checkbox" id="bac-st">Entrer en stock (achat direct avec bon de réception, puis servir du stock)</label>' : ''}
+    <div id="bac-dep" style="margin-top:.5rem"><div class="grid gap-2" style="grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))"><div><label class="lb" for="bac-m">Montant payé TTC (DT)</label><input class="in" id="bac-m" type="number" min="0" step="any" value="${r3(I.reduce((s, i) => s + (+L[i].pu || 0) * (+L[i].qte || 0) * (1 + (+(L[i].tva ?? cfg().tva1) || 0) / 100), 0)) || ''}"></div><div><label class="lb" for="bac-d">Date</label><input class="in" id="bac-d" type="date" value="${ds()}"></div><div><label class="lb" for="bac-p">Payé par</label><select class="in" id="bac-p">${MODEP.map(m => `<option>${m}</option>`).join('')}</select></div><div><label class="lb" for="bac-n">N° ticket / facture</label><input class="in" id="bac-n"></div></div>
+    <label class="lb" for="bac-c">Famille de dépense</label><select class="in" id="bac-c">${depCatOpts().map(([v, l]) => `<option value="${esc(v)}"${v === besCatGuess(x, I) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+    <p class="hint">Une dépense <b>« à confirmer »</b> est créée dans Dépenses${besDos(x) ? ', rattachée au dossier <b>' + esc(besDos(x)) + '</b> (coût du chantier)' : ''}. Si vous cochez « Entrer en stock », c'est le bon de réception qui compte, pas une dépense.</p></div>
     <div class="flex justify-end gap-2" style="margin-top:.6rem">${besBack()}<button type="button" class="btn btn-p" data-a="besachok">Enregistrer</button></div>`);
 }
 async function besAchOk(x) {
   const lieu = (($('#bac-l') || {}).value || '').trim(); if (!lieu) return toast('Indiquez où l\'article est acheté.', true);
   const L = besL(x), I = (BT.ci || []).filter(i => L[i] && besOkT(L[i])), pu = i => besPu('bacp', i);
   if (($('#bac-st') || {}).checked) { openCmd(null, {direct: true, categorie: 'Fournisseur', pay: DPAY[0], upPa: 'Oui', blf: '', partie: lieu, dossier: x.dossier || '', note: besNote(x), lignes: besBL(L, I, pu), besoinId: x.id, besLines: I}); return; }
-  await wr(async () => { I.forEach(i => { L[i] = {...L[i], st: 'Prête', achat: {lieu, pu: pu(i), le: ds(), par: ctx.uid || ''}}; });
-    await besUpd(x, L, {}, 'acheté chez ' + lieu + ', prêt à remettre'); BT.sel.clear(); besOpen(x.id, true); toast('Achat noté : ligne prête à remettre'); });
+  const m = r3(parseFloat(String(($('#bac-m') || {}).value || '').replace(',', '.')) || 0), d = ($('#bac-d') || {}).value || ds(), mode = ($('#bac-p') || {}).value || 'Espèces', cat = ($('#bac-c') || {}).value || 'Autre', piece = (($('#bac-n') || {}).value || '').trim();
+  if (!(m > 0)) return toast('Indiquez le montant payé (la dépense du chantier en dépend).', true); if (mode === 'Espèces' && cashLocked(d)) return toast('La caisse du ' + fdate(d) + ' est clôturée : choisissez une date postérieure ou un autre mode.', true);
+  const g = uid().slice(0, 8), achat = {g, lieu, montant: m, mode, categorie: cat, piece, date: d, nat: 'Achat', dep: ''};
+  await wr(async () => { I.forEach(i => { L[i] = {...L[i], st: 'Prête', achat: {...achat, pu: pu(i), le: ds(), par: ctx.uid || ''}}; });
+    await besUpd(x, L, {}, 'acheté chez ' + lieu + ', prêt à remettre'); BT.sel.clear(); if (ctx.admin) await besDepSync(); besOpen(x.id, true); toast('Achat noté : dépense créée « à confirmer »' + (besDos(x) ? ' sur le dossier ' + besDos(x) : '')); });
 }
 /* après un achat direct (bon de réception) lancé depuis un besoin */
 async function besAfterDirect(id, I, lieu, br, BL) { const x = byId(D.besoins || [], id); if (!x) return; const L = besL(x);
@@ -4209,11 +4215,14 @@ async function besDepOk(x) {
 }
 /* poste de l'administrateur : crée la dépense (une par achat) et les outils, identifiants fixes (jamais deux fois) */
 let BDSRUN = false;
+const besDos = x => x.dossier || (x.interventionId ? ((ivOf(x.interventionId) || {}).dossier || '') : '');
 async function besDepSync() {
   if (BDSRUN || !ctx.admin || !ctx.db) return; BDSRUN = true;
-  try { for (const x of (D.besoins || [])) { const L = besL(x), G = {}; L.forEach((l, i) => { if (l.achat && l.achat.g && l.achat.nat && l.achat.nat !== 'Stock' && !l.achat.dep) (G[l.achat.g] = G[l.achat.g] || []).push(i); });
+  try { /* besoin rattaché après coup : sa dépense suit le dossier */
+    for (const dp of (D.depenses || []).filter(z => z.besoinId)) { const x = byId(D.besoins || [], dp.besoinId); if (!x) continue; const ds_ = besDos(x); if (ds_ && dp.dossier !== ds_) await ctx.db.doc('depenses/' + dp.id).update({dossier: ds_, activite: 'Travaux', ...(x.interventionId ? {interventionId: x.interventionId} : {})}); }
+ for (const x of (D.besoins || [])) { const L = besL(x), G = {}; L.forEach((l, i) => { if (l.achat && l.achat.g && l.achat.nat && l.achat.nat !== 'Stock' && !l.achat.dep) (G[l.achat.g] = G[l.achat.g] || []).push(i); });
       for (const g of Object.keys(G)) { const I = G[g], a = L[I[0]].achat, did = 'dpbes_' + x.id + '_' + g, fo = fournByNom(a.lieu);
-        if (!byId(D.depenses || [], did)) await ctx.db.doc('depenses/' + did).set({date: a.date || ds(), categorie: a.categorie || 'Autre', libelle: 'Besoin d\'achat · ' + I.map(i => L[i].desig + ' × ' + L[i].qte).join(', ').slice(0, 140), montant: r3(+a.montant || 0), mode: a.mode || 'Espèces', compte: a.mode === 'Espèces' ? '' : defCompte(), activite: 'Commun', piece: a.piece || '', beneficiaire: a.lieu || '', fournId: fo ? fo.id : '', tauxRS: 0, retenue: 0, dossier: '', statut: 'À confirmer', besoinId: x.id, demandeur: x.by || '', ...stamp()});
+        if (!byId(D.depenses || [], did)) await ctx.db.doc('depenses/' + did).set({date: a.date || ds(), categorie: a.categorie || 'Autre', libelle: 'Besoin d\'achat · ' + I.map(i => L[i].desig + ' × ' + L[i].qte).join(', ').slice(0, 140), montant: r3(+a.montant || 0), mode: a.mode || 'Espèces', compte: a.mode === 'Espèces' ? '' : defCompte(), activite: besDos(x) ? 'Travaux' : 'Commun', piece: a.piece || '', beneficiaire: a.lieu || '', fournId: fo ? fo.id : '', tauxRS: 0, retenue: 0, dossier: besDos(x), ...(x.interventionId ? {interventionId: x.interventionId} : {}), statut: 'À confirmer', besoinId: x.id, demandeur: x.by || '', ...stamp()});
         if (a.nat === 'Outillage') { const tech = besIsTech(x.by); let k = 0; for (const i of I) { const l = L[i], n = Math.min(20, Math.max(1, Math.round(+l.qte || 1))); for (let j = 0; j < n; j++) { const oid = 'otbes_' + x.id + '_' + i + '_' + j; k++;
             if (!byId(D.outils || [], oid)) await ctx.db.doc('outils/' + oid).set({nom: l.desig, cat: 'Autre', marque: '', serie: '', achat: a.date || ds(), valeur: r3(+l.achat.pu || 0), etat: 'Neuf', statut: tech ? 'À confirmer' : 'Disponible', uid: tech ? x.by : '', remisLe: tech ? new Date().toISOString() : '', besoinId: x.id, note: 'Acheté chez ' + (a.lieu || '') + ' pour ' + (nameOf(x.by) || ''), hist: [{t: 'Acheté chez ' + (a.lieu || '') + ' (besoin d\'achat)' + (tech ? ', remis à ' + (nameOf(x.by) || '') : ''), at: new Date().toISOString(), by: ctx.uid || ''}], ...stamp()}); } } }
         I.forEach(i => { L[i] = {...L[i], achat: {...L[i].achat, dep: did}}; }); await ctx.db.doc('besoins/' + x.id).update({lignes: L}); Object.assign(x, {lignes: L}); } } }
