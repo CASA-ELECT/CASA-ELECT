@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612211235";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612211430";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -7525,7 +7525,7 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- Sauvegarde complète : exporter / restaurer (fichier .json) ---------- */
-const BKCOLS = ['proformas', 'ouvrages', 'manquees', 'outils', 'prepas', 'settings', 'counters', 'articles', 'fournisseurs', 'clients', 'prospects', 'dossiers', 'devis', 'factures', 'tickets', 'avoirs', 'recus', 'paiements', 'credits', 'remboursements', 'cmdclients', 'livraisons', 'regroupements', 'commandes', 'receptions', 'mouvements', 'sorties', 'inventaires', 'comptages', 'interventions', 'taches', 'problemes', 'besoins', 'journal', 'modeles', 'personnel', 'pointages', 'demandes', 'rh', 'rhformations', 'rhrecrut', 'depenses', 'facfourn', 'reglfourn', 'avoirsfourn', 'retoursfourn', 'prixhist', 'services', 'installateurs', 'points', 'formfab', 'propositions', 'rdv', 'agprefs', 'couts', 'caisse', 'clotures', 'contactsadm', 'historique', 'conflicts'];
+const BKCOLS = ['offres', 'proformas', 'ouvrages', 'manquees', 'outils', 'prepas', 'settings', 'counters', 'articles', 'fournisseurs', 'clients', 'prospects', 'dossiers', 'devis', 'factures', 'tickets', 'avoirs', 'recus', 'paiements', 'credits', 'remboursements', 'cmdclients', 'livraisons', 'regroupements', 'commandes', 'receptions', 'mouvements', 'sorties', 'inventaires', 'comptages', 'interventions', 'taches', 'problemes', 'besoins', 'journal', 'modeles', 'personnel', 'pointages', 'demandes', 'rh', 'rhformations', 'rhrecrut', 'depenses', 'facfourn', 'reglfourn', 'avoirsfourn', 'retoursfourn', 'prixhist', 'services', 'installateurs', 'points', 'formfab', 'propositions', 'rdv', 'agprefs', 'couts', 'caisse', 'clotures', 'contactsadm', 'historique', 'conflicts'];
 const BKPARAM = ['settings', 'modeles', 'personnel', 'contactsadm'];
 let BKFILE = null;
 /* ================= Remarque 91 : espace utilisé, nettoyage proposé, archive annuelle (jamais automatique) ================= */
@@ -8402,7 +8402,7 @@ function staffExtra(p) { const t = p.tmpRole && p.tmpDu && p.tmpAu ? [{role: p.t
 const NIV = ['Aucun', 'Voir', 'Modifier', 'Tout'];
 const DROLES = ['commercial', 'technicien', 'comptoir', 'rh'];
 const MOD_FIXE = ['espace', 'equipe', 'droits', 'params', 'sauvegarde', 'reprise', 'soldes', 'propositions', 'agenda']; /* toujours réservés à l'administrateur */
-const MODCOLS = {stats: ['factures', 'tickets', 'avoirs', 'paiements'], tplanning: ['interventions', 'problemes', 'besoins'], tchantier: ['dossiers', 'interventions', 'journal'], chantiers: ['dossiers', 'journal', 'factures', 'devis'], tretours: ['besoins', 'recus'], tprobs: ['problemes', 'interventions'],
+const MODCOLS = {chiffrage: ['offres'], stats: ['factures', 'tickets', 'avoirs', 'paiements'], tplanning: ['interventions', 'problemes', 'besoins'], tchantier: ['dossiers', 'interventions', 'journal'], chantiers: ['dossiers', 'journal', 'factures', 'devis'], tretours: ['besoins', 'recus'], tprobs: ['problemes', 'interventions'],
   vente: ['tickets', 'factures', 'paiements', 'credits', 'clients', 'regroupements', 'devis', 'points'], tickets: ['tickets', 'factures', 'avoirs', 'paiements', 'credits', 'remboursements'], dossiers: ['dossiers'], factures: ['factures', 'paiements', 'avoirs', 'credits', 'proformas'],
   avoirs: ['avoirs', 'factures', 'tickets', 'credits', 'remboursements', 'paiements'], devis: ['devis', 'clients', 'ouvrages', 'services'], cmdclients: ['cmdclients', 'clients'], livraisons: ['livraisons', 'cmdclients', 'factures', 'clients', 'regroupements', 'proformas'],
   fidelite: ['installateurs', 'points', 'formfab'], regroup: ['regroupements', 'factures', 'tickets', 'livraisons', 'proformas'], recus: ['recus', 'paiements'], stock: ['articles', 'sorties'], inventaire: ['inventaires', 'comptages', 'articles'], clients: ['clients'],
@@ -8431,6 +8431,9 @@ function droitsDb(lv, sens) {
     out[r] = o; });
   return out;
 }
+/* (21/12, remarque 175) Module « Chiffrage des offres » : page à part (chiffrage.html), même connexion ; offres enregistrées dans la collection « offres » */
+function vChiffrageOff() { setTimeout(() => { if (location.hash.replace('#', '') === 'chiffrage') location.href = 'chiffrage.html'; }, 30);
+  return head('Chiffrage des offres', 'Ouverture du module de chiffrage…', '') + `<p><a class="btn btn-p" href="chiffrage.html">Ouvrir le chiffrage des offres</a></p><p class="hint">Bordereau, chiffrage ligne par ligne, demandes de prix, récapitulatif et remise, bordereau à déposer. Le bouton « ← CASA-ELECT » en haut du module ramène ici.</p>`; }
 function vDroits() {
   const c = droitsCfg() || {}, M = MODULES.filter(m => !MOD_FIXE.includes(m.id) && m.id !== 'droits');
   const sel = (r, m) => { const v = lvOf(r, m, true); return `<select class="in" style="padding:.15rem .3rem;width:auto" data-dr="${r}" data-m="${m.id}">${NIV.map((l, i) => `<option value="${i}"${i === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`; };
@@ -8442,7 +8445,7 @@ function vDroits() {
     tbl(`<th>Informations sensibles</th>${DROLES.map(r => `<th>${esc(ROLES[r])}</th>`).join('')}`, sens, 700) + '<div style="height:.75rem"></div>' +
     tbl(`<th>Menu</th>${DROLES.map(r => `<th>${esc(ROLES[r])}</th>`).join('')}`, rows, 760);
 }
-const DRV = 91; /* à augmenter quand MODCOLS change : les droits enregistrés sont republiés dans la base à l'ouverture par l'administrateur */
+const DRV = 92; /* à augmenter quand MODCOLS change : les droits enregistrés sont republiés dans la base à l'ouverture par l'administrateur */
 let DRVOK = false; setInterval(() => { try { if (DRVOK || !ctx.ready || OFF || !ctx.admin || !ctx.db || !D.settings) return; DRVOK = true; const c = droitsCfg() || {}; if (c.v === DRV) return;
   const lv = c.lv || {}, sens = c.sens || {}; ctx.db.doc('settings/droitsdb').set({roles: droitsDb(lv, sens), le: new Date().toISOString()}).then(() => ctx.db.doc('settings/company').update({droits: {...c, lv, sens, v: DRV}})).catch(() => {}); } catch (e) {} }, 5000);
 async function droitsSave(reset) {
@@ -9737,6 +9740,7 @@ const MODULES = [
   {id: 'factures', label: 'Factures', icon: 'doc', roles: ['admin', 'commercial'], render: vFact},
   {id: 'avoirs', label: 'Avoirs', icon: 'doc', roles: ['admin', 'commercial'], render: vAvoirs},
   {id: 'devis', label: 'Devis', icon: 'doc', roles: ['admin', 'commercial', 'comptoir'], render: vDevis},
+  {id: 'chiffrage', label: 'Chiffrage des offres', icon: 'chart', roles: ['admin', 'commercial'], render: vChiffrageOff},
   {id: 'cmdclients', label: 'Commandes clients', icon: 'clip', roles: ['admin', 'commercial'], render: vCmdClients, badge: () => D.cmdclients.filter(c => ['En cours', 'Livrée partiellement'].includes(ccStatut(c))).length},
   {id: 'vehicules', label: 'Véhicules', icon: 'truck', roles: ['admin'], render: vVehicules, badge: () => ctx.admin ? vehAll().reduce((n, v) => n + (v.pleins || []).length + VECH.filter(([k]) => v[k] && vehJ(v[k]) < 0).length + (v.usages || []).filter(x => x.s === 'Demandé' || vuDue(x) || (x.alerte && !x.vu)).length, 0) : vehMine().filter(v => VECH.some(([k]) => v[k] && vehJ(v[k]) <= 7)).length},
   {id: 'outils', label: 'Outillage', icon: 'wrench', roles: ['admin', 'comptoir'], render: vOutils, badge: () => (D.outils || []).filter(o => ['Retour en cours', 'Perte / casse déclarée'].includes(o.statut)).length},
@@ -9880,7 +9884,7 @@ document.addEventListener('keydown', e => { if (!e.target.classList || !e.target
 document.addEventListener('focusin', e => { if (e.target.id === 'q' && cur === 'dash' && e.target.value.trim()) gsShow(); });
 /* Remarque 102 (A) : menu en sections repliables, « Mes raccourcis », champ « Aller à… », barre du bas sur téléphone */
 const NAVSEC = [['Mon espace', ['tplanning', 'tchantier', 'tretours', 'tprobs', 'releves', 'monveh', 'prosp', 'monrh', 'agenda', 'propositions']],
-  ['Ventes', ['vente', 'devis', 'cmdclients', 'livraisons', 'factures', 'avoirs', 'tickets', 'regroup', 'recus', 'clients', 'prospects', 'fidelite', 'suivi']],
+  ['Ventes', ['vente', 'devis', 'chiffrage', 'cmdclients', 'livraisons', 'factures', 'avoirs', 'tickets', 'regroup', 'recus', 'clients', 'prospects', 'fidelite', 'suivi']],
   ['Achats', ['besoins', 'commandes', 'receptions', 'facfourn', 'retfourn', 'reappro', 'fournisseurs']],
   ['Stock', ['stock', 'inventaire', 'mouvements', 'etatstock', 'sorties', 'rechart', 'outils', 'vehicules', 'familles']],
   ['Travaux', ['interv', 'planning', 'chantiers', 'dossiers', 'prepas', 'taches', 'retours', 'services']],
