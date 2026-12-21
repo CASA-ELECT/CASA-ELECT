@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612211600";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612212110";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -1791,8 +1791,8 @@ function vSuivi() {
 const CCAT = ['Fournisseur', 'Technicien', 'Extérieure'], CSB = {'Brouillon': 'b-mute', 'Envoyée': 'b-info', 'Reçue partiellement': 'b-warn', 'Reçue': 'b-ok', 'Soldée': 'b-ok', 'Annulée': 'b-bad'};
 let CE = null;
 function openCmd(c, pre) {
-  CE = c ? {id: c.id, categorie: c.categorie, partie: (c.fournisseur || {}).nom || '', mf: (c.fournisseur || {}).mf || '', adresse: (c.fournisseur || {}).adresse || '', dossier: c.dossier || '', prevue: c.prevue || '', note: c.note || '', lignes: c.lignes.map(l => ({...l, id: uid()}))}
-    : {categorie: 'Fournisseur', partie: '', mf: '', adresse: '', dossier: '', prevue: '', note: '', lignes: [], ...(pre || {}), lignes: ((pre || {}).lignes || []).map(l => ({recu: 0, tva: cfg().tva1, pu: 0, qte: 1, ...l, id: uid()}))};
+  CE = c ? {id: c.id, categorie: c.categorie, partie: (c.fournisseur || {}).nom || '', mf: (c.fournisseur || {}).mf || '', adresse: (c.fournisseur || {}).adresse || '', dossier: c.dossier || '', prevue: c.prevue || '', paie: c.paie || '', note: c.note || '', lignes: c.lignes.map(l => ({...l, id: uid()}))}
+    : {categorie: 'Fournisseur', partie: '', mf: '', adresse: '', dossier: '', prevue: '', paie: '', note: '', lignes: [], ...(pre || {}), lignes: ((pre || {}).lignes || []).map(l => ({recu: 0, tva: cfg().tva1, pu: 0, qte: 1, ...l, id: uid()}))};
   drawCmd();
 }
 function drawCmd() {
@@ -1804,7 +1804,7 @@ function drawCmd() {
     ${CE.direct ? '' : `<div><label class="lb" for="ce-cat">Type de commande</label><select id="ce-cat" class="in" data-ce="categorie">${CCAT.map(x => `<option${x === CE.categorie ? ' selected' : ''}>${x}</option>`).join('')}</select></div>`}
     <div><label class="lb" for="ce-partie">${lab}</label><input id="ce-partie" class="in" data-ce="partie" list="dl-parts" autocomplete="off" value="${esc(CE.partie)}"><datalist id="dl-parts">${parts.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
     <div><label class="lb" for="ce-mf">Matricule fiscal</label><input id="ce-mf" class="in" data-ce="mf" value="${esc(CE.mf)}"></div>
-    ${CE.direct ? directFields() : `<div><label class="lb" for="ce-prev">Livraison prévue</label><input id="ce-prev" class="in" type="date" data-ce="prevue" value="${esc(CE.prevue)}"></div>`}
+    ${CE.direct ? directFields() : `<div><label class="lb" for="ce-prev">Livraison prévue</label><input id="ce-prev" class="in" type="date" data-ce="prevue" value="${esc(CE.prevue)}"></div>`}${CE.direct || CE.categorie !== 'Fournisseur' ? '' : `<div><label class="lb" for="ce-paie">Paiement de cette commande</label><select id="ce-paie" class="in" data-ce="paie">${[['', 'Selon le délai du fournisseur (non suivi)'], ['comptant', 'Comptant à la livraison'], ['15', 'À 15 jours'], ['30', 'À 30 jours'], ['45', 'À 45 jours'], ['60', 'À 60 jours'], ['90', 'À 90 jours']].map(([v, l]) => `<option value="${v}"${String(CE.paie || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><p class="hint" style="margin:.2rem 0 0">Sert à la prévision de trésorerie : sortie à la livraison prévue, ou après le nombre de jours choisi.</p></div>`}
     <div style="grid-column:1/-1"><label class="lb" for="ce-dos">Dossier / chantier (facultatif)</label><select id="ce-dos" class="in" data-ce="dossier">${dosOpts(CE.dossier)}</select></div></div>
     <div style="margin-bottom:.6rem"><label class="lb" for="ce-q">Ajouter un article du stock (code ou désignation)</label><input id="ce-q" class="in" type="search" autocomplete="off" placeholder="Tapez un code ou un nom…"><div id="ce-res" style="max-height:18rem;overflow:auto;margin-top:.3rem"></div></div>
     ${CE.lignes.length ? '<div class="lr hint" style="margin-bottom:.2rem"><span>Désignation</span><span>Qté</span><span>Achat HT</span><span>TVA</span><span></span></div>' : ''}${rows}
@@ -1822,7 +1822,7 @@ async function saveCmd() {
   if (!L.length) return toast('Ajoutez au moins une ligne.', true);
   if (!needOn()) return;
   if (CE.direct) return saveDirect(L);
-  const base = {categorie: CE.categorie, fournisseur: {nom: CE.partie.trim(), mf: CE.mf.trim(), adresse: CE.adresse}, dossier: CE.dossier, prevue: CE.prevue, note: CE.note, lignes: L, totals: calc(L, 'FT')};
+  const base = {categorie: CE.categorie, fournisseur: {nom: CE.partie.trim(), mf: CE.mf.trim(), adresse: CE.adresse}, dossier: CE.dossier, prevue: CE.prevue, paie: CE.paie || '', note: CE.note, lignes: L, totals: calc(L, 'FT')};
   try {
     BUSY = true; let nn = '';
     const tgt = !CE.id && CE.categorie === 'Fournisseur' ? brouillonDe(CE.partie, CE.dossier) : null;
@@ -3909,6 +3909,10 @@ function tpMouvements() {
     const last = ym + '-' + pad(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate());
     if (last >= today) empIds().forEach(u => { const r = rhOf(u); if (!(+r.salaire > 0) || depPaid('sal_' + u + '_' + ym)) return; add(last, -r3(+r.salaire), 'Salaire ' + (nameOf(u) || '') + ' · ' + ym, 'Salaires', 'dec'); });
   });
+  // (21/12, remarque 175) commandes fournisseurs envoyées dont le paiement est choisi : sortie à la livraison prévue (comptant) ou N jours après.
+  // Une commande reçue n'est plus comptée ici : elle est suivie par sa facture fournisseur (pas de double comptage).
+  (D.commandes || []).filter(c => c.categorie === 'Fournisseur' && c.statut === 'Envoyée' && c.paie !== undefined && c.paie !== '').forEach(c => { const m = -(+((c.totals || {}).ttc) || 0), base = c.prevue || today, dt = c.paie === 'comptant' ? base : addD(base, +c.paie || 0), lib = 'Commande ' + c.numero + ' · ' + ((c.fournisseur || {}).nom || '') + (c.paie === 'comptant' ? ' (comptant)' : ' (' + c.paie + ' j)');
+    if (dt < today) ret.push({date: dt, m: r3(m), lib, src: 'Commande'}); else add(dt, m, lib, 'Commande', 'dec'); });
   // prévisions saisies à la main (TVA, gros encaissement attendu, échéance de prêt…)
   (cfg().tresoPrev || []).forEach(x => add(x.date, (x.sens === 'sortie' ? -1 : 1) * (+x.montant || 0), x.lib + ' (prévision saisie)', 'Saisie', x.sens === 'sortie' ? 'dec' : 'enc'));
   return {M: M.sort((a, b) => a.date.localeCompare(b.date) || b.m - a.m), ret};
@@ -8472,8 +8476,25 @@ function droitsDb(lv, sens) {
   return out;
 }
 /* (21/12, remarque 175) Module « Chiffrage des offres » : page à part (chiffrage.html), même connexion ; offres enregistrées dans la collection « offres » */
+/* (21/12, remarque 175) plan de charge : personnes déjà planifiées sur les chantiers, par semaine ; offres déposées ajoutées à part (en attente, hors charge réelle) */
+function planCharge(nSem) {
+  const tech = techIdsAll(), cap = Math.max(1, tech.length), lun = wkOf(ds()), chs = (D.dossiers || []).filter(isCh), W = [];
+  for (let w = 0; w < nSem; w++) { const a = addD(lun, w * 7), days = [...Array(7)].map((_, i) => addD(a, i)), b = days[6]; let busy = 0;
+    days.forEach(x => { const S2 = new Set(); chs.forEach(d => { if (chActifJour(d, x)) chEquipeJour(d, x).forEach(u => S2.add(u)); }); busy = Math.max(busy, S2.size); });
+    let off = 0; const offs = [];
+    (D.offres || []).forEach(o => { if (o.statut !== 'déposée') return; const t = (o.app && o.app.T) || {}, j = Math.max(1, +t.jours || 30), h = +t.heures || 0; if (!h) return;
+      const s0 = o.attente || (o.app && o.app.fi && o.app.fi.limite) || ds(), s1 = addD(s0, j); if (!(s0 <= b && s1 >= a)) return;
+      const ouv = Math.ceil(h / (8 * j * 5 / 7)); off += ouv; offs.push(o.nom || 'Offre'); });
+    W.push({a, busy, off, offs}); }
+  return {W, cap, nOff: (D.offres || []).filter(o => o.statut === 'déposée').length};
+}
+function planHtml() {
+  if (!(ctx.admin || myRoles().includes('commercial'))) return ''; const P = planCharge(8), pc = n => Math.round(n / P.cap * 100), col = p => p > 100 ? 'b-bad' : p > 85 ? 'b-warn' : 'b-ok';
+  const rows = P.W.map(x => `<tr><td>${fdate(x.a)}</td><td class="num">${x.busy}</td><td class="num">${bd(pc(x.busy) + ' %', col(pc(x.busy)))}</td><td class="num">${x.off ? '+' + x.off : '—'}${x.offs.length ? `<div class="text-xs text-mute">${esc(x.offs.join(', '))}</div>` : ''}</td><td class="num">${bd(pc(x.busy + x.off) + ' %', col(pc(x.busy + x.off)))}</td></tr>`).join('');
+  return `<section class="card p-4" style="margin-bottom:1rem"><h2 class="sec" style="margin:0 0 .3rem">Plan de charge</h2><p class="hint" style="margin:0 0 .5rem">Personnes déjà planifiées sur les chantiers (effectif : ${P.cap} technicien(s) enregistré(s)). Les offres déposées sont ajoutées à part : elles sont en attente, hors charge réelle, et ne se réalisent qu'en cas de gain (${P.nOff} offre(s) déposée(s)).</p>${tbl('<th>Semaine du</th><th class="num">Personnes planifiées</th><th class="num">% effectif</th><th class="num">+ si offres déposées gagnées</th><th class="num">% avec offres</th>', rows, 620)}</section>`;
+}
 function vChiffrageOff() { setTimeout(() => { if (location.hash.replace('#', '') === 'chiffrage') location.href = 'chiffrage.html'; }, 30);
-  return head('Chiffrage des offres', 'Ouverture du module de chiffrage…', '') + `<p><a class="btn btn-p" href="chiffrage.html">Ouvrir le chiffrage des offres</a></p><p class="hint">Bordereau, chiffrage ligne par ligne, demandes de prix, récapitulatif et remise, bordereau à déposer. Le bouton « ← CASA-ELECT » en haut du module ramène ici.</p>`; }
+  return head('Chiffrage des offres', 'Ouverture du module de chiffrage…', '') + planHtml() + `<p><a class="btn btn-p" href="chiffrage.html">Ouvrir le chiffrage des offres</a></p><p class="hint">Bordereau, chiffrage ligne par ligne, demandes de prix, récapitulatif et remise, bordereau à déposer. Le bouton « ← CASA-ELECT » en haut du module ramène ici.</p>`; }
 function vDroits() {
   const c = droitsCfg() || {}, M = MODULES.filter(m => !MOD_FIXE.includes(m.id) && m.id !== 'droits');
   const sel = (r, m) => { const v = lvOf(r, m, true); return `<select class="in" style="padding:.15rem .3rem;width:auto" data-dr="${r}" data-m="${m.id}">${NIV.map((l, i) => `<option value="${i}"${i === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`; };
@@ -8601,7 +8622,7 @@ document.addEventListener('click', e => {
 
 /* ---------- Remarque 32 : « Mon agenda » pour chaque profil, avec rappels et notifications ---------- */
 const VAPID_PUB = 'BBuWMxJLcSbYCnONQW1WmHpnWvLrbxcYsjjhBfcTHYRUStNTj1XIZTLSwFnOCrrgB4__dW_aQCBSp__khpa1xiU';
-const AGK = {demar: ['Démarrage de travaux', '#ea580c'], veh: ['Véhicule', '#475569'], rdv: ['Rendez-vous', '#2563eb'], point: ['Point à faire', '#0f766e'], interv: ['Intervention', '#0891b2'], tache: ['Tâche', '#7c3aed'], relance: ['Relance prospect', '#d97706'], devis: ['Devis à relancer', '#d97706'], cmd: ['Commande à préparer', '#059669'], ech: ['Échéance fournisseur', '#dc2626'], cheque: ['Chèque / traite', '#dc2626'], charge: ['Charge fixe', '#64748b'], conge: ['Congé', '#16a34a'], form: ['Formation fabricant', '#0d9488'], contrat: ['Fin de contrat', '#b91c1c'], recrut: ['Recrutement', '#9333ea']};
+const AGK = {offre: ['Offre chiffrée', '#7c3aed'], demar: ['Démarrage de travaux', '#ea580c'],veh: ['Véhicule', '#475569'], rdv: ['Rendez-vous', '#2563eb'], point: ['Point à faire', '#0f766e'], interv: ['Intervention', '#0891b2'], tache: ['Tâche', '#7c3aed'], relance: ['Relance prospect', '#d97706'], devis: ['Devis à relancer', '#d97706'], cmd: ['Commande à préparer', '#059669'], ech: ['Échéance fournisseur', '#dc2626'], cheque: ['Chèque / traite', '#dc2626'], charge: ['Charge fixe', '#64748b'], conge: ['Congé', '#16a34a'], form: ['Formation fabricant', '#0d9488'], contrat: ['Fin de contrat', '#b91c1c'], recrut: ['Recrutement', '#9333ea']};
 const meLbl = () => { const n = nameOf(ctx.uid); return n && !n.startsWith('Utilisateur ') ? n : (ctx.me && ctx.me.name) || (ctx.admin ? 'l\'administrateur' : 'le bureau'); };
 const meName = () => normS((ctx.me && ctx.me.name) || '');
 const agPrefs = () => (D.agprefs || []).find(x => x.id === ctx.uid) || {};
@@ -8644,6 +8665,9 @@ function agItemsAll(d1, d2) {
     rdvOcc(r, d1, d2).forEach(dt => { vu.add(dt); push(k, dt, {heure: r.heure, titre: r.titre, sous: sous(dt), id: r.id, duree: +r.duree || 0, rep: r.rep, etat: E[dt] || null, can}); });
     Object.entries(E).forEach(([dt, e]) => { if (!vu.has(dt)) push(k, dt, {heure: e.st === 'reporte' ? '' : r.heure, titre: r.titre, sous: [r.client, r.lieu].filter(Boolean).join(' · '), id: r.id, rep: r.rep, etat: e, can, ghost: e.st === 'reporte'}); }); });
   (D.interventions || []).forEach(i => { if (i.statut === 'Annulée') return; const mine = (i.techIds || []).includes(ctx.uid); if (A || mine || has('commercial')) push('interv', i.date, {heure: i.heure, titre: i.titre, sous: [i.client, i.lieu].filter(Boolean).join(' · '), go: myRole() === 'technicien' ? 'tplanning' : 'interv', duree: (+i.duree || 0) * 60}); });
+  /* (21/12, remarque 175) offres chiffrées ouvertes : date limite de dépôt, relance des fournisseurs, date d'attente des résultats (lues dans le module chiffrage) */
+  if (A || has('commercial')) (D.offres || []).forEach(o => { if (['gagnée', 'perdue', 'sans suite'].includes(o.statut)) return; const nom = o.nom || (o.app && o.app.fi && o.app.fi.acheteur) || 'Offre', lim = o.app && o.app.fi && o.app.fi.limite, go = 'chiffrage';
+    if (lim) push('offre', lim, {titre: 'Dépôt de l\'offre · ' + nom, sous: o.statut || '', go}); if (o.relance) push('offre', o.relance, {titre: 'Relancer les fournisseurs · ' + nom, sous: 'avant le dépôt', go}); if (o.attente && o.statut === 'déposée') push('offre', o.attente, {titre: 'Résultat attendu · ' + nom, sous: 'offre déposée', go}); });
   /* Remarque 137 : échéances des véhicules (calculées, jamais recopiées : pas de doublon) */
   (D.vehicules || []).forEach(v => { if (v.actif === false || !(A || v.conducteur === ctx.uid)) return; VECH.forEach(([k, l]) => { const dt = v[k]; if (!dt) return; const late = dt < ds(); push('veh', late && d1 <= ds() && d2 >= ds() ? ds() : dt, {titre: l + ' · ' + (v.matricule || ''), sous: (late ? 'En retard (' + fdate(dt) + ') · ' : '') + (v.modele || ''), go: A ? 'vehicules' : 'monveh'}); });
     if (+v.vidangeKm > 0 && +v.km >= +v.vidangeKm - 500) push('veh', ds(), {titre: 'Vidange · ' + (v.matricule || ''), sous: (+v.km >= +v.vidangeKm ? 'dépassée de ' + (+v.km - v.vidangeKm) : 'dans ' + (v.vidangeKm - v.km)) + ' km', go: A ? 'vehicules' : 'monveh'}); });
