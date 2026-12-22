@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612222150";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612222200";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -5041,7 +5041,7 @@ const rlbSave = () => { try { if (RLB && RLB.step > 0) localStorage.setItem(RLBK
 const rlbLoad = () => { try { const x = JSON.parse(localStorage.getItem(RLBK) || 'null'); return x && x.lines ? x : null; } catch (e) { return null; } };
 const rlbScript = src => new Promise((ok, ko) => { if (document.querySelector('script[data-rlb="' + src + '"]')) return ok(); const s = document.createElement('script'); s.src = src; s.dataset.rlb = src; s.onload = () => ok(); s.onerror = () => ko(new Error('Chargement impossible : ' + src)); document.head.appendChild(s); });
 /* nombres écrits à la tunisienne : 1 234,500 · 1.234,500 · 12,5 · 0.750 */
-function rlbNum(t) { let s = String(t || '').replace(/[Oo](?=[\d,.])|(?<=[\d,.])[Oo]/g, '0').replace(/[^\d.,-]/g, ''); if (!/\d/.test(s)) return null;
+function rlbNum(t) { let s = String(t || '').replace(/(?<=\d)\s*[:;'’‘`´‚]\s*(?=\d)/g, ',').replace(/[Oo](?=[\d,.])|(?<=[\d,.])[Oo]/g, '0').replace(/[^\d.,-]/g, ''); if (!/\d/.test(s)) return null;
   if (s.includes(',') && s.includes('.')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
   else if (s.includes(',')) s = (s.match(/,/g).length > 1 ? s.replace(/,(?=.*,)/g, '') : s).replace(',', '.'); else if ((s.match(/\./g) || []).length > 1) s = s.replace(/\.(?=.*\.)/g, '');
   const v = parseFloat(s); return isFinite(v) ? v : null; }
@@ -5050,7 +5050,7 @@ const RLB_SKIP = /total|net\s*[àa]\s*payer|timbre|arr[êe]t[ée]|montant\s+en|^
 /* une ligne d'article : référence, désignation, puis quantité × prix (− remise) = montant ; sans prix : quantité seule */
 function rlbLine(raw) {
   const txt = String(raw || '').replace(/[  ]/g, ' ')
-    .replace(/[|¦\[\]{}]/g, ' ').trim(); if (txt.length < 3 || RLB_SKIP.test(txt)) return null;
+    .replace(/[|¦\[\]{}]/g, ' ').replace(/(\d)\s*[:;'’‘`´‚]\s*(\d{3})(?!\d)/g, '$1,$2').replace(/(\d)\s+([,.])(\d{3})(?!\d)/g, '$1$2$3').trim(); if (txt.length < 3 || RLB_SKIP.test(txt)) return null;
   const T = txt.split(/\s+/); let e = T.length; const A = [];
   while (e > 0 && (RLB_NUMT.test(T[e - 1]) || RLB_UNIT.test(T[e - 1]) || /^(dt|tnd|ht|ttc|%)$/i.test(T[e - 1]) || (/^\D{1,3}$/.test(T[e - 1]) && e >= 2 && RLB_NUMT.test(T[e - 2])))) e--;
   for (let i = e; i < T.length; i++) { if (!RLB_NUMT.test(T[i])) continue; const pc = /%/.test(T[i]), v = rlbNum(T[i]); if (v == null) continue; A.push({v, i, j: i, pc});
