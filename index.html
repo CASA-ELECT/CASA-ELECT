@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612222300";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612222320";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -1825,9 +1825,13 @@ async function saveCmd() {
   const base = {categorie: CE.categorie, fournisseur: {nom: CE.partie.trim(), mf: CE.mf.trim(), adresse: CE.adresse}, dossier: CE.direct ? '' : CE.dossier, prevue: CE.prevue, paie: CE.paie || '', note: CE.note, lignes: L, totals: calc(L, 'FT')};
   try {
     BUSY = true; let nn = '';
+    /* (22/12) article déjà présent dans un brouillon (tout fournisseur, tout chantier) : confirmer ou annuler */
+    if (!CE.id && CE.categorie === 'Fournisseur') { const ids = new Set(L.filter(n => n.aid).map(n => n.aid)); const hits = (D.commandes || []).filter(c => c.statut === 'Brouillon' && c.categorie === 'Fournisseur' && (c.lignes || []).some(l => ids.has(l.aid)));
+      if (hits.length) { const lst = hits.map(c => { const nm = L.filter(n => n.aid && (c.lignes || []).some(l => l.aid === n.aid)).map(n => esc(n.desig)).join(', '); return '<b>' + esc(c.numero) + '</b> · ' + esc((c.fournisseur || {}).nom || '') + (c.dossier ? ' · chantier ' + esc(c.dossier) : ' · sans chantier') + ' — ' + nm; }).join('<br>');
+        const ok = await dupAsk('Article déjà dans un bon de commande brouillon', lst + '<br><br>Confirmer l\'enregistrement ou annuler ?'); if (!ok) { BUSY = false; return drawCmd(); } } }
     const tgt = !CE.id && CE.categorie === 'Fournisseur' ? brouillonDe(CE.partie, CE.dossier) : null;
     if (CE.id) await ctx.db.doc('commandes/' + CE.id).update(base);
-    else if (tgt) { const dup = L.filter(n => n.aid && tgt.lignes.some(l => l.aid === n.aid)); if (dup.length) { const ok = await dupAsk('Article déjà dans le bon de commande ' + tgt.numero, dup.map(n => '« ' + esc(n.desig) + ' »').join(', ') + ' est déjà sur le brouillon ' + esc(tgt.numero) + '. Confirmer l\'ajout (quantités additionnées si même prix, sinon nouvelle ligne) ou annuler ?'); if (!ok) { BUSY = false; return drawCmd(); } } const M = mergeCmdLines(tgt.lignes, L); nn = tgt.numero; await ctx.db.doc('commandes/' + tgt.id).update({lignes: M, totals: calc(M, 'FT'), ...(CE.note && !(tgt.note || '').includes(CE.note) ? {note: [tgt.note, CE.note].filter(Boolean).join(' · ')} : {})}); }
+    else if (tgt) { const M = mergeCmdLines(tgt.lignes, L); nn = tgt.numero; await ctx.db.doc('commandes/' + tgt.id).update({lignes: M, totals: calc(M, 'FT'), ...(CE.note && !(tgt.note || '').includes(CE.note) ? {note: [tgt.note, CE.note].filter(Boolean).join(' · ')} : {})}); }
     else await withLock(async () => {
       const a = await alloc('bc', ['BC'], 'BC', 'commandes'); nn = a.numero;
       await ctx.db.doc('commandes/' + a.id).set({type: 'BC', numero: a.numero, seq: a.seq, annee: a.y, date: ds(), statut: 'Brouillon', ...base, ...stamp()});
