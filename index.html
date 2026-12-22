@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612222105";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612222150";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -4364,7 +4364,8 @@ async function besConsGo(x, canal) {
 }
 function besConsRep(x, cid) {
   const c = (x.cons || []).find(z => z.id === cid); if (!c) return; const L = besL(x); BT.cid = cid;
-  showModal('Réponse de ' + c.nom, `<p class="hint" style="margin-top:0">Prix unitaire HT, délai et disponibilité donnés par le fournisseur (laisser le prix vide si pas encore répondu).</p>` + tbl('<th>Article</th><th>Qté</th><th>Prix HT</th><th>Délai</th><th>Disponible</th>', (c.li || []).filter(i => L[i]).map(i => { const r = (c.rep || {})[i] || {}; return `<tr><td>${esc(L[i].desig)}</td><td class="tnum">${L[i].qte}</td><td><input class="in" style="width:6.5rem" type="number" step="any" min="0" data-brp="${i}" value="${r.pu ?? ''}"></td><td><input class="in" style="width:7.5rem" data-brd="${i}" value="${esc(r.delai || '')}" placeholder="ex. 3 jours"></td><td><select class="in" data-brs="${i}">${['Oui', 'Partielle', 'Non'].map(o => `<option${(r.dispo || 'Oui') === o ? ' selected' : ''}>${o}</option>`).join('')}</select></td></tr>`; }).join(''), 560)
+  showModal('Réponse de ' + c.nom, `<p class="hint" style="margin-top:0">Prix unitaire HT, délai et disponibilité donnés par le fournisseur (laisser le prix vide si pas encore répondu).</p>
+    <div class="flex flex-wrap items-center gap-2" style="margin-bottom:.5rem"><label class="btn btn-o" style="cursor:pointer">Lire le devis de ce fournisseur (photo, PDF)<input type="file" accept="image/*,application/pdf" multiple data-dvf="1" hidden></label><span id="dv-st" class="text-sm font-semibold" role="status"></span></div>` + tbl('<th>Article</th><th>Qté</th><th>Prix HT</th><th>Délai</th><th>Disponible</th>', (c.li || []).filter(i => L[i]).map(i => { const r = (c.rep || {})[i] || {}; return `<tr><td>${esc(L[i].desig)}</td><td class="tnum">${L[i].qte}</td><td><input class="in" style="width:6.5rem" type="number" step="any" min="0" data-brp="${i}" value="${r.pu ?? ''}"></td><td><input class="in" style="width:7.5rem" data-brd="${i}" value="${esc(r.delai || '')}" placeholder="ex. 3 jours"></td><td><select class="in" data-brs="${i}">${['Oui', 'Partielle', 'Non'].map(o => `<option${(r.dispo || 'Oui') === o ? ' selected' : ''}>${o}</option>`).join('')}</select></td></tr>`; }).join(''), 560)
     + `<div class="flex justify-end gap-2" style="margin-top:.8rem">${besBack()}<button type="button" class="btn btn-p" data-a="bescrepok">Enregistrer la réponse</button></div>`, true);
 }
 async function besConsRepOk(x) {
@@ -5246,6 +5247,62 @@ async function rlbFinish() { const L = RLB.lines.filter(l => l.ok && !l.skip && 
       L2.forEach((l, j) => { if (used.has(j)) return; const a = byId(D.articles, l.aid); RX.push({aid: l.aid, desig: l.desig, qte: l.qte, pu: l.pu, pv: pvAuto(a, l.pu), tva: l.tva}); }); rxDraw();
       const bl = $('#rc-bl'); if (bl) bl.value = num || ''; const bm = $('#rc-blm'); if (bm && tot != null) { bm.value = tot; const bt = $('#rc-blt'); if (bt) bt.value = tty; bm.dispatchEvent(new Event('input', {bubbles: true})); } setTimeout(rcTot, 50); toast('Bon de réception préparé : vérifiez puis « Valider la réception »'); }, 60); }
   else { openCmd(null, {direct: true, categorie: 'Fournisseur', partie: f.nom || '', mf: f.mf || '', adresse: f.adresse || '', pay: DPAY[0], upPa: 'Oui', blf: num || '', note: 'BL fournisseur ' + (num || '') + ' du ' + fdate(dt) + (tot != null ? ' · total lu ' + fmt(tot) + ' ' + tty.toUpperCase() : ''), lignes: L2}); toast('Achat direct préparé : vérifiez puis enregistrez'); } }
+/* ---------- (22/12) Lire le devis d'un fournisseur (consultation) : cocher les lignes à créer comme articles actifs, ou à commander (brouillon) ---------- */
+let DV = null;
+const dvSha = async f => { try { const h = await crypto.subtle.digest('SHA-256', await f.arrayBuffer()); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } };
+async function dvFiles(files) { const st = $('#dv-st'); if (!BT || !files || !files.length) return; const x = byId(D.besoins || [], BT.id), c = x && (x.cons || []).find(z => z.id === BT.cid); if (!c) return;
+  if (st) st.textContent = 'Lecture du devis…';
+  try { const fl = [...files], L = await rlbRead(fl), P = rlbParse(L);
+    if (!P.lines.length) { if (st) st.innerHTML = '<span style="color:#b91c1c">Aucune ligne d\'article reconnue.</span> Reprenez la photo (à plat, nette, bien éclairée).'; return; }
+    const f = (c.fid && byId(D.fournisseurs, c.fid)) || fournByNom(c.nom) || null;
+    DV = {xid: x.id, cid: c.id, fid: f ? f.id : '', nom: f ? f.nom : c.nom, num: P.num || '', ref: {nom: fl.map(z => z.name).join(', '), taille: fl.reduce((s, z) => s + (z.size || 0), 0), date: ds(), sha: await dvSha(fl[0]), le: new Date().toISOString()},
+      lines: rlbMatch(P.lines, f).map(l => { const r = {...l, k: 1, kHow: '', cc: false}; if (!r.aid) { r.nouv = rlbNouv(r); r.cat = r.nouv.cat; } return r; })};
+    dvDraw(); } catch (e) { console.error(e); if (st) st.innerHTML = '<span style="color:#b91c1c">' + esc(e.message || 'Lecture impossible') + '</span>'; } }
+function dvDraw() { if (!DV) return; const n = DV.lines.length, nNew = DV.lines.filter(l => !l.aid).length;
+  const rows = DV.lines.map((l, i) => { const a = l.aid ? byId(D.articles, l.aid) : null, nv = l.nouv || {};
+    return `<tr${l.cc ? ' style="background:#f0f9ff"' : ''}><td><input type="checkbox" data-dvc="${i}"${l.cc ? ' checked' : ''} aria-label="Cocher la ligne ${i + 1}"></td>
+      <td><div class="text-xs">${esc(l.ref || '')}</div>${esc(l.desig || '')}</td>
+      <td>${a ? esc(a.nom) + ' <div class="text-xs text-mute">' + (l.how === 'proche' ? bd('proche, à confirmer', 'b-warn') : bd('article connu', 'b-ok')) + '</div>'
+        : bd('nouvel article', 'b-info') + `<input class="in" data-dvn="${i}" value="${esc(nv.nom || '')}" style="margin-top:.2rem"><input class="in" data-dvr="${i}" value="${esc(nv.ref || '')}" placeholder="Code article" style="margin-top:.2rem"><select class="in" data-dvcat="${i}" style="margin-top:.2rem"><option value="">— famille —</option>${famNoms().map(x => `<option${x === l.cat ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`}</td>
+      <td class="num"><input class="in" type="number" step="any" min="0" style="width:6rem" data-dvq="${i}" value="${l.q}"></td>
+      <td class="num"><input class="in" type="number" step="any" min="0" style="width:7.5rem" data-dvp="${i}" value="${l.puNet}"></td></tr>`; }).join('');
+  showModal('Devis de ' + DV.nom, `<p class="hint" style="margin-top:0">${n} ligne(s) lue(s), dont ${nNew} sans article chez vous. Vérifiez les quantités et prix, cochez les lignes, puis choisissez l'action. Rien n'est créé sans votre clic.</p>`
+    + tbl('<th></th><th>Lu sur le devis</th><th>Article</th><th class="num">Qté</th><th class="num">PU HT net</th>', rows, 640)
+    + `<div class="flex flex-wrap justify-between gap-2" style="margin-top:.8rem"><div>${rbt('dvxback', 'Retour à la consultation', 'btn-o')}</div><div class="flex gap-2 flex-wrap">${rbt('dvxprix', 'Reporter les prix dans la réponse', 'btn-o')}${rbt('dvxcreate', 'Créer les articles cochés', 'btn-o')}${rbt('dvxorder', 'Commander les cochés (brouillon)', 'btn-p')}</div></div>`, true); }
+function dvGrab() { if (!DV) return;
+  DV.lines.forEach((l, i) => { const q = document.querySelector(`[data-dvq="${i}"]`), p = document.querySelector(`[data-dvp="${i}"]`), c = document.querySelector(`[data-dvc="${i}"]`);
+    if (q) l.q = Math.max(0, +q.value || 0); if (p) l.puNet = Math.max(0, +p.value || 0); if (c) l.cc = c.checked;
+    if (!l.aid && l.nouv) { const n = document.querySelector(`[data-dvn="${i}"]`), r = document.querySelector(`[data-dvr="${i}"]`), k = document.querySelector(`[data-dvcat="${i}"]`);
+      if (n) l.nouv.nom = n.value.trim(); if (r) l.nouv.ref = r.value.trim(); if (k) { if (k.value !== l.nouv.cat) l.nouv.sfam = ''; l.nouv.cat = k.value; l.cat = k.value; }
+      l.nouv.pv = rlbNouv(l).pv; } }); }
+async function dvAct(a) { if (!DV) return; if (a === 'dvxback') { const id = DV.xid; DV = null; return besOpen(id, true); } dvGrab(); const x = byId(D.besoins || [], DV.xid);
+  if (a === 'dvxcreate') { const C = DV.lines.filter(l => l.cc && !l.aid); if (!C.length) return toast('Cochez une ligne sans article à créer.', true);
+    for (const l of C) { const k = DV.lines.indexOf(l) + 1; if (!l.nouv.nom) return toast('Désignation manquante, ligne ' + k + '.', true); if (!l.nouv.cat) return toast('Choisissez la famille, ligne ' + k + '.', true); if (l.nouv.ref && refDup(l.nouv.ref)) return toast('Code ' + l.nouv.ref + ' déjà utilisé, ligne ' + k + '.', true); }
+    if (!needOn()) return;
+    await wr(async () => { let f = DV.fid ? byId(D.fournisseurs, DV.fid) : null; if (!f) { f = await ensureFourn(DV.nom, '', ''); if (f) DV.fid = f.id; }
+      const R = {...((f && f.ocr && f.ocr.refs) || {})}, N = {...((f && f.ocr && f.ocr.noms) || {})};
+      for (const l of C) { const nid = uid(), v = {ref: l.nouv.ref || ('F-' + nid.slice(0, 6).toUpperCase()), nom: l.nouv.nom, marque: l.nouv.marque || '', cat: l.nouv.cat, sfam: l.nouv.sfam || '', pa: rlbPu(l), prixHT: +l.nouv.pv || 0, tva: cfg().tva1, unite: l.nouv.unite || 'pcs', stock: 0, seuil: 0, fournId: f ? f.id : '', actif: true};
+        await ctx.db.doc('articles/' + nid).set(v); try { await prixLog(nid, {}, v, 'Création (devis fournisseur ' + (DV.num || '') + ')'); } catch (e) {} l.aid = nid; l.cc = false; l.nouv = null; D.articles.push({id: nid, ...v});
+        if (l.ref) R[refKey(l.ref)] = nid; if (l.desig) N[normS(l.desig)] = nid; }
+      if (f) { const cap = o => Object.fromEntries(Object.entries(o).slice(-1500)); await ctx.db.doc('fournisseurs/' + f.id).update({ocr: {...(f.ocr || {}), refs: cap(R), noms: cap(N), le: ds()}}); }
+      toast(C.length + ' article(s) créé(s), actifs dans la liste des articles'); }); return dvDraw(); }
+  if (a === 'dvxorder') { const C = DV.lines.filter(l => l.cc); if (!C.length) return toast('Cochez les lignes à commander.', true);
+    if (C.some(l => !l.aid)) return toast('Une ligne cochée n\'a pas d\'article : créez-la d\'abord (« Créer les articles cochés »).', true);
+    if (!x || !needOn()) return;
+    const L2 = C.filter(l => +l.q > 0).map(l => { const ar = byId(D.articles, l.aid) || {}; return {aid: l.aid, desig: ar.nom || l.desig, qte: +l.q, pu: +l.puNet || 0, tva: ar.tva != null ? ar.tva : cfg().tva1, recu: 0}; });
+    if (!L2.length) return toast('Quantité à 0 sur les lignes cochées.', true);
+    await wr(async () => { const nn = await besBC(DV.nom, x.dossier, L2, 'Devis fournisseur ' + (DV.num || '')); toast('Ajouté au bon de commande brouillon ' + nn + ' (' + DV.nom + ')'); });
+    const id = DV.xid; DV = null; return besOpen(id, true); }
+  if (a === 'dvxprix') { if (!x || !needOn()) return; const L = besL(x), c = (x.cons || []).find(z => z.id === DV.cid); if (!c) return;
+    const rep = {...(c.rep || {})}; let n = 0;
+    (c.li || []).forEach(i => { const l = L[i] && DV.lines.find(z => z.aid && z.aid === L[i].aid); if (!l) return; rep[i] = {pu: +l.puNet || 0, delai: (rep[i] || {}).delai || '', dispo: 'Oui'}; n++; });
+    if (!n) return toast('Aucune ligne du devis ne correspond à une ligne du besoin.', true);
+    const C = (x.cons || []).map(z => z.id === c.id ? {...z, rep, repLe: new Date().toISOString(), devisRef: DV.ref} : z), nm = DV.nom;
+    await wr(async () => { await besUpd(x, L, {cons: C}); toast(n + ' prix reporté(s) dans la réponse de ' + nm + ' (devis gardé en référence)'); });
+    const id = DV.xid; DV = null; return besOpen(id, true); }
+}
+document.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.dvf) { const fl = [...t.files]; t.value = ''; dvFiles(fl); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-a^="dvx"]'); if (!b) return; e.preventDefault(); dvAct(b.dataset.a); });
 document.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.rlbf) { rlbFiles(t.files); return; } if (!RLB) return;
   if (t.id === 'rlb-fs') { const fn = $('#rlb-fn'); if (fn) fn.hidden = !!t.value; }
   else if (t.id === 'rlb-af' && RLB.step === 3) { rlbGrab(); RLB.lines[RLB.i].nouv.sfam = ''; rlbDraw(); } });
