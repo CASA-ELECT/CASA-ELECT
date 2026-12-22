@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612222030";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612222045";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -1805,7 +1805,7 @@ function drawCmd() {
     <div><label class="lb" for="ce-partie">${lab}</label><input id="ce-partie" class="in" data-ce="partie" list="dl-parts" autocomplete="off" value="${esc(CE.partie)}"><datalist id="dl-parts">${parts.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
     <div><label class="lb" for="ce-mf">Matricule fiscal</label><input id="ce-mf" class="in" data-ce="mf" value="${esc(CE.mf)}"></div>
     ${CE.direct ? directFields() : `<div><label class="lb" for="ce-prev">Livraison prévue</label><input id="ce-prev" class="in" type="date" data-ce="prevue" value="${esc(CE.prevue)}"></div>`}${CE.direct || CE.categorie !== 'Fournisseur' ? '' : `<div><label class="lb" for="ce-paie">Paiement de cette commande</label><select id="ce-paie" class="in" data-ce="paie">${[['', 'Selon le délai du fournisseur (non suivi)'], ['comptant', 'Comptant à la livraison'], ['15', 'À 15 jours'], ['30', 'À 30 jours'], ['45', 'À 45 jours'], ['60', 'À 60 jours'], ['90', 'À 90 jours']].map(([v, l]) => `<option value="${v}"${String(CE.paie || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><p class="hint" style="margin:.2rem 0 0">Sert à la prévision de trésorerie : sortie à la livraison prévue, ou après le nombre de jours choisi.</p></div>`}
-    <div style="grid-column:1/-1"><label class="lb" for="ce-dos">Dossier / chantier (facultatif)</label><select id="ce-dos" class="in" data-ce="dossier">${dosOpts(CE.dossier)}</select></div></div>
+    ${CE.direct ? '' : `<div style="grid-column:1/-1"><label class="lb" for="ce-dos">Dossier / chantier (facultatif)</label><select id="ce-dos" class="in" data-ce="dossier">${dosOpts(CE.dossier)}</select></div>`}</div>
     <div style="margin-bottom:.6rem"><label class="lb" for="ce-q">Ajouter un article du stock (code ou désignation)</label><input id="ce-q" class="in" type="search" autocomplete="off" placeholder="Tapez un code ou un nom…"><div id="ce-res" style="max-height:18rem;overflow:auto;margin-top:.3rem"></div></div>
     ${CE.lignes.length ? '<div class="lr hint" style="margin-bottom:.2rem"><span>Désignation</span><span>Qté</span><span>Achat HT</span><span>TVA</span><span></span></div>' : ''}${rows}
     <button type="button" class="btn btn-o btn-sm" data-a="cmdadd">${ic('plus')}Ajouter une ligne libre</button>
@@ -1822,7 +1822,7 @@ async function saveCmd() {
   if (!L.length) return toast('Ajoutez au moins une ligne.', true);
   if (!needOn()) return;
   if (CE.direct) return saveDirect(L);
-  const base = {categorie: CE.categorie, fournisseur: {nom: CE.partie.trim(), mf: CE.mf.trim(), adresse: CE.adresse}, dossier: CE.dossier, prevue: CE.prevue, paie: CE.paie || '', note: CE.note, lignes: L, totals: calc(L, 'FT')};
+  const base = {categorie: CE.categorie, fournisseur: {nom: CE.partie.trim(), mf: CE.mf.trim(), adresse: CE.adresse}, dossier: CE.direct ? '' : CE.dossier, prevue: CE.prevue, paie: CE.paie || '', note: CE.note, lignes: L, totals: calc(L, 'FT')};
   try {
     BUSY = true; let nn = '';
     const tgt = !CE.id && CE.categorie === 'Fournisseur' ? brouillonDe(CE.partie, CE.dossier) : null;
@@ -1943,7 +1943,7 @@ async function doRecep() {
       }
       await ctx.db.doc('commandes/' + c.id).update({lignes: L, statut, recuLe: ds(), ...ext});
       const lr = L.map((l, i) => ({aid: l.aid || null, desig: l.desig, qte: q[i], pu: PU[i], tva: l.tva})).filter(l => l.qte > 0).concat(X.map(l => ({aid: l.aid, desig: l.desig + ' (hors commande)', qte: l.qte, pu: l.pu, tva: l.tva}))), b = await alloc('br', ['BR'], 'BR', 'receptions');
-      await ctx.db.doc('receptions/' + b.id).set({type: 'BR', numero: b.numero, seq: b.seq, annee: b.y, date: ds(), commandeId: c.id, commande: cur.numero, categorie: cur.categorie || '', fournisseur: cur.fournisseur || {}, blFourn: blF, ...(blM ? {blMontant: blM} : {}), dossier: cur.dossier || '', lignes: lr, totals: calc(lr, 'FT'), ...stamp()});
+      await ctx.db.doc('receptions/' + b.id).set({type: 'BR', numero: b.numero, seq: b.seq, annee: b.y, date: ds(), commandeId: c.id, commande: cur.numero, categorie: cur.categorie || '', fournisseur: cur.fournisseur || {}, blFourn: blF, ...(blM ? {blMontant: blM} : {}), dossier: '', lignes: lr, totals: calc(lr, 'FT'), ...stamp()});
       await b.cref.set({last: b.seq}); brn = b.numero; LR = lr;
     });
     if (PAY.pay !== DPAY[0] && LR) { try { const four = c.fournisseur || {}, fo = fournByNom(four.nom || '') || await ensureFourn(four.nom || '', four.mf || '', four.adresse || ''); await dpPay(fo, four, calc(LR, 'FT'), blF, brn, c.dossier || '', PAY); } catch (e) { toast('Réception enregistrée, mais le règlement n\'a pas pu être enregistré : saisissez la facture fournisseur.', true); } }
@@ -5279,7 +5279,7 @@ function directFields() {
 async function dpPay(fo, four, t, blf, brn, dossier, P) { /* (12/12) règlement à la réception : facture fournisseur + règlement (achat direct et réception de commande) */
     if (ctx.admin && P.pay && P.pay !== DPAY[0]) {
       const f = fo || {}, fid = 'ff' + uid() + uid(), ttc = r3(t.ttc);
-      await ctx.db.doc('facfourn/' + fid).set({fournId: f.id || '', fournisseur: four.nom, numero: blf || brn, date: ds(), ht: r3(t.ht), tva: r3(ttc - t.ht), ventil: (t.by || []).filter(b => b.base > 0).map(b => ({rate: b.rate, ht: r3(b.base), tva: r3(b.tva)})), ...Object.fromEntries((t.by || []).filter(b => [19, 7, 13, 0].includes(+b.rate)).map(b => ['ht' + b.rate, r3(b.base)])), timbre: 0, ttc, echeance: DPM[P.pay] ? (['Traite', 'Chèque'].includes(DPM[P.pay]) ? (P.ech || ds()) : ds()) : dAdd(ds(), +f.delai || 30), brs: brn, dossier: dossier || '', statut: 'Enregistrée', ...stamp()});
+      await ctx.db.doc('facfourn/' + fid).set({fournId: f.id || '', fournisseur: four.nom, numero: blf || brn, date: ds(), ht: r3(t.ht), tva: r3(ttc - t.ht), ventil: (t.by || []).filter(b => b.base > 0).map(b => ({rate: b.rate, ht: r3(b.base), tva: r3(b.tva)})), ...Object.fromEntries((t.by || []).filter(b => [19, 7, 13, 0].includes(+b.rate)).map(b => ['ht' + b.rate, r3(b.base)])), timbre: 0, ttc, echeance: DPM[P.pay] ? (['Traite', 'Chèque'].includes(DPM[P.pay]) ? (P.ech || ds()) : ds()) : dAdd(ds(), +f.delai || 30), brs: brn, dossier: '', statut: 'Enregistrée', ...stamp()});
       if (DPM[P.pay]) { const rs = (f.rs !== 'Exonéré' && rsTaux() > 0 && ttc >= rsSeuil() - 0.0005) ? rsOf(ttc) : 0; await ctx.db.doc('reglfourn/' + uid()).set({factureId: fid, numero: blf || brn, fournisseur: four.nom, fournId: f.id || '', mfFournisseur: f.mf || four.mf || '', montant: r3(ttc - rs), retenue: rs, tauxRS: rs > 0 ? rsTaux() : 0, date: ds(), mode: DPM[P.pay], ref: (P.ref || '').trim(), compte: DPM[P.pay] === 'Espèces' ? '' : (P.cpt || defCompte() || ''), echeance: ['Traite', 'Chèque'].includes(DPM[P.pay]) ? (P.ech || ds()) : '', ...(rs > 0 ? {tej: 'À déclarer'} : {}), ...stamp()}); }
     } }
 const openDirect = () => openCmd(null, {direct: true, categorie: 'Fournisseur', pay: DPAY[0], upPa: 'Oui', blf: ''});
@@ -5291,7 +5291,7 @@ async function saveDirect(L) {
     await withLock(async () => {
       const b = await alloc('br', ['BR'], 'BR', 'receptions');
       for (const l of L) if (l.aid) await stockIn(l.aid, l.qte, +l.pu || 0, b.numero);
-      await ctx.db.doc('receptions/' + b.id).set({type: 'BR', direct: true, numero: b.numero, seq: b.seq, annee: b.y, date: ds(), commande: 'Achat direct', categorie: 'Fournisseur', fournisseur: four, blFourn: CE.blf || '', dossier: CE.dossier || '', note: CE.note || '', lignes: L.map(l => ({aid: l.aid, desig: l.desig, qte: l.qte, pu: l.pu, tva: l.tva})), totals: t, ...stamp()});
+      await ctx.db.doc('receptions/' + b.id).set({type: 'BR', direct: true, numero: b.numero, seq: b.seq, annee: b.y, date: ds(), commande: 'Achat direct', categorie: 'Fournisseur', fournisseur: four, blFourn: CE.blf || '', dossier: '', note: CE.note || '', lignes: L.map(l => ({aid: l.aid, desig: l.desig, qte: l.qte, pu: l.pu, tva: l.tva})), totals: t, ...stamp()});
       await b.cref.set({last: b.seq}); brn = b.numero;
     });
     const fo = await ensureFourn(four.nom, four.mf, four.adresse);
