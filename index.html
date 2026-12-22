@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612222240";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612222250";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -2376,7 +2376,7 @@ document.addEventListener('click', async e => {
     case 'cmdedit': openCmd(byId(D.commandes, id)); break;
     case 'cmdadd': CE.lignes.push({id: uid(), aid: null, desig: '', qte: 1, pu: 0, tva: cfg().tva1, recu: 0}); drawCmd(); break;
     case 'cmdrm': CE.lignes.splice(+d.i, 1); drawCmd(); break;
-    case 'cmdart': { const x = byId(D.articles, id); if (x) { CE.lignes.push({id: uid(), aid: x.id, desig: x.nom, qte: 1, pu: +x.pa || 0, tva: x.tva, recu: 0}); if (!String(CE.partie || '').trim() && (CE.categorie || 'Fournisseur') === 'Fournisseur' && x.fournId) { const fo = byId(D.fournisseurs, x.fournId); if (fo) { CE.partie = fo.nom; CE.mf = fo.mf || CE.mf || ''; } } drawCmd(); toast('Ajouté : ' + x.nom); } break; }
+    case 'cmdart': { const x = byId(D.articles, id); if (x) { const dj = CE.lignes.filter(l => l.aid === x.id); if (dj.length) { dupAsk('Article déjà dans le bon de commande', '« ' + esc(x.nom) + ' » est déjà sur ' + (dj.length > 1 ? 'plusieurs lignes' : 'une ligne') + ' (qté ' + dj.map(l => l.qte).join(' + ') + '). Confirmer l\'ajout d\'une nouvelle ligne, ou annuler ?').then(ok => { if (ok) cmdAddArt(x); else drawCmd(); }); break; } cmdAddArt(x); } break; }
     case 'cmdsave': saveCmd(); break;
     case 'cmdmail': { const c = byId(D.commandes, id); if (c) cmdMail(c); break; }
     case 'cmdmpdf': { const c = byId(D.commandes, id); if (c) pdfDoc({...c, type: c.type || 'BC'}); break; }
@@ -4301,7 +4301,7 @@ async function besToPrepa(x, items) {
 }
 async function besBC(nom, dossier, L, note) {
   let nn = ''; const tgt = brouillonDe(nom, dossier), fo = fournByNom(nom) || {};
-  if (tgt) { const M = mergeCmdLines(tgt.lignes, L); nn = tgt.numero; await ctx.db.doc('commandes/' + tgt.id).update({lignes: M, totals: calc(M, 'FT'), ...(note && !(tgt.note || '').includes(note) ? {note: [tgt.note, note].filter(Boolean).join(' · ')} : {})}); }
+  if (tgt) { const dup = L.filter(n => n.aid && tgt.lignes.some(l => l.aid === n.aid)); if (dup.length && !(await dupAsk('Article déjà dans le bon de commande ' + tgt.numero, dup.map(n => '« ' + esc(n.desig) + ' »').join(', ') + ' déjà sur le brouillon ' + esc(tgt.numero) + '. Confirmer l\'ajout ou annuler ?'))) throw new Error('Ajout annulé'); const M = mergeCmdLines(tgt.lignes, L); nn = tgt.numero; await ctx.db.doc('commandes/' + tgt.id).update({lignes: M, totals: calc(M, 'FT'), ...(note && !(tgt.note || '').includes(note) ? {note: [tgt.note, note].filter(Boolean).join(' · ')} : {})}); }
   else await withLock(async () => { const a = await alloc('bc', ['BC'], 'BC', 'commandes'); nn = a.numero;
     await ctx.db.doc('commandes/' + a.id).set({type: 'BC', numero: a.numero, seq: a.seq, annee: a.y, date: ds(), statut: 'Brouillon', categorie: 'Fournisseur', fournisseur: {nom: fo.nom || nom, mf: fo.mf || '', adresse: fo.adresse || ''}, dossier: dossier || '', prevue: '', note: note || '', lignes: L, totals: calc(L, 'FT'), ...stamp()});
     await a.cref.set({last: a.seq}); });
@@ -5249,6 +5249,11 @@ async function rlbFinish() { const L = RLB.lines.filter(l => l.ok && !l.skip && 
       L2.forEach((l, j) => { if (used.has(j)) return; const a = byId(D.articles, l.aid); RX.push({aid: l.aid, desig: l.desig, qte: l.qte, pu: l.pu, pv: pvAuto(a, l.pu), tva: l.tva}); }); rxDraw();
       const bl = $('#rc-bl'); if (bl) bl.value = num || ''; const bm = $('#rc-blm'); if (bm && tot != null) { bm.value = tot; const bt = $('#rc-blt'); if (bt) bt.value = tty; bm.dispatchEvent(new Event('input', {bubbles: true})); } setTimeout(rcTot, 50); toast('Bon de réception préparé : vérifiez puis « Valider la réception »'); }, 60); }
   else { openCmd(null, {direct: true, categorie: 'Fournisseur', partie: f.nom || '', mf: f.mf || '', adresse: f.adresse || '', pay: DPAY[0], upPa: 'Oui', blf: num || '', note: 'BL fournisseur ' + (num || '') + ' du ' + fdate(dt) + (tot != null ? ' · total lu ' + fmt(tot) + ' ' + tty.toUpperCase() : ''), lignes: L2}); toast('Achat direct préparé : vérifiez puis enregistrez'); } }
+/* (22/12) doublon : un article déjà présent dans le brouillon demande une confirmation */
+let DUPR = null;
+const dupAsk = (titre, corps) => new Promise(ok => { DUPR = ok; showModal(titre, `<p class="text-sm" style="margin-top:0">${corps}</p><div class="flex justify-end gap-2" style="margin-top:.8rem">${rbt('dupxno', 'Annuler', 'btn-o')}${rbt('dupxok', 'Confirmer l\'ajout', 'btn-p')}</div>`); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-a^="dupx"]'); if (!b) return; e.preventDefault(); const r = DUPR; DUPR = null; closeModal(); if (r) r(b.dataset.a === 'dupxok'); });
+function cmdAddArt(x) { CE.lignes.push({id: uid(), aid: x.id, desig: x.nom, qte: 1, pu: +x.pa || 0, tva: x.tva, recu: 0}); if (!String(CE.partie || '').trim() && (CE.categorie || 'Fournisseur') === 'Fournisseur' && x.fournId) { const fo = byId(D.fournisseurs, x.fournId); if (fo) { CE.partie = fo.nom; CE.mf = fo.mf || CE.mf || ''; } } drawCmd(); toast('Ajouté : ' + x.nom); }
 /* ---------- (22/12) Lire le devis d'un fournisseur (consultation) : cocher les lignes à créer comme articles actifs, ou à commander (brouillon) ---------- */
 let DV = null;
 const dvSha = async f => { try { const h = await crypto.subtle.digest('SHA-256', await f.arrayBuffer()); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } };
