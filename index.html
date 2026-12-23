@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612232120";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612232150";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -4272,7 +4272,7 @@ function besOpen(id, keep) {
     cons = `<h3 class="sec">Consultation des fournisseurs</h3>` + tbl(hd, rr + ft, 260 + C.length * 170) + (tr && CI.some(i => L[i] && besLSt(L[i]) === 'En consultation') ? `<div class="flex flex-wrap items-center gap-2" style="margin-top:.5rem"><span class="hint" style="flex:1;min-width:12rem">Le moins cher disponible est retenu d'office (en vert) ; changez si le délai compte plus. Un bon de commande brouillon est fait par fournisseur retenu.</span>${besNat(x) === 'Stock' ? smb('bescgo', 'Commander les choix retenus', 'btn-p', '', 'truck') : '<b class="text-sm">Puis « Acheter » : le prix le plus bas est proposé.</b>'}</div>` : '');
   }
   const nat = besNat(x), sto = nat === 'Stock';
-  const acts = tr ? `<div class="flex flex-wrap gap-2" style="margin-top:.6rem">${sto ? smb('besstk', 'Servir du stock', 'btn-o', '', 'box') : ''}${smb('bescons', 'Consulter des fournisseurs', 'btn-o', '', 'send')}${sto ? smb('bescmd', 'Commander', 'btn-o', '', 'truck') + smb('besach', 'Acheter ailleurs', 'btn-o', '', 'cart') + smb('besdep', 'Classer en dépense', 'btn-o', '', 'cart') : smb('besdep', nat === 'Outillage' ? 'Acheter (outillage)' : 'Acheter (dépense)', 'btn-p', '', 'cart')}${smb('besann', 'Annuler', 'btn-o')}</div><p class="hint" style="margin:.3rem 0 0">Cochez les lignes, puis choisissez la suite. Une ligne peut suivre plusieurs procédures : « Diviser » (ex. 5 du stock et 5 commandées).</p>` : '';
+  const acts = tr ? `<div class="flex flex-wrap gap-2" style="margin-top:.6rem">${sto ? smb('besstk', 'Servir du stock', 'btn-o', '', 'box') : ''}${smb('bescons', 'Consulter des fournisseurs', 'btn-o', '', 'send')}${sto ? smb('bescmd', 'Commander', 'btn-o', '', 'truck') + smb('besach', 'Acheter ailleurs', 'btn-o', '', 'cart') + smb('besdep', 'Classer en dépense', 'btn-o', '', 'cart') : smb('besdep', nat === 'Outillage' ? 'Acheter (outillage)' : 'Acheter (dépense)', 'btn-p', '', 'cart')}${smb('bespass', 'Article de passage', 'btn-o', '', 'cart')}${smb('besann', 'Annuler', 'btn-o')}</div><p class="hint" style="margin:.3rem 0 0">Cochez les lignes, puis choisissez la suite. Une ligne peut suivre plusieurs procédures : « Diviser » (ex. 5 du stock et 5 commandées).</p>` : '';
   showModal('Besoin d\'achat · ' + (nameOf(x.by) || ''), `<p class="text-sm" style="margin:0"><b>${esc(besCible(x))}</b>${tr && x.statut !== 'Brouillon' && L.some(l => besLSt(l) !== 'Remise') ? ' ' + smb('besrat', x.interventionId || x.dossier ? 'Changer le rattachement' : 'Rattacher', 'btn-o btn-sm', 'data-id="' + x.id + '"', 'edit') : ''}${x.urgence && x.urgence !== 'Normale' ? ' ' + bd(x.urgence, 'b-bad') : ''}</p><p class="text-xs text-mute" style="margin:.2rem 0 .5rem">Demandé par ${esc(nameOf(x.by) || '')} le ${fdate(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</p>${(x.hist || []).length ? `<p class="text-xs text-mute" style="margin:-.3rem 0 .5rem">${x.hist.map(e => esc(fdate((e.at || '').slice(0, 10)) + ' · ' + (nameOf(e.by) || '') + ' · ' + e.txt)).join('<br>')}</p>` : ''}${x.interventionId || x.dossier ? '' : `<div class="flex flex-wrap items-center gap-2" style="margin-bottom:.5rem"><span class="text-sm">Nature :</span>${tr ? `<select class="in" style="width:auto" data-bnat aria-label="Nature du besoin">${BNAT.map(([v, l]) => `<option value="${v}"${nat === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : bd(nat, 'b-info')}</div>`}`
     + tbl('<th></th><th>Article</th><th>Qté</th><th>État</th>', rows, 520) + acts + cons + (tr ? `<datalist id="bes-dl">${ppArtOpts()}</datalist>` : '')
     + `<div class="flex justify-end" style="margin-top:.8rem"><button type="button" class="btn btn-o" data-a="close">Fermer</button></div>`, true);
@@ -4446,6 +4446,9 @@ document.addEventListener('click', e => {
     case 'bescmdok': if (needOn()) besCmdOk(x); break;
     case 'besach': besAchPick(x); break;
     case 'besdep': besDepPick(x); break;
+    case 'bespass': bespassOpen(x); break;
+    case 'bespassok': if (needOn()) bespassOk(x); break;
+    case 'bespassbill': bespassBill(x); break;
     case 'besdepok': if (needOn()) besDepOk(x); break;
     case 'besachok': if (needOn()) besAchOk(x); break;
     case 'besann': { const I = besSel(L, l => besOkT(l) || besLibre(l)); if (!I.length) return toast('Cochez les lignes à annuler.', true); BT.ci = I;
@@ -4476,6 +4479,48 @@ const BES_ENT = /(d[eé]sodorisant|air frais|parfum|javel|savon|d[eé]tergent|ne
 const BES_BUR = /(papier|ramette|stylo|crayon|encre|toner|cartouche|classeur|agrafe|chemise|enveloppe|cahier|registre|tampon|scotch|post-?it|calculatrice|bloc[- ]?notes)/i;
 function besGuess(L) { const t = L.map(l => l.desig || '').join(' '); if (BES_OUT.test(t)) return 'Outillage'; if (BES_ENT.test(t) || BES_BUR.test(t)) return 'Dépense'; return L.some(l => l.aid) ? 'Stock' : 'Dépense'; }
 function besCatGuess(x, I) { if (besNat(x) === 'Outillage') return 'Outillage'; const L = besL(x), t = (I || L.map((l, i) => i)).map(i => (L[i] || {}).desig || '').join(' '); const D2 = (I || L.map((l, i) => i)).map(i => (L[i] || {}).desig || ''), ne = D2.filter(d => BES_ENT.test(d)).length, nb = D2.filter(d => BES_BUR.test(d)).length; return nb && nb >= ne ? 'Fournitures de bureau' : ne ? 'Produits d\'entretien' : 'Consommables'; }
+/* Remarque 181 étape 2 : article de passage. Marge modifiable (25 % HT par défaut), TVA de l'article, facturé hors bordereau uniquement */
+const passDos = x => { const n = besDos(x); return n ? (D.dossiers || []).find(z => z.numero === n) || null : null; };
+function bespassOpen(x) {
+  const dd = passDos(x);
+  if (dd && chBord(dd).length) return toast('Chantier facturé par bordereau : les articles ne sont pas facturables un par un.', true);
+  const L = besL(x), I = L.map((l, i) => i).filter(i => L[i].st === 'Prête' && L[i].achat && !L[i].passage);
+  const F = L.map((l, i) => i).filter(i => L[i].passage && L[i].passage.statut === 'À facturer');
+  if (!I.length && !F.length) return toast('Aucun article acheté à passer en facturation.', true);
+  BT.ci = I;
+  const rows = I.map(i => { const l = L[i], pht = r3((+l.achat.pu || 0) / (1 + (+(l.tva ?? cfg().tva1) || 0) / 100)); return `<tr><td>${esc(l.desig)} × ${l.qte}</td><td><input class="in" style="width:7rem" type="number" min="0" step="any" value="${pht || ''}" data-pph="${i}"></td><td><input class="in" style="width:5rem" type="number" min="0" step="any" value="25" data-pmg="${i}"> %</td></tr>`; }).join('');
+  const frows = F.map(i => { const l = L[i]; return `<tr><td>${esc(l.desig)} × ${l.qte}</td><td class="num">${fmt(l.passage.pv)} HT</td><td class="text-xs">TVA ${l.passage.tva} %</td></tr>`; }).join('');
+  showModal('Article de passage · ' + (besDos(x) || 'sans dossier'),
+    (I.length ? `<h3 class="sec" style="margin-top:0">Articles acquis à passer</h3><table class="tbl"><thead><tr><th>Article</th><th>Prix d'achat HT (DT)</th><th>Marge</th></tr></thead><tbody>${rows}</tbody></table><p class="hint">Prix d'achat HT et marge modifiables. Le prix de vente HT = achat HT + marge ; la TVA est celle de l'article. Le coût reste dans la charge du chantier.</p><div class="flex justify-end gap-2" style="margin-top:.5rem">${besBack()}<button type="button" class="btn btn-p" data-a="bespassok">Enregistrer en passage</button></div>` : '')
+    + (F.length ? `<h3 class="sec">À facturer</h3><table class="tbl"><thead><tr><th>Article</th><th>Prix de vente</th><th></th></tr></thead><tbody>${frows}</tbody></table><div class="flex justify-end gap-2" style="margin-top:.5rem"><button type="button" class="btn btn-p" data-a="bespassbill">Facturer ces passages</button></div>` : ''), true);
+}
+async function bespassOk(x) {
+  const L = besL(x), I = (BT.ci || []).filter(i => L[i] && L[i].st === 'Prête' && L[i].achat && !L[i].passage);
+  if (!I.length) return toast('Rien à enregistrer.', true);
+  const pht = i => parseFloat(String((document.querySelector('[data-pph="' + i + '"]') || {}).value || '').replace(',', '.')) || 0;
+  const mg = i => parseFloat(String((document.querySelector('[data-pmg="' + i + '"]') || {}).value || '').replace(',', '.')) || 0;
+  if (I.some(i => !(pht(i) > 0))) return toast('Indiquez le prix d\'achat HT de chaque article.', true);
+  I.forEach(i => { const tva = +(L[i].tva ?? cfg().tva1) || 0, a = pht(i), m = mg(i), pv = r3(a * (1 + m / 100)); L[i] = {...L[i], passage: {pah: a, marge: m, pv, tva, statut: 'À facturer', le: ds()}}; });
+  BT.ci = [];
+  await besUpd(x, L, {}, 'article de passage enregistré (à facturer)');
+  besOpen(x.id, true);
+}
+async function bespassBill(x) {
+  if (!needOn()) return;
+  const L = besL(x), I = L.map((l, i) => i).filter(i => L[i].passage && L[i].passage.statut === 'À facturer');
+  if (!I.length) return toast('Aucun passage à facturer.', true);
+  const dd = passDos(x), dos = besDos(x);
+  if (!dos) return toast('Rattachez d\'abord le besoin à un chantier ou une intervention.', true);
+  if (dd && chBord(dd).length) return toast('Chantier facturé par bordereau : pas de facture de passage.', true);
+  const cl = (dd && dd.client) || {}, client = {nom: cl.nom || x.client || '', mf: cl.mf || '', adresse: cl.adresse || ''};
+  const lignes = I.map(i => ({id: uid(), ref: 'PASS', desig: L[i].desig, unite: 'unité', qte: +L[i].qte || 1, pu: L[i].passage.pv, tva: L[i].passage.tva, lot: '', lotNom: '', mo: false}));
+  await wr(async () => {
+    const r = await createFacture('FT', client, lignes, {noStock: true, dossier: dos, activite: 'Travaux', source: 'passage', besoinId: x.id, opId: uid() + uid()});
+    I.forEach(i => { L[i] = {...L[i], passage: {...L[i].passage, statut: 'Facturé', facture: (r && r.numero) || ''}}; });
+    await besUpd(x, L, {}, 'passage facturé ' + ((r && r.numero) || ''));
+    besOpen(x.id, true); toast('Facture de passage créée ' + ((r && r.numero) || ''));
+  });
+}
 function besDepPick(x) {
   const L = besL(x), I = besSel(L, besOkT); if (!I.length) return toast('Cochez les lignes achetées.', true); BT.ci = I; const nat = besNat(x); BT.natDep = nat === 'Stock' ? 'Dépense' : nat;
   const est = r3(I.reduce((s, i) => { const R = (x.cons || []).map(c => (c.rep || {})[i]).filter(r => r && r.dispo !== 'Non' && +r.pu > 0).map(r => +r.pu), pu = R.length ? Math.min(...R) : (+L[i].pu || 0); return s + pu * (+L[i].qte || 0) * (1 + (+(L[i].tva ?? cfg().tva1) || 0) / 100); }, 0));
