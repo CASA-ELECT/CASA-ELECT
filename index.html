@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612232200";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612232230";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -4272,7 +4272,7 @@ function besOpen(id, keep) {
     cons = `<h3 class="sec">Consultation des fournisseurs</h3>` + tbl(hd, rr + ft, 260 + C.length * 170) + (tr && CI.some(i => L[i] && besLSt(L[i]) === 'En consultation') ? `<div class="flex flex-wrap items-center gap-2" style="margin-top:.5rem"><span class="hint" style="flex:1;min-width:12rem">Le moins cher disponible est retenu d'office (en vert) ; changez si le délai compte plus. Un bon de commande brouillon est fait par fournisseur retenu.</span>${besNat(x) === 'Stock' ? smb('bescgo', 'Commander les choix retenus', 'btn-p', '', 'truck') : '<b class="text-sm">Puis « Acheter » : le prix le plus bas est proposé.</b>'}</div>` : '');
   }
   const nat = besNat(x), sto = nat === 'Stock';
-  const acts = tr ? `<div class="flex flex-wrap gap-2" style="margin-top:.6rem">${sto ? smb('besstk', 'Servir du stock', 'btn-o', '', 'box') : ''}${smb('bescons', 'Consulter des fournisseurs', 'btn-o', '', 'send')}${sto ? smb('bescmd', 'Commander', 'btn-o', '', 'truck') + smb('besach', 'Acheter ailleurs', 'btn-o', '', 'cart') + smb('besdep', 'Classer en dépense', 'btn-o', '', 'cart') : smb('besdep', nat === 'Outillage' ? 'Acheter (outillage)' : 'Acheter (dépense)', 'btn-p', '', 'cart')}${smb('bespass', 'Article de passage', 'btn-o', '', 'cart')}${smb('besann', 'Annuler', 'btn-o')}</div><p class="hint" style="margin:.3rem 0 0">Cochez les lignes, puis choisissez la suite. Une ligne peut suivre plusieurs procédures : « Diviser » (ex. 5 du stock et 5 commandées).</p>` : '';
+  const acts = tr ? `<div class="flex flex-wrap gap-2" style="margin-top:.6rem">${sto ? smb('besstk', 'Servir du stock', 'btn-o', '', 'box') : ''}${smb('bescons', 'Consulter des fournisseurs', 'btn-o', '', 'send')}${sto ? smb('bescmd', 'Commander', 'btn-o', '', 'truck') + smb('besach', 'Acheter ailleurs', 'btn-o', '', 'cart') + smb('besdep', 'Classer en dépense', 'btn-o', '', 'cart') : smb('besdep', nat === 'Outillage' ? 'Acheter (outillage)' : 'Acheter (dépense)', 'btn-p', '', 'cart')}${smb('besdem', 'Achat par le demandeur', 'btn-o', '', 'cart')}${smb('besdemrec', 'Reçu du demandeur', 'btn-o', '', 'cart')}${smb('besrecu', 'Déclarer reçu', 'btn-o', '', 'box')}${smb('bespass', 'Article de passage', 'btn-o', '', 'cart')}${smb('besann', 'Annuler', 'btn-o')}</div><p class="hint" style="margin:.3rem 0 0">Cochez les lignes, puis choisissez la suite. Une ligne peut suivre plusieurs procédures : « Diviser » (ex. 5 du stock et 5 commandées).</p>` : '';
   showModal('Besoin d\'achat · ' + (nameOf(x.by) || ''), `<p class="text-sm" style="margin:0"><b>${esc(besCible(x))}</b>${tr && x.statut !== 'Brouillon' && L.some(l => besLSt(l) !== 'Remise') ? ' ' + smb('besrat', x.interventionId || x.dossier ? 'Changer le rattachement' : 'Rattacher', 'btn-o btn-sm', 'data-id="' + x.id + '"', 'edit') : ''}${x.urgence && x.urgence !== 'Normale' ? ' ' + bd(x.urgence, 'b-bad') : ''}</p><p class="text-xs text-mute" style="margin:.2rem 0 .5rem">Demandé par ${esc(nameOf(x.by) || '')} le ${fdate(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</p>${(x.hist || []).length ? `<p class="text-xs text-mute" style="margin:-.3rem 0 .5rem">${x.hist.map(e => esc(fdate((e.at || '').slice(0, 10)) + ' · ' + (nameOf(e.by) || '') + ' · ' + e.txt)).join('<br>')}</p>` : ''}${x.interventionId || x.dossier ? '' : `<div class="flex flex-wrap items-center gap-2" style="margin-bottom:.5rem"><span class="text-sm">Nature :</span>${tr ? `<select class="in" style="width:auto" data-bnat aria-label="Nature du besoin">${BNAT.map(([v, l]) => `<option value="${v}"${nat === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : bd(nat, 'b-info')}</div>`}`
     + tbl('<th></th><th>Article</th><th>Qté</th><th>État</th>', rows, 520) + acts + cons + (tr ? `<datalist id="bes-dl">${ppArtOpts()}</datalist>` : '')
     + `<div class="flex justify-end" style="margin-top:.8rem"><button type="button" class="btn btn-o" data-a="close">Fermer</button></div>`, true);
@@ -4449,6 +4449,10 @@ document.addEventListener('click', e => {
     case 'bespass': bespassOpen(x); break;
     case 'bespassok': if (needOn()) bespassOk(x); break;
     case 'bespassbill': bespassBill(x); break;
+    case 'besdem': besDemPick(x); break;
+    case 'besdemrec': besDemRecOpen(x); break;
+    case 'besdemrecok': if (needOn()) besDemRecOk(x); break;
+    case 'besrecu': besRecuDecl(x); break;
     case 'besdepok': if (needOn()) besDepOk(x); break;
     case 'besachok': if (needOn()) besAchOk(x); break;
     case 'besann': { const I = besSel(L, l => besOkT(l) || besLibre(l)); if (!I.length) return toast('Cochez les lignes à annuler.', true); BT.ci = I;
@@ -4481,6 +4485,37 @@ function besGuess(L) { const t = L.map(l => l.desig || '').join(' '); if (BES_OU
 function besCatGuess(x, I) { if (besNat(x) === 'Outillage') return 'Outillage'; const L = besL(x), t = (I || L.map((l, i) => i)).map(i => (L[i] || {}).desig || '').join(' '); const D2 = (I || L.map((l, i) => i)).map(i => (L[i] || {}).desig || ''), ne = D2.filter(d => BES_ENT.test(d)).length, nb = D2.filter(d => BES_BUR.test(d)).length; return nb && nb >= ne ? 'Fournitures de bureau' : ne ? 'Produits d\'entretien' : 'Consommables'; }
 /* Remarque 181 étape 2 : article de passage. Marge modifiable (25 % HT par défaut), TVA de l'article, facturé hors bordereau uniquement */
 const passDos = x => { const n = besDos(x); return n ? (D.dossiers || []).find(z => z.numero === n) || null : null; };
+/* Remarque 181 étape 3 : achat par le demandeur (reçu présenté au bureau, payé par la caisse), réception déclarée par le technicien responsable */
+function besDemPick(x) {
+  const L = besL(x), I = besSel(L, besOkT); if (!I.length) return toast('Cochez les lignes à faire acheter par le demandeur.', true);
+  BT.ci = I; const LL = I.map(i => ({...L[i], st: 'Demandeur', dem: {le: ds(), par: ctx.uid || ''}}));
+  wr(async () => { const M = L.map((l, i) => I.includes(i) ? LL[I.indexOf(i)] : l); await besUpd(x, M, {}, 'achat par le demandeur : reçu à présenter au bureau'); BT.sel.clear(); besOpen(x.id, true); });
+}
+function besDemRecOpen(x) {
+  const L = besL(x), I = L.map((l, i) => i).filter(i => L[i].st === 'Demandeur'); if (!I.length) return toast('Aucun achat en attente de reçu.', true);
+  BT.ci = I; const tot = I.reduce((s, i) => s + (+L[i].qte || 0), 0) || 1, est = r3(I.reduce((s, i) => s + (+(L[i].pu || 0)) * (+L[i].qte || 0) * (1 + (+(L[i].tva ?? cfg().tva1) || 0) / 100), 0)), cat = besCatGuess(x, I), opts = depCatOpts();
+  showModal('Reçu du demandeur · payé par la caisse', besLst(L, I) + `<div class="grid gap-2" style="grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))"><div><label class="lb" for="bdr-l">Acheté où</label><input class="in" id="bdr-l" list="bes-fdl" autocomplete="off">${besFournDl()}</div><div><label class="lb" for="bdr-d">Date du reçu</label><input class="in" id="bdr-d" type="date" value="${ds()}"></div><div><label class="lb" for="bdr-m">Montant TTC (DT)</label><input class="in" id="bdr-m" type="number" min="0" step="any" value="${est || ''}"></div><div><label class="lb" for="bdr-n">N° du reçu / facture</label><input class="in" id="bdr-n"></div></div>
+    <label class="lb" for="bdr-c">Famille de dépense</label><select class="in" id="bdr-c">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === cat ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+    <p class="hint">Le paiement sort de la caisse à la date du reçu. Un simple reçu peut être accepté pour débloquer une situation : ce cas est signalé. Quantité ${tot} unité(s).</p>
+    <div class="flex justify-end gap-2" style="margin-top:.6rem">${besBack()}<button type="button" class="btn btn-p" data-a="besdemrecok">Enregistrer le reçu</button></div>`);
+}
+async function besDemRecOk(x) {
+  const lieu = (($('#bdr-l') || {}).value || '').trim(), m = r3(parseFloat(String(($('#bdr-m') || {}).value || '').replace(',', '.')) || 0), d = ($('#bdr-d') || {}).value || ds(), piece = (($('#bdr-n') || {}).value || '').trim(), cat = (($('#bdr-c') || {}).value || 'Autre');
+  if (!lieu) return toast('Indiquez où c\'est acheté.', true); if (!(m > 0)) return toast('Indiquez le montant payé.', true);
+  if (cashLocked(d)) return toast('La caisse du ' + fdate(d) + ' est clôturée : choisissez une date postérieure.', true);
+  const L = besL(x), I = (BT.ci || []).filter(i => L[i] && L[i].st === 'Demandeur'), g = uid().slice(0, 8), tot = I.reduce((s, i) => s + (+L[i].qte || 0), 0) || 1;
+  const achat = {g, lieu, montant: m, mode: 'Espèces', categorie: cat, piece, date: d, le: ds(), par: ctx.uid || '', nat: 'Achat', dem: true, dep: ''};
+  I.forEach(i => { L[i] = {...L[i], st: 'Prête', achat: {...achat, pu: r3(m * (+L[i].qte || 0) / tot / (+L[i].qte || 1))}}; });
+  await wr(async () => { await besUpd(x, L, {}, 'reçu du demandeur enregistré, payé en caisse le ' + fdate(d)); BT.sel.clear(); besOpen(x.id, true); });
+}
+async function besRecuDecl(x) {
+  const dd = passDos(x), L = besL(x), I = L.map((l, i) => i).filter(i => L[i].passage && !L[i].passage.recu);
+  if (!I.length) return toast('Rien à déclarer reçu.', true);
+  if (!(ctx.admin || (dd && dd.resp === ctx.uid))) return toast('Seul le technicien responsable du chantier (ou l\'administrateur) déclare la réception.', true);
+  if (!needOn()) return;
+  I.forEach(i => { L[i] = {...L[i], passage: {...L[i].passage, recu: {par: ctx.uid || '', le: ds()}}}; });
+  await wr(async () => { await besUpd(x, L, {}, 'réception déclarée par le technicien responsable'); besOpen(x.id, true); });
+}
 const passFams = () => [...new Set((D.articles || []).map(a => a.cat).filter(Boolean))].sort();
 function bespassOpen(x) {
   const dd = passDos(x);
@@ -4521,6 +4556,7 @@ async function bespassBill(x) {
   if (!dos) return toast('Rattachez d\'abord le besoin à un chantier ou une intervention.', true);
   if (dd && chBord(dd).length) return toast('Chantier facturé par bordereau : pas de facture de passage.', true);
   const cl = (dd && dd.client) || {}, client = {nom: cl.nom || x.client || '', mf: cl.mf || '', adresse: cl.adresse || ''};
+  if (I.some(i => !L[i].passage.recu)) return toast('Déclarez d\'abord la réception par le technicien responsable.', true);
   const lignes = I.map(i => ({id: uid(), ref: 'PASS', desig: L[i].desig, unite: 'unité', qte: +L[i].qte || 1, pu: L[i].passage.pv, tva: L[i].passage.tva, lot: '', lotNom: '', mo: false}));
   await wr(async () => {
     const r = await createFacture('FT', client, lignes, {noStock: true, dossier: dos, activite: 'Travaux', source: 'passage', besoinId: x.id, opId: uid() + uid()});
