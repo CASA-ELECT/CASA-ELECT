@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612232150";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612232200";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -4481,6 +4481,7 @@ function besGuess(L) { const t = L.map(l => l.desig || '').join(' '); if (BES_OU
 function besCatGuess(x, I) { if (besNat(x) === 'Outillage') return 'Outillage'; const L = besL(x), t = (I || L.map((l, i) => i)).map(i => (L[i] || {}).desig || '').join(' '); const D2 = (I || L.map((l, i) => i)).map(i => (L[i] || {}).desig || ''), ne = D2.filter(d => BES_ENT.test(d)).length, nb = D2.filter(d => BES_BUR.test(d)).length; return nb && nb >= ne ? 'Fournitures de bureau' : ne ? 'Produits d\'entretien' : 'Consommables'; }
 /* Remarque 181 étape 2 : article de passage. Marge modifiable (25 % HT par défaut), TVA de l'article, facturé hors bordereau uniquement */
 const passDos = x => { const n = besDos(x); return n ? (D.dossiers || []).find(z => z.numero === n) || null : null; };
+const passFams = () => [...new Set((D.articles || []).map(a => a.cat).filter(Boolean))].sort();
 function bespassOpen(x) {
   const dd = passDos(x);
   if (dd && chBord(dd).length) return toast('Chantier facturé par bordereau : les articles ne sont pas facturables un par un.', true);
@@ -4488,10 +4489,10 @@ function bespassOpen(x) {
   const F = L.map((l, i) => i).filter(i => L[i].passage && L[i].passage.statut === 'À facturer');
   if (!I.length && !F.length) return toast('Aucun article acheté à passer en facturation.', true);
   BT.ci = I;
-  const rows = I.map(i => { const l = L[i], pht = r3((+l.achat.pu || 0) / (1 + (+(l.tva ?? cfg().tva1) || 0) / 100)); return `<tr><td>${esc(l.desig)} × ${l.qte}</td><td><input class="in" style="width:7rem" type="number" min="0" step="any" value="${pht || ''}" data-pph="${i}"></td><td><input class="in" style="width:5rem" type="number" min="0" step="any" value="25" data-pmg="${i}"> %</td></tr>`; }).join('');
+  const rows = I.map(i => { const l = L[i], pht = r3((+l.achat.pu || 0) / (1 + (+(l.tva ?? cfg().tva1) || 0) / 100)); return `<tr><td>${esc(l.desig)} × ${l.qte}</td><td><input class="in" style="width:7rem" type="number" min="0" step="any" value="${pht || ''}" data-pph="${i}"></td><td><input class="in" style="width:5rem" type="number" min="0" step="any" value="25" data-pmg="${i}"> %</td><td><label class="chk text-xs"><input type="checkbox" data-pnv="${i}">Nouvel article actif</label><select class="in" style="width:auto" data-pfam="${i}"><option value="">Famille…</option>${passFams().map(f => `<option>${esc(f)}</option>`).join('')}</select><input class="in" style="width:7rem" placeholder="Code (auto)" data-pref="${i}"></td></tr>`; }).join('');
   const frows = F.map(i => { const l = L[i]; return `<tr><td>${esc(l.desig)} × ${l.qte}</td><td class="num">${fmt(l.passage.pv)} HT</td><td class="text-xs">TVA ${l.passage.tva} %</td></tr>`; }).join('');
   showModal('Article de passage · ' + (besDos(x) || 'sans dossier'),
-    (I.length ? `<h3 class="sec" style="margin-top:0">Articles acquis à passer</h3><table class="tbl"><thead><tr><th>Article</th><th>Prix d'achat HT (DT)</th><th>Marge</th></tr></thead><tbody>${rows}</tbody></table><p class="hint">Prix d'achat HT et marge modifiables. Le prix de vente HT = achat HT + marge ; la TVA est celle de l'article. Le coût reste dans la charge du chantier.</p><div class="flex justify-end gap-2" style="margin-top:.5rem">${besBack()}<button type="button" class="btn btn-p" data-a="bespassok">Enregistrer en passage</button></div>` : '')
+    (I.length ? `<h3 class="sec" style="margin-top:0">Articles acquis à passer</h3><table class="tbl"><thead><tr><th>Article</th><th>Prix d'achat HT (DT)</th><th>Marge</th><th>Article dans la base</th></tr></thead><tbody>${rows}</tbody></table><p class="hint">Prix d'achat HT et marge modifiables. Le prix de vente HT = achat HT + marge ; la TVA est celle de l'article. Le coût reste dans la charge du chantier.</p><div class="flex justify-end gap-2" style="margin-top:.5rem">${besBack()}<button type="button" class="btn btn-p" data-a="bespassok">Enregistrer en passage</button></div>` : '')
     + (F.length ? `<h3 class="sec">À facturer</h3><table class="tbl"><thead><tr><th>Article</th><th>Prix de vente</th><th></th></tr></thead><tbody>${frows}</tbody></table><div class="flex justify-end gap-2" style="margin-top:.5rem"><button type="button" class="btn btn-p" data-a="bespassbill">Facturer ces passages</button></div>` : ''), true);
 }
 async function bespassOk(x) {
@@ -4500,7 +4501,14 @@ async function bespassOk(x) {
   const pht = i => parseFloat(String((document.querySelector('[data-pph="' + i + '"]') || {}).value || '').replace(',', '.')) || 0;
   const mg = i => parseFloat(String((document.querySelector('[data-pmg="' + i + '"]') || {}).value || '').replace(',', '.')) || 0;
   if (I.some(i => !(pht(i) > 0))) return toast('Indiquez le prix d\'achat HT de chaque article.', true);
-  I.forEach(i => { const tva = +(L[i].tva ?? cfg().tva1) || 0, a = pht(i), m = mg(i), pv = r3(a * (1 + m / 100)); L[i] = {...L[i], passage: {pah: a, marge: m, pv, tva, statut: 'À facturer', le: ds()}}; });
+  const nv = i => !!(document.querySelector('[data-pnv="' + i + '"]') || {}).checked, fam = i => ((document.querySelector('[data-pfam="' + i + '"]') || {}).value || '').trim(), ref = i => ((document.querySelector('[data-pref="' + i + '"]') || {}).value || '').trim();
+  const N = I.filter(nv);
+  for (const i of N) { if (!fam(i)) return toast('Choisissez la famille de l\'article nouveau, ligne ' + (i + 1) + '.', true); if (ref(i) && refDup(ref(i))) return toast('Code ' + ref(i) + ' déjà utilisé.', true); }
+  if (N.length && !needOn()) return;
+  for (const i of I) { const tva = +(L[i].tva ?? cfg().tva1) || 0, a = pht(i), m = mg(i), pv = r3(a * (1 + m / 100)); L[i] = {...L[i], passage: {pah: a, marge: m, pv, tva, statut: 'À facturer', le: ds(), nouv: nv(i)}}; }
+  for (const i of N) { const nid = uid(), pa = L[i].passage.pah, v = {ref: ref(i) || ('P-' + nid.slice(0, 6).toUpperCase()), nom: L[i].desig, marque: '', cat: fam(i), sfam: '', pa, prixHT: L[i].passage.pv, tva: L[i].passage.tva, unite: 'pcs', stock: 0, seuil: 0, fournId: '', actif: true};
+    await ctx.db.doc('articles/' + nid).set(v); D.articles.push({id: nid, ...v}); L[i] = {...L[i], aid: nid, passage: {...L[i].passage, aid: nid}}; }
+  if (N.length) toast(N.length + ' nouvel(eaux) article(s) créé(s), actifs');
   BT.ci = [];
   await besUpd(x, L, {}, 'article de passage enregistré (à facturer)');
   besOpen(x.id, true);
