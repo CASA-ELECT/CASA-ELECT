@@ -479,7 +479,9 @@ const acDispo = () => (D.recus || []).filter(r => r.acompte && r.statut === 'Aco
 function acMatch(extra, client) { const dv = new Set([extra.devisId].filter(Boolean)), cm = new Set(), dos = extra.dossier || '';
   (extra.blIds || []).forEach(id => { const b = byId(D.livraisons, id); if (b && b.cmdId) cm.add(b.cmdId); if (b && b.devisId) dv.add(b.devisId); });
   cm.forEach(id => { const c = byId(D.cmdclients || [], id); if (c && c.devisId) dv.add(c.devisId); });
-  return acDispo().filter(r => (r.devisId && dv.has(r.devisId)) || (r.cmdId && cm.has(r.cmdId)) || (r.dossier && dos && r.dossier === dos && normS(cname(r)) === normS((client || {}).nom || ''))).sort((x, y) => (x.date || '').localeCompare(y.date || '')); }
+  /* (24/12) l'acompte d'une étape ne va que sur la facture de cette étape */
+  if (extra.etapeId) return acDispo().filter(r => r.etapeId === extra.etapeId).sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+  return acDispo().filter(r => !r.etapeId).filter(r => (r.devisId && dv.has(r.devisId)) || (r.cmdId && cm.has(r.cmdId)) || (r.dossier && dos && r.dossier === dos && normS(cname(r)) === normS((client || {}).nom || ''))).sort((x, y) => (x.date || '').localeCompare(y.date || '')); }
 function acImpute(extra, client, du) { if (extra.source === 'comptoir' || extra.source === 'globale') return []; let left = du; const out = [];
   for (const r of acMatch(extra, client)) { if (left <= 0.0005) break; const m = r3(Math.min(acReste(r), left)); out.push({id: r.id, numero: r.numero, date: r.date, montant: m, r}); left = r3(left - m); } return out; }
 const acOf = (k, id) => (D.recus || []).filter(r => r.acompte && r[k] === id && !/^Annul/.test(r.statut || ''));
@@ -2940,14 +2942,14 @@ async function chFacturer(c, o) {
   const L = [], tva = o.tva;
   if (o.mo > 0) L.push({id: uid(), ref: 'MO', desig: "Main-d'œuvre · " + o.nom + ' (chantier ' + c.numero + ')', unite: 'forfait', qte: 1, pu: o.mo, tva, lot: '', lotNom: '', mo: true});
   if (o.mat > 0) L.push({id: uid(), ref: 'MAT', desig: 'Matériel · ' + o.nom + ' (chantier ' + c.numero + ')', unite: 'forfait', qte: 1, pu: o.mat, tva, lot: '', lotNom: '', mo: false});
-  if (o.pay > 0) L.push({id: uid(), ref: 'ACOMPTE', desig: 'Acomptes déjà reçus · ' + o.nom, unite: 'forfait', qte: 1, pu: r3(-o.pay / (1 + tva / 100)), tva, lot: '', lotNom: '', mo: true});
-  return createFacture('FT', client, L, {noStock: true, dossier: c.numero, activite: 'Travaux', source: o.source, opId: uid() + uid()});
+  /* (24/12, défaut) l'acompte n'est plus une ligne négative : createFacture l'impute sur la facture, comme partout ailleurs */
+  return createFacture('FT', client, L, {noStock: true, dossier: c.numero, activite: 'Travaux', source: o.source, ...(o.etapeId ? {etapeId: o.etapeId} : {}), opId: uid() + uid()});
 }
 async function chEtFacture(c, e) {
   if (e.factId) { toast('Cette étape est déjà facturée (' + (e.factNumero || '') + ').', true); return; }
   const mo = etSplit(e) ? r3(+e.moReel || 0) : r3(+e.reel || 0), mat = etSplit(e) && e.matFourni !== 'client' ? r3(+e.matReel || 0) : 0;
   if (!(mo > 0) || (etSplit(e) && e.matFourni !== 'client' && !(mat > 0))) { toast("Facture refusée : saisissez d'abord les montants RÉELS de l'étape (Modifier l'étape). Les montants prévus ne sont pas facturés.", true); return; }
-  const r = await chFacturer(c, {nom: e.nom, mo, mat, tva: etTva(e), pay: etPay(e), source: 'etape'});
+  const r = await chFacturer(c, {nom: e.nom, mo, mat, tva: etTva(e), etapeId: e.id, source: 'etape'});
   await chUpd(c, {etapes: chEtapes(c).map(x => x.id === e.id ? {...x, statut: 'facturée', factId: r.id, factNumero: r.numero} : x)}); toast('Facture ' + r.numero + " créée pour l'étape"); }
 async function chSplitFact(d) {
   const S = (d.ch || {}).split; if (!S) { toast("Répartissez d'abord la main-d'œuvre et le matériel.", true); return; }
@@ -2956,7 +2958,7 @@ async function chSplitFact(d) {
   const mo = r3(+S.moReel || 0), mat = S.matFourni === 'client' ? 0 : r3(+S.matReel || 0);
   if (!(mo > 0) || (S.matFourni !== 'client' && !(mat > 0))) { toast("Facture refusée : saisissez d'abord les montants RÉELS (Modifier la répartition). Les montants prévus ne sont pas facturés.", true); return; }
   if (!(mo + mat > 0)) { toast('Montant HT nul.', true); return; }
-  const r = await chFacturer(d, {nom: 'chantier', mo, mat, tva: etTva(S), pay: chSplitAll(d), source: 'chantier-split'});
+  const r = await chFacturer(d, {nom: 'chantier', mo, mat, tva: etTva(S), source: 'chantier-split'});
   await chUpd(d, {split: {...S, factures: [{id: r.id, numero: r.numero, date: ds()}]}}); toast('Facture ' + r.numero + ' créée pour le chantier'); }
 function chSplitHtml(d) {
   const S = (d.ch || {}).split, head = `<div class="flex flex-wrap gap-2 items-center" style="justify-content:space-between;margin-top:1rem"><h3 class="sec" style="margin:0">Étapes du chantier</h3>${btn('chetnew', 'Ajouter une étape', 'btn-p', '', 'plus')}</div>`;
