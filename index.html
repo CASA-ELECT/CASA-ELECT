@@ -74,6 +74,7 @@ button{font:inherit;cursor:pointer;color:inherit}
 .gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--surface);border-bottom:1px solid var(--line)}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.navar{display:inline-flex;gap:.35rem}.navar .ib{width:2.4rem;height:2.4rem;font-size:1.15rem;font-weight:700}.navar .ib:disabled{opacity:.35;cursor:default}
 .top-in{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;padding-block:.65rem}
 .sr{position:relative;order:5;flex:1 1 100%;min-width:0}
 .sr input{width:100%;padding:.55rem .8rem .55rem 2.25rem;border:1px solid var(--line);border-radius:.65rem;background:var(--surface-2);color:var(--fg);font-size:.875rem}
@@ -210,6 +211,7 @@ body.ptlock .botnav{display:none!important}
   <header class="top">
     <div class="top-in gut">
       <button type="button" class="ib burger" data-a="menu" aria-label="Ouvrir le menu"><span data-ic="menu"></span></button>
+      <span class="navar"><button type="button" class="ib" id="nav-b" data-a="navback" aria-label="Page précédente" title="Page précédente" disabled>←</button><button type="button" class="ib" id="nav-f" data-a="navfwd" aria-label="Page suivante" title="Page suivante" disabled>→</button></span>
       <div class="sr"><span data-ic="search"></span><input id="q" type="search" placeholder="Rechercher..." aria-label="Recherche" autocomplete="off"></div>
       <button type="button" id="nbell" class="pill" data-a="notifs" hidden aria-label="Mes notifications">🔔<span id="nbell-n"></span></button>
       <button type="button" id="net" class="pill on" data-a="sync"></button><button type="button" id="ptout" class="btn btn-p btn-sm" data-a="pend" hidden></button><button type="button" id="pppill" hidden title="Matériel sous ma responsabilité"></button>
@@ -10398,7 +10400,7 @@ function render(soft) {
   if (!(NAVQ && document.activeElement && document.activeElement.id === 'nav-q')) { const sc = $('#nav').scrollTop; $('#nav').innerHTML = navHtml(mods); navFilter(); $('#nav').scrollTop = sc; }
   try { navBottom(mods); } catch (e) {}
   const twx = RVPAGE === cur ? $$('#view .tw').map(e => e.scrollLeft) : [];
-  $('#view').innerHTML = mods.find(m => m.id === cur).render(); RVPAGE = cur;
+  $('#view').innerHTML = mods.find(m => m.id === cur).render(); RVPAGE = cur; navTrack();
   try { selqEnhance($('#view')); } catch (e) {} /* listes longues transformées tout de suite (avant : 60 ms après, la liste « Toutes les catégories » clignotait à chaque rafraîchissement) */
   if (twx.some(Boolean)) $$('#view .tw').forEach((e, i) => { if (twx[i]) e.scrollLeft = twx[i]; });
   if (cur === 'vente') cartReste();
@@ -10480,6 +10482,13 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
 }, true);
 document.addEventListener('input', e => { if (e.target && e.target.id === 'nav-q') { NAVQ = e.target.value; navFilter(); } });
 document.addEventListener('keydown', e => { if (e.target && e.target.id === 'nav-q') { if (e.key === 'Enter') { const b = $$('#nav .mi[data-nl]').find(x => !x.hidden); if (b) { NAVQ = ''; go(b.dataset.go); } } else if (e.key === 'Escape') { NAVQ = ''; e.target.value = ''; navFilter(); } } });
+/* (24/12, I4) pages visitées depuis l'ouverture : flèches Retour / Avancer ; un chantier ouvert compte comme une page */
+const NV = {L: [], p: -1, mv: false, ext: false}, nvKey = s => s.cur + '|' + s.ch, nvLbl = s => { if (!s) return ''; const d = s.ch && chById(s.ch); return d ? 'Chantier ' + d.numero : (MODULES.find(m => m.id === s.cur) || {}).label || ''; };
+function navTrack() { const s = {cur, ch: cur === 'chantiers' ? CHX || '' : '', y: 0}, c = NV.L[NV.p];
+  if (!c) { NV.L = [s]; NV.p = 0; } else if (NV.mv) NV.L[NV.p] = {...s, y: c.y}; else if (nvKey(c) !== nvKey(s)) { if (NV.ext && NV.p > 0 && nvKey(NV.L[NV.p - 1]) === nvKey(s)) NV.p--; else { NV.L = NV.L.slice(0, NV.p + 1); NV.L.push(s); if (NV.L.length > 50) NV.L.shift(); NV.p = NV.L.length - 1; } }
+  NV.mv = NV.ext = false; [['#nav-b', -1, 'Retour'], ['#nav-f', 1, 'Avancer']].forEach(([q, k, t]) => { const b = $(q), x = NV.L[NV.p + k]; if (!b) return; b.disabled = !x; b.title = x ? t + ' : ' + nvLbl(x) : t; b.setAttribute('aria-label', b.title); }); }
+function navStep(k) { const x = NV.L[NV.p + k]; if (!x) return; const c = NV.L[NV.p]; if (c) c.y = window.scrollY; NV.p += k; NV.mv = true; cur = x.cur; NAVQ = ''; if (x.cur === 'chantiers') CHX = x.ch; closeMenu(); closeModal(); try { if (location.hash.slice(1) !== cur) location.hash = cur; } catch (e) {} render(); window.scrollTo(0, x.y || 0); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-a="navback"],[data-a="navfwd"]'); if (b && !b.disabled) navStep(b.dataset.a === 'navback' ? -1 : 1); });
 function go(id) { cur = id; NAVQ = ''; closeMenu(); closeModal(); try { location.hash = id; } catch (e) {} render(); window.scrollTo(0, 0); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="kpigo"]'); if (!b) return;
   if (b.dataset.go) { if (b.dataset.f) FILT[b.dataset.f] = b.dataset.v; go(b.dataset.go); return; }
@@ -10664,7 +10673,7 @@ document.addEventListener('focusout', () => { if (DIRTY) setTimeout(() => { if (
 /* un clic à côté d'une fenêtre de saisie ne la ferme plus (on perdait ce qui était saisi) ; les fenêtres d'information se ferment toujours */
 $('#ov').addEventListener('click', e => { if (e.target.id !== 'ov') return; const m = $('#mb'); if (m && m.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=search]), textarea, select')) { const bx = $('#mdl') || m; bx.classList.remove('shake'); void bx.offsetWidth; bx.classList.add('shake'); toast('Fenêtre gardée : utilisez « Fermer » ou « Annuler » pour la quitter.'); return; } closeModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeMenu(); } });
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== cur && MODULES.some(m => m.id === h)) { cur = h; render(); } });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== cur && MODULES.some(m => m.id === h)) { cur = h; NV.ext = true; render(); } });
 
 /* ---------- Démarrage ---------- */
 { const st = document.createElement('style'); st.textContent = PAPER_CSS; document.head.appendChild(st); }
