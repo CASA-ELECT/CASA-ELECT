@@ -4234,7 +4234,7 @@ function besCard(x) {
   return `<div class="card p-3" style="margin-top:.6rem"><div class="flex flex-wrap items-center gap-2"><b>${esc(besCible(x))}</b>${!x.interventionId && !x.dossier && x.v ? bd(besNat(x), 'b-info') : ''}${x.urgence && x.urgence !== 'Normale' ? bd(x.urgence, 'b-bad') : ''}${bd(g === 'Brouillon' ? 'Brouillon (non envoyé)' : g, BSB[g])}<span class="text-xs text-mute" style="margin-left:auto">${fdate(x.date)} · ${esc(nameOf(x.by) || '')}</span></div>
     <ul class="text-sm" style="margin:.4rem 0 0;padding-left:1.1rem">${L.map((l, i) => { const s = besLSt(l), t = besLInfo(x, l, i); return `<li>${esc(l.desig)} × ${l.qte} ${bd(s, BSB[s])}${t ? ` <span class="text-xs text-mute">${t}</span>` : ''}</li>`; }).join('')}</ul>
     ${x.note ? `<div class="text-xs text-mute" style="margin-top:.3rem">${esc(x.note)}</div>` : ''}
-    <div class="acts" style="margin-top:.45rem">${x.statut === 'Brouillon' ? (x.by === ctx.uid ? smb('beedit', 'Modifier', 'btn-o', 'data-id="' + x.id + '"') + smb('besend', 'Envoyer', 'btn-p', 'data-id="' + x.id + '"') : '') : smb('besopen', tr ? 'Traiter' : 'Détails', tr && ['À traiter', 'En consultation'].includes(g) ? 'btn-p' : 'btn-o', 'data-id="' + x.id + '"') + (x.by === ctx.uid && L.some(besLibre) ? smb('besrecu', 'J\'ai reçu', 'btn-ok', 'data-id="' + x.id + '"', 'check') : '')}</div></div>`;
+    <div class="acts" style="margin-top:.45rem">${x.statut === 'Brouillon' ? (x.by === ctx.uid ? smb('beedit', 'Modifier', 'btn-o', 'data-id="' + x.id + '"') + smb('besend', 'Envoyer', 'btn-p', 'data-id="' + x.id + '"') : '') : smb('besopen', tr ? 'Traiter' : 'Détails', tr && ['À traiter', 'En consultation'].includes(g) ? 'btn-p' : 'btn-o', 'data-id="' + x.id + '"') + (x.by === ctx.uid && L.some(besLibre) ? smb('besrecu', 'J\'ai reçu', 'btn-ok', 'data-id="' + x.id + '"', 'check') : '') + (passAtt(x) && passChef(x, ctx.uid) ? smb('besprecu', 'Déclarer reçu', 'btn-ok', 'data-id="' + x.id + '"', 'check') : '')}</div></div>`;
 }
 function besMineBlock() {
   const B = (D.besoins || []).filter(x => x.by === ctx.uid).sort((a, b) => (b.statut === 'Brouillon') - (a.statut === 'Brouillon') || (b.date || '').localeCompare(a.date || '')), A = B.filter(x => x.statut === 'Brouillon' || !['Remise', 'Annulée'].includes(besGlob(besL(x))));
@@ -4244,7 +4244,7 @@ function vBesoins() {
   const tr = besTrait(), f = tr ? (FILT.bes || 'atraiter') : 'mes', all = D.besoins || [];
   ensureNames(all.map(x => x.by));
   let B = all.filter(x => x.statut !== 'Brouillon' || x.by === ctx.uid);
-  if (f === 'mes') B = B.filter(x => x.by === ctx.uid);
+  if (f === 'mes') B = B.filter(x => x.by === ctx.uid || (passAtt(x) && passChef(x, ctx.uid)));
   else if (f === 'atraiter') B = B.filter(x => x.statut !== 'Brouillon' && besL(x).some(l => ['À traiter', 'En consultation'].includes(besLSt(l)) || besLibre(l)));
   else if (f === 'encours') B = B.filter(x => x.statut !== 'Brouillon' && !['Remise', 'Annulée'].includes(besGlob(besL(x))));
   const uo = u => URG.indexOf(u || 'Normale');
@@ -4280,7 +4280,7 @@ function besOpen(id, keep) {
     cons = `<h3 class="sec">Consultation des fournisseurs</h3>` + tbl(hd, rr + ft, 260 + C.length * 170) + (tr && CI.some(i => L[i] && besLSt(L[i]) === 'En consultation') ? `<div class="flex flex-wrap items-center gap-2" style="margin-top:.5rem"><span class="hint" style="flex:1;min-width:12rem">Le moins cher disponible est retenu d'office (en vert) ; changez si le délai compte plus. Un bon de commande brouillon est fait par fournisseur retenu.</span>${besNat(x) === 'Stock' ? smb('bescgo', 'Commander les choix retenus', 'btn-p', '', 'truck') : '<b class="text-sm">Puis « Acheter » : le prix le plus bas est proposé.</b>'}</div>` : '');
   }
   const nat = besNat(x), sto = nat === 'Stock';
-  const acts = tr ? `<div class="flex flex-wrap gap-2" style="margin-top:.6rem">${sto ? smb('besstk', 'Servir du stock', 'btn-o', '', 'box') : ''}${smb('bescons', 'Consulter des fournisseurs', 'btn-o', '', 'send')}${sto ? smb('bescmd', 'Commander', 'btn-o', '', 'truck') + smb('besach', 'Acheter ailleurs', 'btn-o', '', 'cart') + smb('besdep', 'Classer en dépense', 'btn-o', '', 'cart') : smb('besdep', nat === 'Outillage' ? 'Acheter (outillage)' : 'Acheter (dépense)', 'btn-p', '', 'cart')}${smb('besdem', 'Achat par le demandeur', 'btn-o', '', 'cart')}${smb('besdemrec', 'Reçu du demandeur', 'btn-o', '', 'cart')}${smb('besrecu', 'Déclarer reçu', 'btn-o', '', 'box')}${smb('bespass', 'Article de passage', 'btn-o', '', 'cart')}${smb('besann', 'Annuler', 'btn-o')}</div><p class="hint" style="margin:.3rem 0 0">Cochez les lignes, puis choisissez la suite. Une ligne peut suivre plusieurs procédures : « Diviser » (ex. 5 du stock et 5 commandées).</p>` : '';
+  const acts = tr ? `<div class="flex flex-wrap gap-2" style="margin-top:.6rem">${sto ? smb('besstk', 'Servir du stock', 'btn-o', '', 'box') : ''}${smb('bescons', 'Consulter des fournisseurs', 'btn-o', '', 'send')}${sto ? smb('bescmd', 'Commander', 'btn-o', '', 'truck') + smb('besach', 'Acheter ailleurs', 'btn-o', '', 'cart') + smb('besdep', 'Classer en dépense', 'btn-o', '', 'cart') : smb('besdep', nat === 'Outillage' ? 'Acheter (outillage)' : 'Acheter (dépense)', 'btn-p', '', 'cart')}${smb('besdem', 'Achat par le demandeur', 'btn-o', '', 'cart')}${smb('besdemrec', 'Reçu du demandeur', 'btn-o', '', 'cart')}${smb('besprecu', 'Déclarer reçu', 'btn-o', '', 'box')}${smb('bespass', 'Article de passage', 'btn-o', '', 'cart')}${smb('besann', 'Annuler', 'btn-o')}</div><p class="hint" style="margin:.3rem 0 0">Cochez les lignes, puis choisissez la suite. Une ligne peut suivre plusieurs procédures : « Diviser » (ex. 5 du stock et 5 commandées).</p>` : '';
   showModal('Besoin d\'achat · ' + (nameOf(x.by) || ''), `<p class="text-sm" style="margin:0"><b>${esc(besCible(x))}</b>${tr && x.statut !== 'Brouillon' && L.some(l => besLSt(l) !== 'Remise') ? ' ' + smb('besrat', x.interventionId || x.dossier ? 'Changer le rattachement' : 'Rattacher', 'btn-o btn-sm', 'data-id="' + x.id + '"', 'edit') : ''}${x.urgence && x.urgence !== 'Normale' ? ' ' + bd(x.urgence, 'b-bad') : ''}</p><p class="text-xs text-mute" style="margin:.2rem 0 .5rem">Demandé par ${esc(nameOf(x.by) || '')} le ${fdate(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</p>${(x.hist || []).length ? `<p class="text-xs text-mute" style="margin:-.3rem 0 .5rem">${x.hist.map(e => esc(fdate((e.at || '').slice(0, 10)) + ' · ' + (nameOf(e.by) || '') + ' · ' + e.txt)).join('<br>')}</p>` : ''}${x.interventionId || x.dossier ? '' : `<div class="flex flex-wrap items-center gap-2" style="margin-bottom:.5rem"><span class="text-sm">Nature :</span>${tr ? `<select class="in" style="width:auto" data-bnat aria-label="Nature du besoin">${BNAT.map(([v, l]) => `<option value="${v}"${nat === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : bd(nat, 'b-info')}</div>`}`
     + tbl('<th></th><th>Article</th><th>Qté</th><th>État</th>', rows, 520) + acts + cons + (tr ? `<datalist id="bes-dl">${ppArtOpts()}</datalist>` : '')
     + `<div class="flex justify-end" style="margin-top:.8rem"><button type="button" class="btn btn-o" data-a="close">Fermer</button></div>`, true);
@@ -4436,6 +4436,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
   if (a === 'besnew') return openPF('besoin', null, {interventionId: ''});
   if (a === 'besopen') return besOpen(b.dataset.id);
+  if (a === 'besprecu') { const x = b.dataset.id ? byId(D.besoins || [], b.dataset.id) : besX(); if (x) besRecuDecl(x, !!b.dataset.id); return; }
   if (a === 'besrecu') { const x = byId(D.besoins || [], b.dataset.id); if (!x || !needOn()) return; const L = besL(x).map(l => besLibre(l) ? {...l, st: 'Remise', remLe: ds(), remPar: ctx.uid || ''} : l); return wr(async () => { await besUpd(x, L); toast('Réception enregistrée'); render(); }); }
   if (!a.startsWith('bes') && !a.startsWith('bcs')) return; const x = besX(); if (!x) return; const i = +b.dataset.i, L = besL(x);
   switch (a) {
@@ -4460,7 +4461,6 @@ document.addEventListener('click', e => {
     case 'besdem': besDemPick(x); break;
     case 'besdemrec': besDemRecOpen(x); break;
     case 'besdemrecok': if (needOn()) besDemRecOk(x); break;
-    case 'besrecu': besRecuDecl(x); break;
     case 'besdepok': if (needOn()) besDepOk(x); break;
     case 'besachok': if (needOn()) besAchOk(x); break;
     case 'besann': { const I = besSel(L, l => besOkT(l) || besLibre(l)); if (!I.length) return toast('Cochez les lignes à annuler.', true); BT.ci = I;
@@ -4518,19 +4518,23 @@ async function besDemRecOk(x) {
   I.forEach(i => { L[i] = {...L[i], st: 'Prête', achat: {...achat, pu: r3(m * (+L[i].qte || 0) / tot / (+L[i].qte || 1))}}; });
   await wr(async () => { await besUpd(x, L, {}, 'reçu du demandeur enregistré, payé en caisse le ' + fdate(d)); BT.sel.clear(); besOpen(x.id, true); });
 }
-async function besRecuDecl(x) {
-  const dd = passDos(x), L = besL(x), I = L.map((l, i) => i).filter(i => L[i].passage && !L[i].passage.recu);
+/* technicien responsable : chef du chantier (ou remplaçant), sinon responsable de l'intervention */
+const passChef = (x, u) => { const dd = passDos(x), iv = x.interventionId ? byId(D.interventions || [], x.interventionId) : null; return !!u && ((dd && isCh(dd) && chIsChef(dd, u)) || (dd && dd.resp === u) || (iv && ivChef(iv) === u)); };
+const passRecu = (x, l) => !!(l.passage && (l.passage.recu || (l.remPar && passChef(x, l.remPar))));
+const passAtt = x => x.statut !== 'Brouillon' && besL(x).some(l => l.passage && l.passage.statut === 'À facturer' && !passRecu(x, l));
+async function besRecuDecl(x, liste) {
+  const L = besL(x), I = L.map((l, i) => i).filter(i => L[i].passage && !L[i].passage.recu);
   if (!I.length) return toast('Rien à déclarer reçu.', true);
-  if (!(ctx.admin || (dd && dd.resp === ctx.uid))) return toast('Seul le technicien responsable du chantier (ou l\'administrateur) déclare la réception.', true);
+  if (!(ctx.admin || passChef(x, ctx.uid))) return toast('Seul le technicien responsable du chantier (ou l\'administrateur) déclare la réception.', true);
   if (!needOn()) return;
   I.forEach(i => { L[i] = {...L[i], passage: {...L[i].passage, recu: {par: ctx.uid || '', le: ds()}}}; });
-  await wr(async () => { await besUpd(x, L, {}, 'réception déclarée par le technicien responsable'); besOpen(x.id, true); });
+  await wr(async () => { await besUpd(x, L, {}, 'réception déclarée par le technicien responsable'); toast('Réception déclarée'); if (liste) render(); else besOpen(x.id, true); });
 }
 const passFams = () => [...new Set((D.articles || []).map(a => a.cat).filter(Boolean))].sort();
 function bespassOpen(x) {
   const dd = passDos(x);
   if (dd && chBord(dd).length) return toast('Chantier facturé par bordereau : les articles ne sont pas facturables un par un.', true);
-  const L = besL(x), I = L.map((l, i) => i).filter(i => L[i].st === 'Prête' && L[i].achat && !L[i].passage);
+  const L = besL(x), I = L.map((l, i) => i).filter(i => ['Prête', 'Remise'].includes(L[i].st) && L[i].achat && !L[i].passage);
   const F = L.map((l, i) => i).filter(i => L[i].passage && L[i].passage.statut === 'À facturer');
   if (!I.length && !F.length) return toast('Aucun article acheté à passer en facturation.', true);
   BT.ci = I;
@@ -4541,7 +4545,7 @@ function bespassOpen(x) {
     + (F.length ? `<h3 class="sec">À facturer</h3><table class="tbl"><thead><tr><th>Article</th><th>Prix de vente</th><th></th></tr></thead><tbody>${frows}</tbody></table><div class="flex justify-end gap-2" style="margin-top:.5rem"><button type="button" class="btn btn-p" data-a="bespassbill">Facturer ces passages</button></div>` : ''), true);
 }
 async function bespassOk(x) {
-  const L = besL(x), I = (BT.ci || []).filter(i => L[i] && L[i].st === 'Prête' && L[i].achat && !L[i].passage);
+  const L = besL(x), I = (BT.ci || []).filter(i => L[i] && ['Prête', 'Remise'].includes(L[i].st) && L[i].achat && !L[i].passage);
   if (!I.length) return toast('Rien à enregistrer.', true);
   const pht = i => parseFloat(String((document.querySelector('[data-pph="' + i + '"]') || {}).value || '').replace(',', '.')) || 0;
   const mg = i => parseFloat(String((document.querySelector('[data-pmg="' + i + '"]') || {}).value || '').replace(',', '.')) || 0;
@@ -4566,7 +4570,7 @@ async function bespassBill(x) {
   if (!dos) return toast('Rattachez d\'abord le besoin à un chantier ou une intervention.', true);
   if (dd && chBord(dd).length) return toast('Chantier facturé par bordereau : pas de facture de passage.', true);
   const cl = (dd && dd.client) || {}, client = {nom: cl.nom || x.client || '', mf: cl.mf || '', adresse: cl.adresse || ''};
-  if (I.some(i => !L[i].passage.recu)) return toast('Déclarez d\'abord la réception par le technicien responsable.', true);
+  if (I.some(i => !passRecu(x, L[i]))) return toast('Déclarez d\'abord la réception par le technicien responsable.', true);
   const lignes = I.map(i => ({id: uid(), ref: 'PASS', desig: L[i].desig, unite: 'unité', qte: +L[i].qte || 1, pu: L[i].passage.pv, tva: L[i].passage.tva, lot: '', lotNom: '', mo: false}));
   await wr(async () => {
     const r = await createFacture('FT', client, lignes, {noStock: true, dossier: dos, activite: 'Travaux', source: 'passage', besoinId: x.id, opId: uid() + uid()});
