@@ -5588,20 +5588,30 @@ function dvDraw() { if (!DV) return; const n = DV.lines.length, nNew = DV.lines.
   const rows = DV.lines.map((l, i) => { const a = l.aid ? byId(D.articles, l.aid) : null, nv = l.nouv || {};
     return `<tr${l.cc ? ' style="background:#f0f9ff"' : ''}><td><input type="checkbox" data-dvc="${i}"${l.cc ? ' checked' : ''} aria-label="Cocher la ligne ${i + 1}"></td>
       <td><div class="text-xs">${esc(l.ref || '')}</div>${esc(l.desig || '')}</td>
-      <td>${a ? esc(a.nom) + ' <div class="text-xs text-mute">code : <b>' + esc(a.ref || '—') + '</b></div><div class="text-xs text-mute">' + (l.how === 'proche' ? bd('proche, à confirmer', 'b-warn') : bd('article connu', 'b-ok')) + '</div>'
-        : bd('nouvel article', 'b-info') + `<input class="in" data-dvn="${i}" value="${esc(nv.nom || '')}" style="margin-top:.2rem"><input class="in" data-dvr="${i}" value="${esc(nv.ref || '')}" placeholder="Code article" style="margin-top:.2rem"><select class="in" data-dvcat="${i}" style="margin-top:.2rem"><option value="">— famille —</option>${famNoms().map(x => `<option${x === l.cat ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`}</td>
+      <td>${a ? esc(a.nom) + ' <div class="text-xs text-mute">code : <b>' + esc(a.ref || '—') + '</b></div><div class="text-xs text-mute">' + (l.how === 'proche' ? bd('proche, à confirmer', 'b-warn') : bd(l.how === 'choisi' ? 'confirmé par vous' : 'article connu', 'b-ok')) + '</div><div class="flex flex-wrap gap-1" style="margin-top:.25rem">' + (l.how === 'proche' ? rbt('dvxconf" data-i="' + i, 'Oui, c\'est lui', 'btn-ok btn-sm') : '') + rbt('dvxchg" data-i="' + i, 'Changer', 'btn-o btn-sm') + '</div>' + dvChHtml(l, i)
+        : bd('nouvel article', 'b-info') + ' ' + rbt('dvxchg" data-i="' + i, 'Choisir un article existant', 'btn-o btn-sm') + dvChHtml(l, i) + `<input class="in" data-dvn="${i}" value="${esc(nv.nom || '')}" style="margin-top:.2rem"><input class="in" data-dvr="${i}" value="${esc(nv.ref || '')}" placeholder="Code article" style="margin-top:.2rem"><select class="in" data-dvcat="${i}" style="margin-top:.2rem"><option value="">— famille —</option>${famNoms().map(x => `<option${x === l.cat ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`}</td>
       <td class="num"><input class="in" type="number" step="any" min="0" style="width:6rem" data-dvq="${i}" value="${l.q}"></td>
       <td class="num"><input class="in" type="number" step="any" min="0" style="width:7.5rem" data-dvp="${i}" value="${(+l.puNet || 0).toFixed(3)}"></td></tr>`; }).join('');
   showModal('Devis de ' + DV.nom, `<p class="hint" style="margin-top:0">${n} ligne(s) lue(s), dont ${nNew} sans article chez vous. Vérifiez les quantités et prix, cochez les lignes, puis choisissez l'action. Rien n'est créé sans votre clic.</p>`
     + tbl('<th></th><th>Lu sur le devis</th><th>Article</th><th class="num">Qté</th><th class="num">PU HT net</th>', rows, 640)
     + `<div class="flex flex-wrap justify-between gap-2" style="margin-top:.8rem"><div>${rbt('dvxback', 'Retour à la consultation', 'btn-o')}</div><div class="flex gap-2 flex-wrap">${rbt('dvxprix', 'Reporter les prix dans la réponse', 'btn-o')}${rbt('dvxcreate', 'Créer les articles cochés', 'btn-o')}${rbt('dvxorder', 'Commander les cochés (brouillon)', 'btn-p')}</div></div>`, true); }
+/* (24/12, I1) choix de l'article : le lien réf. / désignation du fournisseur → notre article est retenu pour les prochains devis et BL */
+const dvHits = q => (q.trim().length >= 2 ? artFindAll(q.trim()).slice(0, 8) : []).map(x => `<button type="button" class="btn btn-o btn-sm" style="margin:.2rem .2rem 0 0;white-space:normal;text-align:left" data-a="dvxpick" data-id="${x.id}">${esc(x.ref || '')} · ${esc(x.nom)}</button>`).join('') || (q.trim().length >= 2 ? '<span class="text-xs text-mute">Aucun article trouvé.</span>' : '');
+const dvChHtml = (l, i) => DV.ch !== i ? '' : `<div style="margin-top:.35rem"><input class="in" id="dv-q" type="search" autocomplete="off" placeholder="Code ou nom de votre article" value=""><div id="dv-hits">${rlbSugg(l.desig, 4).map(s => `<button type="button" class="btn btn-o btn-sm" style="margin:.2rem .2rem 0 0;white-space:normal;text-align:left" data-a="dvxpick" data-id="${s.a.id}">${esc(s.a.ref || '')} · ${esc(s.a.nom)}</button>`).join('')}</div></div>`;
+async function dvLearn(l) { const f = DV && (DV.fid ? byId(D.fournisseurs, DV.fid) : fournByNom(DV.nom)); if (!f) { l.mem = true; return false; } const o = f.ocr || {}, R = {...(o.refs || {})}, N = {...(o.noms || {})}, cap = x => Object.fromEntries(Object.entries(x).slice(-1500)); [l, ...DV.lines.filter(z => z.mem && z !== l && z.aid)].forEach(z => { delete z.mem; if (z.ref) R[refKey(z.ref)] = z.aid; if (z.desig) N[normS(z.desig)] = z.aid; });
+  const ocr = {...o, refs: cap(R), noms: cap(N), le: ds()}; await ctx.db.doc('fournisseurs/' + f.id).update({ocr}); f.ocr = ocr; return true; }
+document.addEventListener('input', e => { if (e.target.id === 'dv-q' && DV) { const h = $('#dv-hits'); if (h) h.innerHTML = dvHits(e.target.value); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-a="dvxconf"],[data-a="dvxchg"],[data-a="dvxpick"]'); if (!b || !DV) return; dvGrab(); const a = b.dataset.a, i = +b.dataset.i;
+  if (a === 'dvxchg') { DV.ch = DV.ch === i ? null : i; dvDraw(); setTimeout(() => { const q = $('#dv-q'); if (q) q.focus(); }, 30); return; } if (!needOn()) return;
+  const l = DV.lines[a === 'dvxconf' ? i : DV.ch]; if (!l) return; if (a === 'dvxpick') { const x = byId(D.articles, b.dataset.id); if (!x) return; l.aid = x.id; l.nouv = null; l.pa0 = +x.paDernier || +x.pa || 0; } l.how = 'choisi'; DV.ch = null;
+  wr(async () => { const ok = await dvLearn(l); dvDraw(); toast(ok ? 'Choix retenu pour les prochains devis de ' + DV.nom : 'Article confirmé'); }); });
 function dvGrab() { if (!DV) return;
   DV.lines.forEach((l, i) => { const q = document.querySelector(`[data-dvq="${i}"]`), p = document.querySelector(`[data-dvp="${i}"]`), c = document.querySelector(`[data-dvc="${i}"]`);
     if (q) l.q = Math.max(0, +q.value || 0); if (p) l.puNet = Math.max(0, +p.value || 0); if (c) l.cc = c.checked;
     if (!l.aid && l.nouv) { const n = document.querySelector(`[data-dvn="${i}"]`), r = document.querySelector(`[data-dvr="${i}"]`), k = document.querySelector(`[data-dvcat="${i}"]`);
       if (n) l.nouv.nom = n.value.trim(); if (r) l.nouv.ref = r.value.trim(); if (k) { if (k.value !== l.nouv.cat) l.nouv.sfam = ''; l.nouv.cat = k.value; l.cat = k.value; }
       l.nouv.pv = rlbNouv(l).pv; } }); }
-async function dvAct(a) { if (!DV) return; if (a === 'dvxback') { const id = DV.xid; DV = null; return besOpen(id, true); } dvGrab(); const x = byId(D.besoins || [], DV.xid);
+async function dvAct(a) { if (!DV || ['dvxconf', 'dvxchg', 'dvxpick'].includes(a)) return; if (a === 'dvxback') { const id = DV.xid; DV = null; return besOpen(id, true); } dvGrab(); const x = byId(D.besoins || [], DV.xid);
   if (a === 'dvxcreate') { const C = DV.lines.filter(l => l.cc && !l.aid); if (!C.length) return toast('Cochez une ligne sans article à créer.', true);
     for (const l of C) { const k = DV.lines.indexOf(l) + 1; if (!l.nouv.nom) return toast('Désignation manquante, ligne ' + k + '.', true); if (!l.nouv.cat) return toast('Choisissez la famille, ligne ' + k + '.', true); if (l.nouv.ref && refDup(l.nouv.ref)) return toast('Code ' + l.nouv.ref + ' déjà utilisé, ligne ' + k + '.', true); }
     if (!needOn()) return;
@@ -5614,14 +5624,16 @@ async function dvAct(a) { if (!DV) return; if (a === 'dvxback') { const id = DV.
       toast(C.length + ' article(s) créé(s), actifs dans la liste des articles'); }); return dvDraw(); }
   if (a === 'dvxorder') { const C = DV.lines.filter(l => l.cc); if (!C.length) return toast('Cochez les lignes à commander.', true);
     if (C.some(l => !l.aid)) return toast('Une ligne cochée n\'a pas d\'article : créez-la d\'abord (« Créer les articles cochés »).', true);
+    { const P = C.filter(l => l.how === 'proche'); if (P.length) return toast('Ligne ' + (DV.lines.indexOf(P[0]) + 1) + ' : article « proche » à confirmer (« Oui, c\'est lui ») ou à changer avant de commander.', true); }
     if (!x || !needOn()) return;
     const L2 = C.filter(l => +l.q > 0).map(l => { const ar = byId(D.articles, l.aid) || {}; return {aid: l.aid, desig: ar.nom || l.desig, qte: +l.q, pu: +l.puNet || 0, tva: ar.tva != null ? ar.tva : cfg().tva1, recu: 0}; });
     if (!L2.length) return toast('Quantité à 0 sur les lignes cochées.', true);
-    await wr(async () => { const nn = await besBC(DV.nom, x.dossier, L2, 'Devis fournisseur ' + (DV.num || '')); toast('Ajouté au bon de commande brouillon ' + nn + ' (' + DV.nom + ')'); });
+    await wr(async () => { const nn = await besBC(DV.nom, x.dossier, L2, 'Devis fournisseur ' + (DV.num || '')); { const m = DV.lines.find(l => l.mem && l.aid); if (m) try { await dvLearn(m); } catch (e) {} } toast('Ajouté au bon de commande brouillon ' + nn + ' (' + DV.nom + ')'); });
     const id = DV.xid; DV = null; return besOpen(id, true); }
   if (a === 'dvxprix') { if (!x || !needOn()) return; const L = besL(x), c = (x.cons || []).find(z => z.id === DV.cid); if (!c) return;
-    const rep = {...(c.rep || {})}; let n = 0;
-    (c.li || []).forEach(i => { const l = L[i] && DV.lines.find(z => z.aid && z.aid === L[i].aid); if (!l) return; rep[i] = {pu: +l.puNet || 0, delai: (rep[i] || {}).delai || '', dispo: 'Oui'}; n++; });
+    const rep = {...(c.rep || {})}; let n = 0, nP = 0;
+    (c.li || []).forEach(i => { const l = L[i] && DV.lines.find(z => z.aid && z.aid === L[i].aid); if (!l) return; if (l.how === 'proche') { nP++; return; } rep[i] = {pu: +l.puNet || 0, delai: (rep[i] || {}).delai || '', dispo: 'Oui'}; n++; });
+    if (nP) return toast(nP + ' ligne(s) « proche » à confirmer ou à changer avant de reporter les prix.', true);
     if (!n) return toast('Aucune ligne du devis ne correspond à une ligne du besoin.', true);
     const C = (x.cons || []).map(z => z.id === c.id ? {...z, rep, repLe: new Date().toISOString(), devisRef: DV.ref} : z), nm = DV.nom;
     await wr(async () => { await besUpd(x, L, {cons: C}); toast(n + ' prix reporté(s) dans la réponse de ' + nm + ' (devis gardé en référence)'); });
