@@ -10277,14 +10277,14 @@ const MINI = [];
 const MINIG = () => ({ED, PFX, PF_CUR, SHOWN, OVC, OUVE, CE, RCV, IVT, BML, CHIF, RX, AVF, RTF, DFE, RLB});
 const MINIS = s => { ({ED, PFX, PF_CUR, SHOWN, OVC, OUVE, CE, RCV, IVT, BML, CHIF, RX, AVF, RTF, DFE, RLB} = s); };
 function miniBar() { const b = $('#minibar'); if (!b) return; b.innerHTML = MINI.map(m => `<button type="button" class="btn btn-p btn-sm" style="box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:80vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" data-a="modrest" data-id="${m.id}" title="Rouvrir">↩ ${esc(m.lbl)}</button>`).join(''); }
-function modMin() { if ($('#ov').hidden) return; if (MINI.length >= 3) return toast('Déjà 3 fenêtres réduites : rouvrez-en une d\'abord.', true);
+function modMin() { if ($('#ov').hidden) return; if (DUPR) return closeModal(); if (MINI.length >= 3) return toast('Déjà 3 fenêtres réduites : rouvrez-en une d\'abord.', true);
   const mb = $('#mb'), frag = document.createDocumentFragment(); while (mb.firstChild) frag.appendChild(mb.firstChild); const t = $('#mt').textContent, cl = ED && ED.client && ED.client.nom ? ' · ' + ED.client.nom : '';
   MINI.push({id: uid(), t, lbl: t + cl, frag, wide: $('#mdl').classList.contains('wide'), g: MINIG(), stack: MSTACK.splice(0)});
   $('#ov').hidden = true; ED = null; OVC = null; miniBar(); toast('Fenêtre réduite : cliquez sur la pastille en bas pour y revenir.'); }
 function modRest(id) { if (!$('#ov').hidden) return toast('Fermez ou réduisez d\'abord la fenêtre ouverte.', true); const k = MINI.findIndex(m => m.id === id); if (k < 0) return; const s = MINI.splice(k, 1)[0], mb = $('#mb');
   mb.innerHTML = ''; mb.appendChild(s.frag); $('#mt').textContent = s.t; $('#mdl').classList.toggle('wide', s.wide); MINIS(s.g); MSTACK.push(...s.stack); $('#ov').hidden = false; miniBar(); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="modmin"],[data-a="modrest"]'); if (!b) return; if (b.dataset.a === 'modmin') modMin(); else modRest(b.dataset.id); });
-function closeModal() { if (MSTACK.length) return popModal(); $('#ov').hidden = true; $('#mb').innerHTML = ''; ED = null; }
+function closeModal() { if (DUPR) { const r = DUPR; DUPR = null; setTimeout(() => r(false), 0); } if (MSTACK.length) return popModal(); $('#ov').hidden = true; $('#mb').innerHTML = ''; ED = null; }
 let tt;
 function toast(m, err) { const t = $('#toast'); t.textContent = m; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 3200); }
 function arm(b, label = 'Confirmer ?') {
