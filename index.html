@@ -9343,16 +9343,16 @@ function prRhCard() { if (!modOk(MODULES.find(m => m.id === 'prosp') || {roles: 
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="pxcom"]'); if (!b) return; FILT.prtab = 'com'; go('prosp'); });
 /* ================= Remarque 134 / 135 (14/12) : plan de charge et apprentissage du réel ================= */
 /* --- plan de charge : 6 semaines, capacité = techniciens × 48 h − congés ; engagé = interventions planifiées + reste des chantiers + devis acceptés sans dossier --- */
-const PDCW = 6, pdcSo = () => +cfg().pdcOrange || 70, pdcSr = () => +cfg().pdcRouge || 90;
+const PDCW = 6, PDCL = 26, /* semaines affichées ; semaines où l'on cherche la première date libre */ pdcSo = () => +cfg().pdcOrange || 70, pdcSr = () => +cfg().pdcRouge || 90;
 const pdcMon = d => { const x = new Date(d + 'T12:00:00'), k = (x.getDay() + 6) % 7; return dAdd(d, -k); };
 function dvFin(v) { let d = v.demarrage, n = Math.max(1, +v.duree || 1) - 1; while (n > 0) { d = dAdd(d, 1); if (new Date(d + 'T12:00:00').getDay() !== 0) n--; } return d; }
-function pdcCalc() { const S = cfg(), w0 = pdcMon(ds()), W = [...Array(PDCW)].map((_, i) => ({du: dAdd(w0, 7 * i), au: dAdd(w0, 7 * i + 6), cap: 0, iv: 0, ch: 0, dv: 0})), T = techIdsAll(), last = W[PDCW - 1].au;
+function pdcCalc() { const S = cfg(), w0 = pdcMon(ds()), W = [...Array(PDCL)].map((_, i) => ({du: dAdd(w0, 7 * i), au: dAdd(w0, 7 * i + 6), cap: 0, iv: 0, ch: 0, dv: 0})), T = techIdsAll(), last = W[PDCL - 1].au, fin6 = W[PDCW - 1].au;
   const G = gerantUid(); W.forEach(w => { w.cap = (T.length - (G && T.includes(G) ? 1 : 0)) * 48 + (G && T.includes(G) ? gerantH() : 0); T.forEach(u => demList(u).filter(x => x.type !== 'Avance' && ['Approuvé', 'Accordé'].includes(x.statut) && x.debut <= w.au && x.fin >= w.du).forEach(x => { let j = 0; for (let d = x.debut > w.du ? x.debut : w.du; d <= (x.fin < w.au ? x.fin : w.au); d = dAdd(d, 1)) if (new Date(d + 'T12:00:00').getDay() !== 0) j++; w.cap -= j * 8; })); w.cap = Math.max(0, w.cap); });
   const wk = d => W.find(w => d >= w.du && d <= w.au);
   (D.interventions || []).filter(x => x.date && ['Planifiée', 'En cours', 'Reportée'].includes(x.statut) && x.date >= W[0].du && x.date <= last).forEach(x => { const w = wk(x.date); if (w) w.iv += (+x.duree || 2) * Math.max(1, (x.techIds || []).length); });
   /* (21/12) les techniciens affectés au planning des chantiers comptent comme occupés : 8 h par personne et par jour ouvré (Lun-Sam), une seule fois par personne et par jour */
   const hasTeam = d => W.some(w => { for (let x = w.du; x <= w.au; x = dAdd(x, 1)) if (chActifJour(d, x) && chEquipeJour(d, x).size) return true; return false; });
-  W.forEach(w => { for (let x = w.du; x <= w.au; x = dAdd(x, 1)) { if (new Date(x + 'T12:00:00').getDay() === 0) continue; const S2 = new Set(); chAll().forEach(c => { if (chActifJour(c, x)) chEquipeJour(c, x).forEach(u => S2.add(u)); }); w.ch += S2.size * 8; } });
+  W.forEach(w => { for (let x = w.du; x <= w.au; x = dAdd(x, 1)) { if (new Date(x + 'T12:00:00').getDay() === 0) continue; const S2 = new Set(); chAll().forEach(c => { if ((c.ch.fin || x <= fin6) && chActifJour(c, x)) chEquipeJour(c, x).forEach(u => S2.add(u)); }); w.ch += S2.size * 8; } });
   /* chantiers sans équipe au planning : charge tirée des heures restant à faire (ancien calcul) */
   chAll().filter(d => d.statut !== 'Clôturé' && (d.ch || {}).prevu && +d.ch.prevu.heures > 0 && !hasTeam(d)).forEach(d => { const rest = Math.max(+d.ch.prevu.heures - chCout(d).h, 0.1 * +d.ch.prevu.heures); if (!rest) return; /* (défaut corrigé 21/12) heures dépassées : il reste au moins 10 % des heures prévues tant que le chantier n'est pas clôturé */ const fin = d.ch.fin && d.ch.fin > ds() ? d.ch.fin : dAdd(ds(), 7 * PDCW - 1), deb = d.ch.debut && d.ch.debut > ds() ? d.ch.debut : ds(), nW = W.filter(w => w.au >= deb && w.du <= fin);
     const tot = Math.max(1, Math.ceil((Date.parse(fin) - Date.parse(deb)) / 6048e5)); nW.forEach(w => { w.ch += rest / tot; }); });
@@ -9360,8 +9360,8 @@ function pdcCalc() { const S = cfg(), w0 = pdcMon(ds()), W = [...Array(PDCW)].ma
   const dvh = sumBy(DA.filter(v => !v.demarrage), dvH); W.slice(0, 4).forEach(w => { w.dv = dvh / 4; });
   DA.filter(v => v.demarrage).forEach(v => { const hh = dvH(v); if (!hh) return; const deb = v.demarrage < ds() ? ds() : v.demarrage, fin = dvFin({...v, demarrage: deb}), nW = W.filter(w => w.au >= deb && w.du <= fin); nW.forEach(w => { w.dv += hh / nW.length; }); });
   W.forEach(w => { w.eng = r3(w.iv + w.ch + w.dv); w.pct = w.cap ? Math.round(w.eng / w.cap * 100) : (w.eng ? 999 : 0); });
-  const cap = sumBy(W, w => w.cap), eng = sumBy(W, w => w.eng), pct = cap ? Math.round(eng / cap * 100) : 0, so = pdcSo(), sr = pdcSr(), lvl = pct < so ? 'vert' : pct <= sr ? 'orange' : 'rouge';
-  const libre = W.find(w => w.pct < sr); return {W, cap: r3(cap), eng: r3(eng), pct, lvl, techs: T.length, libre: libre ? libre.du : dAdd(last, 1)}; }
+  const W6 = W.slice(0, PDCW), cap = sumBy(W6, w => w.cap), eng = sumBy(W6, w => w.eng), pct = cap ? Math.round(eng / cap * 100) : 0, so = pdcSo(), sr = pdcSr(), lvl = pct < so ? 'vert' : pct <= sr ? 'orange' : 'rouge';
+  const libre = W.find(w => w.pct < sr); return {W: W6, cap: r3(cap), eng: r3(eng), pct, lvl, techs: T.length, libre: libre ? libre.du : dAdd(last, 1)}; }
 const PDCC = {vert: ['#047857', '#ecfdf5'], orange: ['#c2410c', '#fff7ed'], rouge: ['#b91c1c', '#fef2f2']};
 /* le niveau est enregistré par le bureau dans les réglages : les techniciens (qui ne lisent pas les devis) le lisent de là */
 let PDCSV = 0;
