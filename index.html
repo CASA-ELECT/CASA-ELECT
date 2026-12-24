@@ -9031,6 +9031,7 @@ let XSUBS = new Set(), CRETRY = 0;
 function extraSubs() {
   if (!ctx.db || !ctx.ready) return; const want = [];
   if (ctx.admin || myRoles().some(r => sensOf(r, 'pa'))) want.push(['couts', 'couts']);
+  if (ctx.admin || modLv('chiffrage') >= 1) want.push(['offres', 'offres']); /* (24/12) agenda et charge si les offres sont gagnées */
   if (!ctx.admin) { const adm = [['depenses', 'depenses'], ['facfourn', 'facfourn'], ['reglfourn', 'reglfourn'], ['caisse', 'caisse'], ['avoirsfourn', 'avoirsfourn'], ['clotures', 'clotures'], ['contactsadm', 'contactsadm'], ['retoursfourn', 'retoursfourn'], ['rhformations', 'formations'], ['rhrecrut', 'recrut']];
     const has = c => Object.keys(MODCOLS).some(id => (MODCOLS[id] || []).includes(c) && modLv(id) >= 1); adm.forEach(x => { if (has(x[0])) want.push(x); });
     if (modLv('rh') >= 1 && myRoles().some(r => sensOf(r, 'salaires'))) ['pointages', 'demandes', 'rh'].forEach(c => { if (!XSUBS.has(c)) { XSUBS.add(c); ctx.db.collection(c).onSnapshot(s => { D[c] = {}; s.docs.forEach(d => { D[c][d.id] = d.data(); }); rq(); }, () => {}); } }); }
