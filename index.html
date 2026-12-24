@@ -157,6 +157,7 @@ body.ptlock #sb,body.ptlock .sr,body.ptlock #shade{display:none!important}body.p
 .banner.bad{background:var(--bad-bg);color:var(--bad-fg)}
 .lr{display:grid;gap:.4rem;grid-template-columns:minmax(0,3fr) 4.5rem minmax(0,1.3fr) 4.5rem 2rem;align-items:center;margin-bottom:.4rem}
 .lr .in{padding:.4rem .5rem}
+.jdw{position:relative;display:block;width:100%;min-width:8.6rem}.jdw>.in:first-child{padding-right:2.3rem;width:100%}.jdw>.jdn{position:absolute;right:0;top:0;bottom:0;width:2.3rem;height:100%;min-width:0;padding:0;border:0;background:none;box-shadow:none;color:transparent}.jdn::-webkit-datetime-edit{display:none}.jdn::-webkit-calendar-picker-indicator{margin:auto;width:1.1rem;height:1.1rem;padding:.6rem;cursor:pointer}
 .hxw{min-width:0}.hxw>.in{width:100%}td .hxw{display:inline-block}.hxh{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;font-size:.72rem;color:var(--muted);margin-top:.25rem;min-height:1rem}.hxl .hxh{margin-top:.1rem}.hxb{display:inline-flex;border:1px solid var(--line);border-radius:.45rem;overflow:hidden}.hxb button{border:0;background:none;color:inherit;font:inherit;font-weight:600;padding:.3rem .65rem;cursor:pointer}.hxb button[aria-pressed=true]{background:#2563eb;color:#fff}.hxbar{display:flex;gap:.5rem;align-items:center;font-size:.8rem;margin:.5rem 0}
 @keyframes shk{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}.shake{animation:shk .25s ease 2}
 .ivchip{display:inline-block;font-size:.72rem;padding:.1rem .45rem;border-radius:999px;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa}
@@ -10681,6 +10682,25 @@ function hxScan() { const mb = $('#mb'); if (!mb) return; let n = 0; HXR.forEach
 document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.hxp) { const h = HXL.find(x => x.px === e.target); if (h) hxPush(h); } if (HXL.length) setTimeout(hxAll, 20); });
 document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.hxp) { const h = HXL.find(x => x.px === e.target); if (h) h.el.dispatchEvent(new Event('change', {bubbles: true})); } if (HXL.length) setTimeout(hxAll, 20); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-hxm]'); if (b) { e.preventDefault(); HXM[b.dataset.hxk] = b.dataset.hxm; try { localStorage.setItem('hx_' + b.dataset.hxk, b.dataset.hxm); } catch (x) {} hxAll(); } else if (HXL.length) setTimeout(hxAll, 20); });
+/* (24/12, I6) numéro de version ; à donner en cas de problème */
+{ const e = $('#appv'); if (e) e.textContent = 'Version ' + (window.APPV || '—'); }
+/* ================= I5 (24/12) : dates toujours en jour/mois/année =================
+   Si l'appareil affiche déjà jj/mm/aaaa, rien ne change. Sinon une case « jj/mm/aaaa » remplace l'affichage ; le calendrier reste à droite. */
+const jdOk = () => { try { const p = new Intl.DateTimeFormat(navigator.language).formatToParts(new Date(2026, 0, 31)).filter(x => ['day', 'month', 'year'].includes(x.type)).map(x => x.type).join(); return p === 'day,month,year'; } catch (e) { return false; } };
+const jdIso = t => { const m = String(t || '').trim().match(/^(\d{1,2})[\/.\- ](\d{1,2})[\/.\- ](\d{2}|\d{4})$/) || String(t || '').trim().match(/^(\d{2})(\d{2})(\d{4})$/); if (!m) return ''; const y = m[3].length === 2 ? '20' + m[3] : m[3], o = y + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'), d = new Date(o + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === o ? o : ''; };
+const jdDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+function jdFix(el) { if (el.dataset.jd) return; el.dataset.jd = '1'; const foc = document.activeElement === el, w = document.createElement('span'), t = document.createElement('input'); w.className = 'jdw'; ['width', 'maxWidth', 'minWidth'].forEach(k => { if (el.style[k]) { w.style[k] = el.style[k]; el.style[k] = ''; } });
+  t.type = 'text'; t.inputMode = 'numeric'; t.placeholder = 'jj/mm/aaaa'; t.maxLength = 10; t.className = el.className; t.autocomplete = 'off'; t.disabled = el.disabled; t.readOnly = el.readOnly; t.dataset.jdt = '1'; const lb = el.id && document.querySelector('label[for="' + el.id + '"]'); t.setAttribute('aria-label', (el.getAttribute('aria-label') || (lb && lb.textContent) || 'Date') + ' (jour/mois/année)');
+  el.before(w); w.appendChild(t); w.appendChild(el); el.classList.add('jdn'); el.tabIndex = -1; const show = () => { t.value = fdate(jdDesc.get.call(el)); }; show();
+  Object.defineProperty(el, 'value', {configurable: true, get() { return jdDesc.get.call(el); }, set(v) { jdDesc.set.call(el, v); show(); }});
+  const put = ev => { el.dispatchEvent(new Event(ev, {bubbles: true})); };
+  t.addEventListener('input', e => { e.stopPropagation(); if (!(e.inputType || '').startsWith('delete')) { const d = t.value.replace(/\D/g, ''); if (/^\d{2}$/.test(t.value) || /^\d{2}\/\d{2}$/.test(t.value)) t.value += '/'; else if (/^\d{3,8}$/.test(t.value)) t.value = [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/'); }
+    const o = /\d{4}$/.test(t.value) ? jdIso(t.value) : ''; if (o && o !== el.value) { jdDesc.set.call(el, o); put('input'); t.dataset.ch = '1'; } });
+  t.addEventListener('change', e => { e.stopPropagation(); const v = t.value.trim(), o = jdIso(v); if (v && !o) { toast('Date incorrecte : écrivez jour/mois/année, ex. ' + fdate(ds()) + '.', true); show(); return; } const c = o !== el.value; if (c) { jdDesc.set.call(el, o); put('input'); } show(); if (c || t.dataset.ch) { delete t.dataset.ch; put('change'); } });
+  t.addEventListener('keydown', e => { if (e.key === 'Enter' && jdIso(t.value) && jdIso(t.value) !== el.value) { jdDesc.set.call(el, jdIso(t.value)); put('input'); put('change'); show(); } });
+  ['input', 'change'].forEach(ev => el.addEventListener(ev, e => { if (document.activeElement !== t) show(); })); el.addEventListener('focus', () => t.focus()); if (foc) t.focus(); }
+const jdScan = () => document.querySelectorAll('input[type="date"]:not([data-jd])').forEach(jdFix);
+if (!jdOk()) { jdScan(); new MutationObserver(jdScan).observe(document.body, {childList: true, subtree: true}); }
 })();
 </script>
 
