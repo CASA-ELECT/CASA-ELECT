@@ -42,7 +42,7 @@ delete from public.docs where col in (
   -- stock
   'mouvements', 'sorties', 'inventaires', 'comptages', 'prixhist', 'manquees',
   -- travaux
-  'dossiers', 'interventions', 'journal', 'taches', 'prepas', 'problemes', 'besoins',
+  'dossiers', 'chprix', 'chcout', 'interventions', 'journal', 'taches', 'prepas', 'problemes', 'besoins',
   -- personnel
   'pointages', 'demandes', 'rhformations', 'rhrecrut', 'appareils', 'requests',
   -- divers
