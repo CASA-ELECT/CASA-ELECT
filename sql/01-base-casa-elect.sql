@@ -1,3 +1,10 @@
+-- (25/12) Protection : une version plus récente est déjà installée, ce script ne doit plus être relancé seul.
+do $$ begin
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'doc_par_op') then
+    raise exception 'Script déjà remplacé par le script 10 : ne pas le relancer.';
+  end if;
+end $$;
+
 -- =====================================================================
 --  CASA-ELECT · Script 1 : base de données, comptes et règles d'accès
 --  À coller dans Supabase → SQL Editor → New query → Run.

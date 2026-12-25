@@ -49,6 +49,7 @@
   const ckey = col => 'v2|' + CFG.url + '|' + ((SESSION && SESSION.user && SESSION.user.id) || '-') + '|' + col;
   const SINCE = new Map(), SAVE = new Map(); let NODELTA = false;
   const saveLater = col => { clearTimeout(SAVE.get(col)); SAVE.set(col, setTimeout(() => { const c = COLS.get(col); if (c && c.ready && SINCE.get(col)) IDB.set(ckey(col), {since: SINCE.get(col), rows: Object.fromEntries(c.map)}); }, 1500)); };
+  window.CASA_VIDER = () => IDB.clear();
   setTimeout(() => IDB.purge(), 20000);   /* ancienne copie locale (v1) : peut contenir des trous, retirée */
   const maxTs = (a, b) => (!a ? b : !b ? a : (a > b ? a : b));
   /* après une coupure : on relit seulement ce qui a changé (ou tout, si la base n'a pas le script 4) */

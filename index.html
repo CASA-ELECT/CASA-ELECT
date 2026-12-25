@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612251257";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612251632";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -10,7 +10,7 @@ const may=()=>pend&&ok()&&(urg||hid||Date.now()-act>600000);
 async function chk(){if(busy)return;busy=true;try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.v&&String(j.v)>String(window.APPV)){tv=String(j.v);pend=true;urg=!!j.urgent;}}}catch(e){}busy=false;if(may())go();}
 setInterval(chk,300000);setInterval(()=>{if(may())go();},15000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){hid=true;}else{if(pend&&hid&&ok())go();else chk().then(()=>{hid=false;});}});addEventListener("load",()=>setTimeout(chk,20000));})();</script>
 <script src="lib/supabase.js"></script>
-<script src="sbshim.js?v=202612251310"></script>
+<script src="sbshim.js?v=202612251700"></script>
 </head><body>
 <title>CASA-ELECT</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2958,6 +2958,7 @@ async function blOnRecu(p, lignes) {
   const cl = ppClient(p), iv = p.kind === 'interv' ? byId(D.interventions || [], p.ivId) : null, now = new Date().toISOString();
   if (iv && iv.blMat) { const s = await ctx.db.doc('livraisons/' + iv.blMat.id).get(), x = s.exists ? s.data() : null;
     if (x && x.statut === BLMAT) { const nl = (x.lignes || []).map(l => ({...l})); R.forEach(r => { const o = nl.find(l => l.aid === r.aid); if (o) o.qte = r3(o.qte + r.qte); else nl.push(r); }); await ctx.db.doc('livraisons/' + iv.blMat.id).update({lignes: nl, totals: calc(nl, 'DV'), modifs: [...(x.modifs || []), {at: now, by: ctx.uid || '', motif: 'Matériel complémentaire reçu (' + ppCtxLabel(p) + ')'}]}); return {id: iv.blMat.id, numero: x.numero, date: x.date, client: x.client, lignes: nl.map(({id, aid, ref, desig, qte}) => ({id, aid, ref, desig, qte}))}; } }
+  if (iv) await ctx.db.doc('interventions/' + iv.id).update({blMatLe: now}); /* même contrôle avant de créer */
   const r = await withLock(async () => { const a = await alloc('bl', ['BL'], 'BL', 'livraisons'); const doc = {type: 'BL', numero: a.numero, seq: a.seq, annee: a.y, date: ds(), client: cl, lignes: R, totals: calc(R, 'DV'), statut: p.kind === 'chantier' ? BLCH : BLMAT, by: ctx.uid || '', at: now, dossier: p.dossier || '', interventionId: p.ivId || '', prepaId: p.id, chauffeur: nameOf(p.by) || '', depart: R.map(l => ({aid: l.aid, qte: l.qte})), note: 'Matériel remis au technicien · ' + ppCtxLabel(p)}; await ctx.db.doc('livraisons/' + a.id).set(doc); await a.cref.set({last: a.seq}); return {id: a.id, numero: a.numero, date: doc.date, client: cl, lignes: R.map(({id, aid, ref, desig, qte}) => ({id, aid, ref, desig, qte}))}; });
   if (iv) await ctx.db.doc('interventions/' + iv.id).update({blMat: {id: r.id, numero: r.numero}});
   return r;
@@ -3884,9 +3885,10 @@ async function ivFicheSave(valid) {
 const canBL = () => ctx.admin || myRoles().some(r => ['commercial', 'comptoir'].includes(r));
 let IVBLRUN = false;
 async function ivBlAuto(onlyId) {
-  if (IVBLRUN || (!canBL() && !onlyId) || OFF || !ctx.ready) return; const L = (D.interventions || []).filter(i => (!onlyId || i.id === onlyId) && i.facturation && i.facturation.statut === 'à créer'); if (!L.length) return; IVBLRUN = true;
+  if (IVBLRUN || !canBL() || OFF || !ctx.ready) return; const L = (D.interventions || []).filter(i => (!onlyId || i.id === onlyId) && i.facturation && i.facturation.statut === 'à créer'); if (!L.length) return; IVBLRUN = true;
   try { for (const i of L) {
     const cur = (await ctx.db.doc('interventions/' + i.id).get()).data() || {}; if (!cur.facturation || cur.facturation.statut !== 'à créer') continue;
+    await ctx.db.doc('interventions/' + i.id).update({facturation: {...cur.facturation, prisLe: new Date().toISOString()}}); /* d'abord vérifier le droit d'écrire sur l'intervention : sans lui, le BL serait recréé en boucle */
     const c = (D.clients || []).find(x => normS(x.nom || '') === normS(i.client || '')), client = {nom: i.client || '', ...(c ? {mf: c.mf || '', adresse: c.adresse || '', id: c.id} : {})};
     if (!client.nom) { await ctx.db.doc('interventions/' + i.id).update({facturation: {...cur.facturation, statut: 'client manquant'}}); continue; }
     const lignes = cur.facturation.lignes.map(({stockOut, ...l}) => l);
@@ -6154,9 +6156,9 @@ function tplBarHtml(k) {
   const L = tplsOf(k);
   return `<div class="card" id="tplbar" style="padding:.6rem .75rem;margin-bottom:.75rem"><div class="flex flex-wrap gap-2 items-end">
     <div style="flex:1;min-width:200px"><label class="lb" for="tpl-sel">Créer depuis un modèle</label><select id="tpl-sel" class="in" data-tplk="${k}"><option value="">${L.length ? '— Choisir un modèle —' : 'Aucun modèle pour l\'instant'}</option>${(() => { const o = m => `<option value="${m.id}">${esc(m.nom)}${m.recurrent ? ' (charge fixe)' : ''}</option>`, C = [...new Set(L.map(m => m.cat || ''))]; return C.length > 1 || C[0] ? C.sort((a, b) => { const O = ['Électricité', 'Sécurité électronique', 'Domotique', 'Motorisation', 'Réseau informatique', 'Général'], i = x => !x ? 99 : O.includes(x) ? O.indexOf(x) : 50; return i(a) - i(b); }).map(c => `<optgroup label="${esc(c || 'Mes modèles')}">${L.filter(m => (m.cat || '') === c).map(o).join('')}</optgroup>`).join('') : L.map(o).join(''); })()}</select></div></div>
-    <details style="margin-top:.4rem"><summary class="text-sm" style="cursor:pointer">Enregistrer ce formulaire comme modèle</summary><div class="flex flex-wrap gap-2 items-end" style="margin-top:.4rem"><div style="flex:1;min-width:180px"><label class="lb" for="tpl-nom">Nom du modèle</label><input id="tpl-nom" class="in" placeholder="Ex. Loyer dépôt"></div>
+    ${!can('admin', 'commercial') ? '</div>' : `<details style="margin-top:.4rem"><summary class="text-sm" style="cursor:pointer">Enregistrer ce formulaire comme modèle</summary><div class="flex flex-wrap gap-2 items-end" style="margin-top:.4rem"><div style="flex:1;min-width:180px"><label class="lb" for="tpl-nom">Nom du modèle</label><input id="tpl-nom" class="in" placeholder="Ex. Loyer dépôt"></div>
     ${k === 'depense' ? `<label class="chk"><input type="checkbox" id="tpl-rec">Charge fixe : créer automatiquement chaque mois</label><div><label class="lb" for="tpl-jour">Jour du mois</label><input id="tpl-jour" class="in" type="number" min="1" max="28" value="1" style="width:5rem"></div>` : ''}
-    <button type="button" class="btn btn-o btn-sm" data-a="tplsave" data-k="${k}">Enregistrer le modèle</button></div></details></div>`;
+    <button type="button" class="btn btn-o btn-sm" data-a="tplsave" data-k="${k}">Enregistrer le modèle</button></div></details></div>`}`;
 }
 function tplInject(k) { if (!TPLK[k] || k === 'commande') return; const f = document.querySelector('form[data-pf="' + k + '"]'); if (f && !document.getElementById('tplbar')) f.insertAdjacentHTML('beforebegin', tplBarHtml(k)); }
 function tplInjectCmd() { if (CE && CE.id) return; const m = document.querySelector('[data-ce="partie"]'); const box = m && m.closest('.cols2'); if (box && !document.getElementById('tplbar')) box.insertAdjacentHTML('beforebegin', tplBarHtml('commande')); }
@@ -8974,7 +8976,7 @@ const MODCOLS = {chiffrage: ['offres'], stats: ['factures', 'tickets', 'avoirs',
   io: ['articles', 'clients', 'fournisseurs', 'dossiers'], prospects: ['prospects'], suivi: ['devis'], commandes: ['commandes', 'fournisseurs'], retours: ['problemes', 'besoins'], interv: ['interventions'], planning: ['interventions'], taches: ['taches'],
   effets: ['paiements'], recouv: ['paiements', 'factures'], fournisseurs: ['fournisseurs'], receptions: ['receptions', 'commandes', 'articles'], retfourn: ['retoursfourn', 'avoirsfourn'], reappro: ['commandes'],
   facfourn: ['facfourn', 'reglfourn', 'avoirsfourn'], echfourn: ['facfourn', 'reglfourn'], retenues: ['reglfourn', 'depenses'], depenses: ['depenses'], caisse: ['caisse', 'clotures'], banques: ['caisse'], sorties: ['sorties', 'articles'],
-  mouvements: [], analyse: [], rechart: [], etatstock: [], rentab: [], monrh: [], rh: ['rh', 'pointages', 'demandes', 'rhformations', 'rhrecrut'], familles: ['articles'], services: ['services', 'modeles', 'ouvrages'], modeles: ['modeles', 'depenses'], contactsadm: ['contactsadm'], propositions: [], besoins: ['besoins'], prosp: ['prosterrain'], appr: [], decide: ['rolelog'], vehicules: ['vehicules'], monveh: ['vehicules']};
+  mouvements: [], analyse: [], rechart: [], etatstock: [], rentab: [], monrh: [], rh: ['rh', 'pointages', 'demandes', 'rhformations', 'rhrecrut'], familles: ['articles'], services: ['services', 'modeles', 'ouvrages'], modeles: ['modeles'], contactsadm: ['contactsadm'], propositions: [], besoins: ['besoins'], prosp: ['prosterrain'], appr: [], decide: ['rolelog'], vehicules: ['vehicules'], monveh: ['vehicules']};
 const CORE_READ = ['articles', 'clients', 'dossiers', 'services', 'regroupements', 'modeles', 'interventions', 'personnel', 'fournisseurs', 'installateurs', 'points'];
 const SENS = [['pa', 'Prix d\'achat et marges'], ['caisse', 'Caisse et banques'], ['salaires', 'Salaires et fiches RH']];
 const droitsCfg = () => (D.settings && D.settings.droits) || null;
@@ -8988,6 +8990,8 @@ function droitsDb(lv, sens) {
   const out = {}; DROLES.forEach(r => { const o = {}, set = (c, n) => { o[c] = Math.max(o[c] || 0, n); };
     MODULES.forEach(m => { if (MOD_FIXE.includes(m.id)) return; const n = lv[r] && lv[r][m.id] != null ? +lv[r][m.id] : lvDef(r, m); (MODCOLS[m.id] || []).forEach(c => set(c, n)); });
     Object.values(MODCOLS).flat().forEach(c => { if (!(c in o)) o[c] = 0; }); CORE_READ.forEach(c => set(c, 1));
+    /* (25/12, défaut 209) gestes faits hors de leur menu : « Mon agenda » coche les tâches confiées ; le magasin et le bureau créent le BL d'une fiche ou d'une remise et le notent sur l'intervention */
+    set('taches', 2); if (MODULES.some(m => ['prepas', 'livraisons'].includes(m.id) && (lv[r] && lv[r][m.id] != null ? +lv[r][m.id] : lvDef(r, m)) >= 2)) { set('interventions', 2); set('dossiers', 2); /* retour de chantier reçu au magasin */ }
     const sv = k => sens[r] && sens[r][k] != null ? !!sens[r][k] : (k === 'pa' ? r === 'commercial' : false); /* (12/12) mêmes valeurs par défaut que l'écran : le technico-commercial voit les prix d'achat tant que rien n'est enregistré */
     if (!sv('caisse')) { o.caisse = Math.min(o.caisse || 0, 0); o.clotures = Math.min(o.clotures || 0, 0); }
     if (!sv('salaires')) ['rh'].forEach(c => { o[c] = 0; });
@@ -9029,18 +9033,19 @@ async function dbcRun() { const sb = window.CASA_SB; if (!sb || !ctx.admin || DB
     DBC = {L, le: Date.now(), pa: DROLES.filter(r => (have[r + '|couts'] || 0) >= 1).map(r => ROLES[r] + ((have[r + '|couts'] || 0) >= 2 ? ' (voir et modifier)' : ' (voir)'))}; } catch (e) { DBC = {err: (e && e.message) || String(e), L: [], le: Date.now()}; } finally { DBCON = false; } if (cur === 'droits') render(true); }
 function dbcCard() { if (!window.CASA_SB || !ctx.admin) return ''; if (!DBC || Date.now() - DBC.le > 6e4) setTimeout(dbcRun, 0); if (!DBC) return '<section class="card p-4" style="margin-bottom:1rem"><b>Contrôle de la base</b> : lecture…</section>';
   const fix = DBC.L.some(x => x.t !== 'info'); return `<section class="card p-4" style="margin-bottom:1rem;border-left:4px solid ${DBC.err || DBC.L.length ? '#f97316' : '#059669'}"><b>Contrôle de la base</b>${DBC.err ? `<p class="text-sm" style="margin:.3rem 0 0">Lecture impossible : ${esc(DBC.err)}</p>` : DBC.L.length ? `<ul class="text-sm" style="margin:.3rem 0 0 1.1rem">${DBC.L.map(x => '<li>' + esc(x.m) + '</li>').join('')}</ul>` : '<p class="text-sm" style="margin:.3rem 0 0">✅ Les droits et les profils de la base sont les mêmes que sur cet écran.</p>'}${DBC.pa ? `<p class="text-sm" style="margin:.3rem 0 0">Prix d'achat autorisés dans la base pour : <b>${esc(DBC.pa.join(', ') || 'personne')}</b>.</p>` : ''}${DBCM ? `<p class="text-sm" style="margin:.3rem 0 0"><b>${esc(DBCM)}</b></p>` : ''}${fix ? '<div style="margin-top:.6rem">' + btn('dbcfix', 'Réparer la base', 'btn-p', '', 'check') + '</div>' : ''}</section>`; }
-async function dbcFix() { const c = droitsCfg() || {}, P = (DBC ? DBC.L : []).filter(x => x.t === 'profil'); if ((DBC.L || []).some(x => x.t === 'droits')) await ctx.db.doc('settings/droitsdb').set({roles: droitsDb(c.lv || {}, c.sens || {}), le: new Date().toISOString()});
+async function dbcFix() { const c = droitsCfg() || {}, P = (DBC ? DBC.L : []).filter(x => x.t === 'profil'); if ((DBC.L || []).some(x => x.t === 'droits')) await ctx.db.doc('settings/droitsdb').set({roles: droitsDb(c.lv || {}, c.sens || {}), le: new Date().toISOString()}).then(() => ctx.db.doc('settings/company').update({droits: {...c, lv: c.lv || {}, sens: c.sens || {}, maj: new Date().toISOString(), v: DRV}}));
   for (const x of P) { const s = D.staff[x.u]; if (s) await ctx.db.doc('staff/' + x.u).set({...s}); } DBCM = ''; await dbcRun(); DBCM = DBC && !DBC.err && !DBC.L.some(x => x.t !== 'info') ? 'Réparé. Les employés concernés ferment et rouvrent l\'application.' : 'La base n\'a pas accepté la réparation : envoyez cette page à Claude.'; render(true); toast(DBCM); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="dbcfix"]'); if (b && needOn()) { b.disabled = true; wr(dbcFix); } });
-const DRV = 92; /* à augmenter quand MODCOLS change : les droits enregistrés sont republiés dans la base à l'ouverture par l'administrateur */
+const DRV = 93; /* à augmenter quand MODCOLS change : les droits enregistrés sont republiés dans la base à l'ouverture par l'administrateur */
 let DRVOK = false; setInterval(() => { try { if (DRVOK || !ctx.ready || OFF || !ctx.admin || !ctx.db || !D.settings) return; DRVOK = true; const c = droitsCfg() || {}; if (c.v === DRV) return;
-  const lv = c.lv || {}, sens = c.sens || {}; ctx.db.doc('settings/droitsdb').set({roles: droitsDb(lv, sens), le: new Date().toISOString()}).then(() => ctx.db.doc('settings/company').update({droits: {...c, lv, sens, v: DRV}})).catch(() => {}); } catch (e) {} }, 5000);
+  const lv = c.lv || {}, sens = c.sens || {}; ctx.db.doc('settings/droitsdb').set({roles: droitsDb(lv, sens), le: new Date().toISOString()}).then(() => ctx.db.doc('settings/company').update({droits: {...c, lv, sens, maj: new Date().toISOString(), v: DRV}})).then(() => { DBC = null; if (cur === 'droits') render(true); }).catch(() => {}); } catch (e) {} }, 5000);
 async function droitsSave(reset) {
   const lv = {}, sens = {};
   if (!reset) { const M = MODULES.filter(m => !MOD_FIXE.includes(m.id) && m.id !== 'droits'); DROLES.forEach(r => { lv[r] = {}; M.forEach(m => { lv[r][m.id] = lvOf(r, m, true); }); sens[r] = {}; SENS.forEach(([k]) => { sens[r][k] = sensOf(r, k, true); }); }); }
   else DROLES.forEach(r => { sens[r] = {pa: r === 'commercial', caisse: false, salaires: false}; });
-  await ctx.db.doc('settings/company').update({droits: {lv, sens, le: ds(), v: DRV}});
+  /* la base d'abord : si elle refuse, l'écran ne dit pas « enregistré » */
   await ctx.db.doc('settings/droitsdb').set({roles: droitsDb(lv, sens), le: new Date().toISOString()});
+  await ctx.db.doc('settings/company').update({droits: {lv, sens, le: ds(), maj: new Date().toISOString(), v: DRV}});
   DRD = null; DBC = null; DBCM = ''; toast(reset ? 'Droits par défaut rétablis' : 'Droits enregistrés et appliqués dans la base');
 }
 document.addEventListener('change', e => { const t = e.target; if (!t.dataset) return; if (t.dataset.dr || t.dataset.ds) { DRD = DRD || {lv: {}, sens: {}}; if (t.dataset.dr) (DRD.lv[t.dataset.dr] = DRD.lv[t.dataset.dr] || {})[t.dataset.m] = +t.value; else (DRD.sens[t.dataset.ds] = DRD.sens[t.dataset.ds] || {})[t.dataset.k] = t.checked; } });
@@ -9077,6 +9082,10 @@ function extraSubs() {
   coutsCheck();
 }
 /* (25/12) Prix d'achat d'un profil autorisé : l'application compare avec la base et relit tout s'il en manque ; sinon elle dit pourquoi */
+/* (25/12, défaut 209) droits changés : l'appareil de l'employé efface sa copie des données et relit seulement ce qu'il a le droit de voir */
+let DRCHK = 0; setInterval(async () => { try { if (ctx.admin || ctx.realAdmin || OFF || !ctx.ready || !ctx.uid || !window.CASA_VIDER || !D.settings) return; const m = (droitsCfg() || {}).maj; if (!m) return; const k = 'casa_droits_' + ctx.uid; if (LS.get(k, '') === m) return;
+  if ($('#ov') && !$('#ov').hidden) return; if (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return; if (DIRTY || BUSY || SYNCING || (typeof MINI !== 'undefined' && MINI.length) || (CART.lignes || []).length || document.querySelector('#view form, #view textarea')) return; if (DRCHK) return; DRCHK = 1;
+  LS.set(k, m); if (LS.get(k, '') !== m) return; await window.CASA_VIDER(); location.reload(); } catch (e) {} }, 7000);
 let COUTST = '', CCKT = 0, CCKON = false, RSIG = null;
 async function coutsCheck() {
   const sb = window.CASA_SB; if (ctx.admin || !sb || OFF || CCKON || !D.settings || !myRoles().length) return;

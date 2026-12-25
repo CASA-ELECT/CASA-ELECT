@@ -1,3 +1,10 @@
+-- (25/12) Protection : une version plus récente est déjà installée, ce script ne doit plus être relancé seul.
+do $$ begin
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'doc_par_op') then
+    raise exception 'Script déjà remplacé par le script 10 : ne pas le relancer.';
+  end if;
+end $$;
+
 -- =====================================================================
 --  CASA-ELECT · Script 3 : rôles & droits réels, plusieurs profils,
 --  factures verrouillées, stock calculé dans la base, prix d'achat à part
@@ -56,7 +63,7 @@ language plpgsql security definer set search_path = public as $$
 declare r text; c text; v jsonb;
 begin
   if new.col = 'settings' and new.id = 'droitsdb' then
-    delete from public.droits;
+    delete from public.droits where role is not null;
     for r, v in select key, value from jsonb_each(coalesce(new.data->'roles', '{}'::jsonb)) loop
       insert into public.droits (role, col, niveau)
         select r, key, least(3, greatest(0, (value)::text::int)) from jsonb_each(v)
