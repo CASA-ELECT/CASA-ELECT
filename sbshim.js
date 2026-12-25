@@ -24,29 +24,46 @@
   }); }); };
   function apply(col, id, data) { /* data undefined = supprimé */
     const c = COLS.get(col);
-    if (c) { if (!c.ready) c.pending.push([id, data]); else { if (data === undefined) c.map.delete(id); else c.map.set(id, data); notify(col); } }
+    if (c) { if (c.buf) c.buf.push([id, data]); if (!c.ready) c.pending.push([id, data]); else { if (data === undefined) c.map.delete(id); else c.map.set(id, data); notify(col); } }
     const k = col + '/' + id, d = DOCS.get(k);
     if (d) { d.data = data; if (d.ready) notify(k); }
   }
   let channel = null;
+  /* (25/12, audit) LIVE = tout ce qui a changé pendant une veille ou une coupure a été relu. Avant cela, un changement reçu en direct
+     ne fait plus avancer la date « à jour jusqu'à » : sinon les changements manqués n'étaient jamais relus. */
+  let LIVE = false;
   function startRealtime() {
     if (channel) return;
     channel = sb.channel('casa-docs').on('postgres_changes', {event: '*', schema: 'public', table: 'docs'}, p => {
       if (p.eventType === 'DELETE') { const o = p.old || {}; if (o.col != null) { apply(o.col, o.id, undefined); saveLater(o.col); } }
-      else { const n = p.new || {}; apply(n.col, n.id, n.data); if (n.modifie_le && SINCE.has(n.col)) SINCE.set(n.col, maxTs(SINCE.get(n.col), n.modifie_le)); saveLater(n.col); }
-    }).subscribe(st => { if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { channel = null; setTimeout(startRealtime, 5000); } if (st === 'SUBSCRIBED') resync(); });
+      else { const n = p.new || {}; apply(n.col, n.id, n.data); if (LIVE && n.modifie_le && SINCE.has(n.col)) SINCE.set(n.col, maxTs(SINCE.get(n.col), n.modifie_le)); saveLater(n.col); }
+    }).subscribe(st => { if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { LIVE = false; channel = null; setTimeout(startRealtime, 5000); } if (st === 'CLOSED') LIVE = false; if (st === 'SUBSCRIBED') resync(); });
   }
   /* Copie locale sur l'appareil (IndexedDB) + chargement des seules modifications (remarque 25) */
   const IDB = (() => { let dbp = null; const open = () => dbp || (dbp = new Promise((res, rej) => { try { const r = indexedDB.open('casa-elect-cache', 1); r.onupgradeneeded = () => r.result.createObjectStore('c'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }));
     const tx = async (m, f) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('c', m), st = t.objectStore('c'), q = f(st); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
-    return {get: k => tx('readonly', st => st.get(k)).catch(() => null), set: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => null), clear: () => tx('readwrite', st => st.clear()).catch(() => null)}; })();
-  const ckey = col => 'v1|' + CFG.url + '|' + ((SESSION && SESSION.user && SESSION.user.id) || '-') + '|' + col;
+    return {get: k => tx('readonly', st => st.get(k)).catch(() => null), set: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => null), clear: () => tx('readwrite', st => st.clear()).catch(() => null), purge: () => tx('readwrite', st => st.delete(IDBKeyRange.bound('v1|', 'v1|\uffff'))).catch(() => null)}; })();
+  const ckey = col => 'v2|' + CFG.url + '|' + ((SESSION && SESSION.user && SESSION.user.id) || '-') + '|' + col;
   const SINCE = new Map(), SAVE = new Map(); let NODELTA = false;
   const saveLater = col => { clearTimeout(SAVE.get(col)); SAVE.set(col, setTimeout(() => { const c = COLS.get(col); if (c && c.ready && SINCE.get(col)) IDB.set(ckey(col), {since: SINCE.get(col), rows: Object.fromEntries(c.map)}); }, 1500)); };
+  setTimeout(() => IDB.purge(), 20000);   /* ancienne copie locale (v1) : peut contenir des trous, retirée */
   const maxTs = (a, b) => (!a ? b : !b ? a : (a > b ? a : b));
   /* après une coupure : on relit seulement ce qui a changé (ou tout, si la base n'a pas le script 4) */
-  let resyncOn = false;
-  async function resync() { if (resyncOn) return; resyncOn = true; try { for (const [col, c] of COLS) if (c.ready) await loadCol(col, c, true); for (const [k, d] of DOCS) if (d.ready) await loadDoc(k, d, true); } finally { resyncOn = false; } }
+  let resyncOn = false, resyncAgain = false, resyncT = null;
+  async function resync() {
+    LIVE = false; if (resyncOn) { resyncAgain = true; return; } resyncOn = true; clearTimeout(resyncT); let ok = true;
+    try {
+      do { resyncAgain = false;
+        for (const [col, c] of [...COLS]) { if (c.loading) { try { await c.loading; } catch (e) {} } if (c.ready && COLS.get(col) === c) await loadCol(col, c, true); }
+        for (const [k, d] of [...DOCS]) if (d.ready) await loadDoc(k, d, true);
+      } while (resyncAgain);
+    } catch (e) { ok = false; } finally { resyncOn = false; }
+    if (ok) LIVE = true; else resyncT = setTimeout(resync, 15000);   /* pas de réseau : nouvel essai */
+  }
+  /* retour sur l'application après plus de 2 minutes, ou retour d'Internet : on relit ce qui a changé, même si la connexion en direct n'a rien signalé */
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 120000 && channel) { hiddenAt = 0; resync(); } });
+  window.addEventListener('online', () => { if (channel) resync(); });
   async function fullCol(col) {
     const map = new Map(); let ts = null;
     /* audit 05/12 : pages lues « après le dernier identifiant » (et non par décalage), sinon chaque page relit toutes les précédentes :
@@ -77,9 +94,12 @@
     let since = SINCE.get(col), map = refresh ? new Map(c.map) : null, fromCache = false;
     if (!refresh && !NODELTA) { const k = await IDB.get(ckey(col)); if (k && k.since && (new Date(k.since).getTime() < 864e5 || (Date.now() - new Date(k.since).getTime()) < 150 * 864e5)) { map = new Map(Object.entries(k.rows || {})); since = k.since; fromCache = true;
       c.map = map; c.pending.forEach(([id, d]) => { if (d === undefined) map.delete(id); else map.set(id, d); }); c.pending = []; c.ready = true; notify(col); } }   /* ouverture immédiate depuis la copie locale */
-    let ts = null;
-    if (since && map && !NODELTA) ts = await deltaCol(col, map, since);
-    if (!ts) { const f = await fullCol(col); map = f.map; ts = f.ts; }
+    let ts = null; c.buf = [];   /* changements reçus pendant la lecture : remis à la fin, rien ne se perd */
+    try {
+      if (since && map && !NODELTA) { map = new Map(map); ts = await deltaCol(col, map, since); }
+      if (!ts) { const f = await fullCol(col); map = f.map; ts = f.ts; }
+    } catch (e) { c.buf = null; throw e; }
+    c.buf.forEach(([id, d]) => { if (d === undefined) map.delete(id); else map.set(id, d); }); c.buf = null;
     SINCE.set(col, ts);
     if (refresh || fromCache) { c.map = map; notify(col); saveLater(col); return; }
     c.map = map; c.pending.forEach(([id, d]) => { if (d === undefined) map.delete(id); else map.set(id, d); }); c.pending = []; c.ready = true; notify(col); saveLater(col);
@@ -107,7 +127,7 @@
       onSnapshot(next, onErr) {
         startRealtime();
         let c = COLS.get(col); const sub = {next, err: onErr};
-        if (!c) { c = {map: new Map(), ready: false, pending: [], subs: new Set()}; COLS.set(col, c); c.subs.add(sub); loadCol(col, c).catch(e => { COLS.delete(col); c.subs.forEach(s => s.err && s.err(e)); }); }
+        if (!c) { c = {map: new Map(), ready: false, pending: [], subs: new Set()}; COLS.set(col, c); c.subs.add(sub); c.loading = loadCol(col, c); c.loading.then(() => { c.loading = null; }, () => { c.loading = null; }); c.loading.catch(e => { COLS.delete(col); c.subs.forEach(s => s.err && s.err(e)); }); }
         else { c.subs.add(sub); if (c.ready) queueMicrotask(() => next(snapCol(c))); }
         return () => c.subs.delete(sub);
       }

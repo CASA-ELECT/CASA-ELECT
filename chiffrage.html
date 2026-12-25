@@ -22,7 +22,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 </style>
 <script src="lib/supabase.js"></script>
 <script src="mots-fr.js?v=1"></script>
-<script src="sbshim.js?v=202612211600"></script>
+<script src="sbshim.js?v=202612250915"></script>
 <script>
 /* ---------- module Chiffrage des offres dans l'application (remarque 175) : données de la base ---------- */
 window.CASA = {ok: false, me: '', meId: '', admin: false, arts: [], artById: {}, artByRef: {}, fourn: [], offres: [], db: null, err: ''};
@@ -1550,6 +1550,28 @@ document.addEventListener('click', async e => { const b = e.target.closest('[dat
 
 /* ---------- module dans l'application : offres enregistrées dans la base ---------- */
 window.__dbg = () => ({OFFID, S, HT: (() => { try { return cxAll().HT; } catch (e) { return String(e); } })()});
+/* (25/12, audit) même offre ouverte dans deux onglets ou par deux personnes : on réunit les changements des deux côtés au lieu d'écraser.
+   base = dernière version commune ; ce que je n'ai pas changé suit l'autre ; si les deux ont changé la même case, la mienne reste. */
+const TABID = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+/* la base range les champs dans un autre ordre : comparaison sans tenir compte de l'ordre, ni du nom de l'utilisateur */
+const canon = x => JSON.stringify(x, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(q => [q, v[q]])) : v);
+const jeq = (a, b) => a === b || canon(a) === canon(b);
+const memeS = (S1, js) => { let o = null; try { o = JSON.parse(js); } catch (e) { return false; } return canon({...S1, user: ''}) === canon({...o, user: ''}); };
+function fusion(b, m, t) { if (jeq(m, b)) return t; if (jeq(t, b) || jeq(m, t)) return m; const ob = x => x && typeof x === 'object' && !Array.isArray(x);
+  if (ob(m) && ob(t)) { const B = ob(b) ? b : {}, o = {}; [...new Set([...Object.keys(m), ...Object.keys(t)])].forEach(k => { const v = fusion(B[k], m[k], t[k]); if (v !== undefined) o[k] = v; }); return o; }
+  if (Array.isArray(m) && Array.isArray(t)) { const B = Array.isArray(b) ? b : [], id = x => !ob(x) ? null : x.id || x.k || (x.raw !== undefined && x.mode ? 'L' + (x.n || '') + '|' + (x.raw || x.clean || '') : x.rel ? x.h : x.t ? x.t + '|' + (x.m || '') : null), all = [...m, ...t, ...B], uniq = L => new Set(L.map(id)).size === L.length;
+    if (all.length && all.every(id) && uniq(m) && uniq(t) && uniq(B)) { const g = (L, i) => L.find(x => id(x) === i), out = []; m.forEach(x => { const i = id(x), y = g(t, i), z = g(B, i); if (y === undefined && z !== undefined && jeq(x, z)) return; out.push(y === undefined ? x : fusion(z, x, y)); }); t.forEach(y => { const i = id(y); if (!g(m, i) && !(g(B, i) !== undefined && jeq(y, g(B, i)))) out.push(y); }); return out; }
+    if (m.length === t.length && B.length === m.length) return m.map((x, i) => fusion(B[i], x, t[i])); }
+  return m; }
+let REMOTE = null;
+/* chaque enregistrement a un n° et dit de quelle version il part : deux enregistrements à la même seconde sont quand même réunis */
+let CURV = '', VN = 0; const HV = new Map(); const noteV = (v, js) => { CURV = v; HV.delete(v); HV.set(v, js); while (HV.size > 12) HV.delete(HV.keys().next().value); }; const vidOf = o => o.vid || 'm' + (o.maj || '');
+const occupe = () => !!document.querySelector('.dlg') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+/* renvoie false si une fenêtre est ouverte : on attend qu'elle soit fermée */
+function absorbe(force) { if (!REMOTE) return true; if (document.querySelector('.dlg') && !force) return false; const R = REMOTE; REMOTE = null; const th = JSON.parse(JSON.stringify(R.S)), me = JSON.parse(JSON.stringify(docOf().S)); let base = null; try { base = JSON.parse(HV.get(R.pvid) || LASTW); } catch (e) {}
+  const F = fusion(base, me, th), h = S.hoff; S = F; S.hoff = h || []; S.user = CASA.me; LASTW = JSON.stringify(R.S); noteV(vidOf(R), LASTW); if (RES && RES.clear) RES.clear(); appCof(); const autre = !memeS(docOf().S, LASTW); DIRTY = autre; if (autre) { clearTimeout(SAVET); SAVET = setTimeout(writeNow, 1500); }
+  toast2('Changements repris ' + (R.byId === CASA.meId ? 'de votre autre onglet' : 'de ' + (R.by || 'un collègue')) + (autre ? ', les vôtres sont gardés' : '')); if (occupe()) RETARD = true; else render(); return true; }
+let RETARD = false; document.addEventListener('focusout', () => setTimeout(() => { if (RETARD && !occupe()) { RETARD = false; render(); } }, 250));
 var OFFID = null, APPOK = false, SAVET = null, LASTW = '', DIRTY = false, OFFS = [];
 function APPMSG() { return CASA.err ? `<div class="card"><h3>Base de données indisponible</h3><p>${esc(CASA.err)}</p><p class="sm mute">Vérifiez la connexion internet, puis rechargez la page.</p></div>` : `<div class="card"><p>Chargement de vos articles, fournisseurs et offres…</p></div>`; }
 function newOffId() { return 'of' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -1566,14 +1588,16 @@ function packApp() { try { const X = cxAll(), byL = new Map(X.R.map(r => [r.l, r
   let M = []; try { M = offerMat().map(x => ({code: x.a.code || '', desig: x.a.nom, unite: x.bl > 1 ? 'barre ' + x.bl + ' m' : '', q: r3(x.q), pu: r3(x.pu || 0), f: x.f || '', fnom: x.f ? fN(x.f) : '', aid: x.a.aid || ''})); } catch (e) {}
   return {fi: {numero: S.dos.num || '', acheteur: S.dos.acheteur || '', objet: S.dos.objet || '', lieu: S.dos.lieu || '', limite: isoD(S.dos.depot), estime: null}, L, lots, materiel: M, taches: lots.map(o => ({poste: o.code, tache: o.nom, h: o.h, j1: 0, j2: o.duree, equipe: ''})),
     T: {revient: r3(X.PR), coutDirect: r3(X.CD), fg: r3(X.FC), mat: r3(X.MAT), mo: r3(X.MO), heures: r3(X.H || 0), jours: +S.dos.delai || 0, ht: r3(X.HT), ttc: r3(X.TTC)}, frais: fcCalc(CF()).L.filter(x => x[2] > 0).map(x => ({poste: x[1], unite: '', q: 1, pu: r3(x[2]), total: r3(x[2])}))}; } catch (e) { console.error(e); return null; } }
-function docOf() { const st = {...S}; delete st.hoff; const R = S.dos.res || {}, prev = OFFS.find(x => x.id === OFFID) || {}; return {devisId: prev.devisId || '', devisNum: prev.devisNum || '', app: packApp(), nom: offName(), acheteur: S.dos.acheteur || '', objet: S.dos.objet || '', lieu: S.dos.lieu || '', depot: S.dos.depot || '', statut: R.statut || 'en préparation', relance: S.dos.relance || '', attente: S.dos.attente || '', ex: !!S.ex, maj: new Date().toISOString(), by: CASA.me, byId: CASA.meId, hist: packHist(), S: st}; }
-async function writeNow() { if (!APPOK || !OFFID) return; clearTimeout(SAVET); SAVET = null; const id = OFFID, d = docOf(), js = JSON.stringify(d.S); if (js === LASTW) { DIRTY = false; return; } try { await CASA.db.doc('offres/' + id).set(d); if (id === OFFID) { LASTW = js; DIRTY = false; } const o = OFFS.find(x => x.id === id); if (o) Object.assign(o, d); else OFFS.push({id, ...d}); setSaved('Enregistré'); } catch (e) { setSaved('Non enregistré : ' + (e.message || e), true); } }
+function docOf() { const st = {...S}; delete st.hoff; const R = S.dos.res || {}, prev = OFFS.find(x => x.id === OFFID) || {}; return {devisId: prev.devisId || '', devisNum: prev.devisNum || '', app: packApp(), nom: offName(), acheteur: S.dos.acheteur || '', objet: S.dos.objet || '', lieu: S.dos.lieu || '', depot: S.dos.depot || '', statut: R.statut || 'en préparation', relance: S.dos.relance || '', attente: S.dos.attente || '', ex: !!S.ex, maj: new Date().toISOString(), by: CASA.me, byId: CASA.meId, tab: TABID, hist: packHist(), S: st}; }
+async function writeNow(quit) { if (!APPOK || !OFFID) return; clearTimeout(SAVET); SAVET = null; const id = OFFID; if (memeS(docOf().S, LASTW) && !REMOTE) { DIRTY = false; return; }
+  if (!quit) { try { const c = await CASA.db.doc('offres/' + id).get(), v = c && c.exists !== false && c.data ? c.data() : null; if (id !== OFFID) return; if (v && v.S && v.tab !== TABID && !memeS(v.S, LASTW)) REMOTE = {id, ...v}; } catch (e) {} if (!absorbe(false)) { SAVET = setTimeout(writeNow, 1500); return; } } else absorbe(true);
+  const d = docOf(), js = JSON.stringify(d.S); if (memeS(d.S, LASTW)) { DIRTY = false; setSaved('Enregistré'); return; } d.vid = TABID + '-' + (++VN); d.pvid = CURV; const V0 = CURV; noteV(d.vid, js); LASTW = js; try { await CASA.db.doc('offres/' + id).set(d); if (id === OFFID) DIRTY = !memeS(docOf().S, LASTW); const o = OFFS.find(x => x.id === id); if (o) Object.assign(o, d); else OFFS.push({id, ...d}); setSaved(DIRTY ? 'Modifications en cours…' : 'Enregistré'); if (DIRTY && id === OFFID && !quit) { clearTimeout(SAVET); SAVET = setTimeout(writeNow, 2500); } } catch (e) { if (id === OFFID) { LASTW = HV.get(V0) || ''; CURV = V0; DIRTY = true; clearTimeout(SAVET); SAVET = setTimeout(writeNow, 15000); } setSaved('Non enregistré (nouvel essai dans 15 s) : ' + (e.message || e), true); } }
 function saveDb() { if (!APPOK) return; DIRTY = true; setSaved('Modifications en cours…'); clearTimeout(SAVET); SAVET = setTimeout(async () => { const id = OFFID; try { await syncFourn(); } catch (e) {} if (id === OFFID) writeNow(); }, 2500); }
 function setSaved(t, bad) { const e = document.getElementById('appsaved'); if (e) { e.textContent = t; e.style.color = bad ? '#ffb4b4' : ''; } }
-addEventListener('beforeunload', e => { if (DIRTY) { writeNow(); e.preventDefault(); e.returnValue = ''; } });
-document.addEventListener('visibilitychange', () => { if (document.hidden && DIRTY) writeNow(); });
+addEventListener('beforeunload', e => { if (DIRTY) { writeNow(true); e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && DIRTY) writeNow(true); });
 function appCof() { if (CAT == null) return; S.bp.forEach(l => { if (l.mode === 'coffret') { if (!l.cof) l.cof = COFV(); if (!l.cofR) cofBuild(l); } }); }
-function openOffer(o) { OFFID = o.id; S = JSON.parse(JSON.stringify(o.S || {})); S.hoff = []; fixS(); S.user = CASA.me; LASTW = JSON.stringify(docOf().S); DIRTY = false; try { localStorage.setItem('chiffrage-app-last', OFFID); } catch (e) {} RES && RES.clear && RES.clear(); appCof(); relier(false); }
+function openOffer(o) { OFFID = o.id; REMOTE = null; S = JSON.parse(JSON.stringify(o.S || {})); S.hoff = []; fixS(); S.user = CASA.me; LASTW = JSON.stringify(docOf().S); HV.clear(); noteV(vidOf(o), LASTW); DIRTY = false; try { localStorage.setItem('chiffrage-app-last', OFFID); } catch (e) {} RES && RES.clear && RES.clear(); appCof(); relier(false); }
 function emptyOffer() { S = S0(); S.hoff = []; const keep = {art: [], fourn: appFourn([]), offs: [], journal: []}; Object.assign(S, keep); fixS(); newOffer(true); }
 function appFourn(cur) { const out = CASA.fourn.map(f => ({...f, spec: ((cur || []).find(x => x.id === f.id) || {}).spec || ''})); (cur || []).forEach(f => { if (!out.find(x => x.id === f.id)) out.push(f); }); return out; }
 function appStart(C) {
@@ -1585,7 +1609,7 @@ function appStart(C) {
   S.fourn = appFourn(S.fourn); S.user = C.me;
   /* temps réel : une offre modifiée sur un autre poste */
   C.db.collection('offres').onSnapshot(sn => { const L = sn.docs.map(d => ({id: d.id, ...d.data()})); OFFS = L; const cur = L.find(x => x.id === OFFID);
-    if (cur && cur.S && !DIRTY && cur.byId !== CASA.meId) { const js = JSON.stringify(cur.S); if (js !== LASTW) { const v = location.hash; openOffer(cur); toast2('Offre mise à jour par ' + (cur.by || 'un collègue')); if (location.hash !== v) location.hash = v; render(); return; } }
+    if (cur && cur.S && cur.tab !== TABID && !memeS(cur.S, LASTW)) { REMOTE = cur; const v = location.hash; if (!DIRTY && !occupe()) { absorbe(true); if (location.hash !== v) location.hash = v; } else { DIRTY = true; clearTimeout(SAVET); SAVET = setTimeout(writeNow, 1500); } return; }
     const bar = document.getElementById('appoffsel'); if (bar && document.activeElement !== bar) bar.outerHTML = offSel(); }, () => {});
   if (!o) writeNow();
 }
@@ -1597,8 +1621,8 @@ function appBar() { return `<span class="sm" style="display:flex;gap:8px;align-i
 document.addEventListener('change', async e => { const t = e.target; if (!t.dataset || !t.dataset.appoff) return; e.stopImmediatePropagation(); await writeNow(); const o = OFFS.find(x => x.id === t.value); if (o) { openOffer(o); S.fourn = appFourn(S.fourn); location.hash = '#dossier'; render(); } }, true);
 /* nouvelle offre / exemple : un nouveau document ; l'offre en cours reste dans la base (historique) */
 var _newOffer = newOffer;
-newOffer = function (fresh) { if (!fresh) writeNow(); _newOffer(); S.hoff = []; OFFID = newOffId(); LASTW = ''; S.user = CASA.me; S.fourn = appFourn(S.fourn); try { localStorage.setItem('chiffrage-app-last', OFFID); } catch (e) {} if (!fresh) saveDb(); };
-document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-a="exoff"]'); if (b && APPOK) { writeNow(); OFFID = newOffId(); LASTW = ''; { const s0 = S0(); s0.art.forEach(a => { if (!A(a.k)) S.art.push(a); }); s0.fourn.forEach(f => { if (!S.fourn.find(x => x.id === f.id)) S.fourn.push(f); }); } setTimeout(() => { appCof(); S.fourn = appFourn(S.fourn); S.user = CASA.me; saveDb(); render(); }, 0); } }, true);
+newOffer = function (fresh) { if (!fresh) writeNow(true); _newOffer(); S.hoff = []; OFFID = newOffId(); LASTW = ''; CURV = ''; HV.clear(); REMOTE = null; S.user = CASA.me; S.fourn = appFourn(S.fourn); try { localStorage.setItem('chiffrage-app-last', OFFID); } catch (e) {} if (!fresh) saveDb(); };
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-a="exoff"]'); if (b && APPOK) { writeNow(true); OFFID = newOffId(); LASTW = ''; { const s0 = S0(); s0.art.forEach(a => { if (!A(a.k)) S.art.push(a); }); s0.fourn.forEach(f => { if (!S.fourn.find(x => x.id === f.id)) S.fourn.push(f); }); } setTimeout(() => { appCof(); S.fourn = appFourn(S.fourn); S.user = CASA.me; saveDb(); render(); }, 0); } }, true);
 
 /* ---------- étape 3 : fournisseurs ajoutés dans le chiffrage → fiches fournisseurs de l'application ---------- */
 async function syncFourn() { for (const f of S.fourn) { if (/^[A-F]$/.test(f.id) || CASA.fourn.find(x => x.id === f.id) || f.appOk) continue; try { const id = 'fo' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); await CASA.db.doc('fournisseurs/' + id).set({nom: f.nom, tel: f.tel || '', email: f.mail || f.email || '', ville: f.ville || '', note: 'Créé depuis le chiffrage des offres', creeLe: new Date().toISOString(), creePar: CASA.me});
