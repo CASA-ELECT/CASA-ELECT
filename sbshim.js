@@ -104,6 +104,9 @@
     if (refresh || fromCache) { c.map = map; notify(col); saveLater(col); return; }
     c.map = map; c.pending.forEach(([id, d]) => { if (d === undefined) map.delete(id); else map.set(id, d); }); c.pending = []; c.ready = true; notify(col); saveLater(col);
   }
+  /* (25/12) droits changés, ou copie de l'appareil incomplète : la catégorie est relue en entier dans la base */
+  window.CASA_RELOAD = async col => { const c = COLS.get(col); if (!c) return null; if (c.loading) { try { await c.loading; } catch (e) {} } if (COLS.get(col) !== c) return null;
+    SINCE.delete(col); await loadCol(col, c, true); return c.map.size; };
   async function loadDoc(k, d, refresh) {
     const {col, id} = split(k), {data, error} = await sb.from('docs').select('data').eq('col', col).eq('id', id).maybeSingle();
     if (error) throw err(error);

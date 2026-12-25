@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612251208";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612251220";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -10,7 +10,7 @@ const may=()=>pend&&ok()&&(urg||hid||Date.now()-act>600000);
 async function chk(){if(busy)return;busy=true;try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.v&&String(j.v)>String(window.APPV)){tv=String(j.v);pend=true;urg=!!j.urgent;}}}catch(e){}busy=false;if(may())go();}
 setInterval(chk,300000);setInterval(()=>{if(may())go();},15000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){hid=true;}else{if(pend&&hid&&ok())go();else chk().then(()=>{hid=false;});}});addEventListener("load",()=>setTimeout(chk,20000));})();</script>
 <script src="lib/supabase.js"></script>
-<script src="sbshim.js?v=202612250915"></script>
+<script src="sbshim.js?v=202612251225"></script>
 </head><body>
 <title>CASA-ELECT</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1154,7 +1154,7 @@ document.addEventListener('input', e => { if (e.target.id !== 'f-ref' || !e.targ
 function refDupModal() { const G = refDups(); showModal('Codes articles en double', `<p class="text-sm">${G.length} code(s) utilisé(s) par plusieurs articles. Gardez une seule fiche par code : modifiez le code de l'autre, ou supprimez-la si elle n'a jamais servi (le stock et l'historique restent sur la fiche gardée).</p>` + tbl('<th>Code</th><th>Désignation</th><th class="num">Stock</th><th></th>', G.map(L => L.map((a, i) => `<tr${i ? '' : ' style="border-top:2px solid var(--line)"'}><td class="tnum">${esc(a.ref || '')}</td><td>${esc(a.nom || '')}</td><td class="num">${+a.stock || 0}</td><td>${smb('editart', 'Modifier', 'btn-o', 'data-id="' + a.id + '"', 'edit')}</td></tr>`).join('')).join(''), 600)); }
 document.addEventListener('click', e => { if (e.target.closest('[data-a="refdups"]')) refDupModal(); });
 function vStock2(rows, more) {
-  return head('Articles & stock', D.articles.length + ' références. Les prix sont saisis HT, le comptoir les affiche TTC. Recherche aussi par adresse (ex. R03).', (can('admin', 'commercial', 'comptoir') ? btn('adrgroup', 'Déplacer un emplacement', 'btn-o', '', 'box') : '') + `<input id="st-q" class="in" type="search" autocomplete="off" style="width:14rem;max-width:100%" placeholder="Code ou désignation…" aria-label="Rechercher un article" value="${esc(STQ)}">` + (can('admin', 'commercial') ? (can('admin', 'commercial') ? btn('chiffexp', 'Export pour le chiffrage', 'btn-o', 'title="4 colonnes à coller en A5 de l\'onglet Achats du fichier de chiffrage"', 'down') : '') + btn('sonew', 'Casse / perte', 'btn-o') + btn('newart', 'Nouvel article') : '')) + (n => n ? btn('stina', STINA ? 'Revenir aux articles actifs' : 'Articles inactifs (' + n + ')', 'btn-o') : '')(D.articles.filter(a => a.actif === false).length) + (ctx.admin && filsADecl().length ? btn('fildecl', 'Fils par couleur (' + filsADecl().length + ')', 'btn-o') : '') + (can('admin', 'commercial') ? (n => n ? `<div class="banner" style="margin-top:.6rem;background:#fef2f2;color:#991b1b">⚠ ${n} code(s) article utilisé(s) par plusieurs fiches. <button type="button" class="btn btn-o btn-sm" data-a="refdups">Voir et corriger</button></div>` : '')(refDups().length) : '') + adrBarHtml() + tbl(`${canAdr() ? '<th><input type="checkbox" id="adr-all" aria-label="Cocher tous les articles affichés"></th>' : ''}<th>Réf.</th><th>Désignation</th><th>Famille</th>${canPA() ? '<th class="num">Achat HT</th>' : ''}<th class="num">Vente HT</th><th class="num">TVA</th><th>Stock</th><th>État</th><th></th>`, rows, 860) + more;
+  return head('Articles & stock', D.articles.length + ' références. Les prix sont saisis HT, le comptoir les affiche TTC. Recherche aussi par adresse (ex. R03).', (can('admin', 'commercial', 'comptoir') ? btn('adrgroup', 'Déplacer un emplacement', 'btn-o', '', 'box') : '') + `<input id="st-q" class="in" type="search" autocomplete="off" style="width:14rem;max-width:100%" placeholder="Code ou désignation…" aria-label="Rechercher un article" value="${esc(STQ)}">` + (can('admin', 'commercial') ? (can('admin', 'commercial') ? btn('chiffexp', 'Export pour le chiffrage', 'btn-o', 'title="4 colonnes à coller en A5 de l\'onglet Achats du fichier de chiffrage"', 'down') : '') + btn('sonew', 'Casse / perte', 'btn-o') + btn('newart', 'Nouvel article') : '')) + (n => n ? btn('stina', STINA ? 'Revenir aux articles actifs' : 'Articles inactifs (' + n + ')', 'btn-o') : '')(D.articles.filter(a => a.actif === false).length) + (ctx.admin && filsADecl().length ? btn('fildecl', 'Fils par couleur (' + filsADecl().length + ')', 'btn-o') : '') + (can('admin', 'commercial') ? (n => n ? `<div class="banner" style="margin-top:.6rem;background:#fef2f2;color:#991b1b">⚠ ${n} code(s) article utilisé(s) par plusieurs fiches. <button type="button" class="btn btn-o btn-sm" data-a="refdups">Voir et corriger</button></div>` : '')(refDups().length) : '') + coutsMsg() + adrBarHtml() + tbl(`${canAdr() ? '<th><input type="checkbox" id="adr-all" aria-label="Cocher tous les articles affichés"></th>' : ''}<th>Réf.</th><th>Désignation</th><th>Famille</th>${canPA() ? '<th class="num">Achat HT</th>' : ''}<th class="num">Vente HT</th><th class="num">TVA</th><th>Stock</th><th>État</th><th></th>`, rows, 860) + more;
 }
 async function adjStock(id, d) {
   if (!needOn()) return;
@@ -9051,16 +9051,31 @@ function wrapDb(db) {
   return W;
 }
 /* Abonnements selon les droits : couts pour les profils autorisés ; collections réservées si un droit est donné */
-let XSUBS = new Set(), CRETRY = 0;
+let XSUBS = new Set();
 function extraSubs() {
   if (!ctx.db || !ctx.ready) return; const want = [];
-  if (ctx.admin || myRoles().some(r => sensOf(r, 'pa'))) want.push(['couts', 'couts']);
+  if (ctx.admin || myRoles().some(r => sensOf(r, 'pa'))) want.push(['couts', 'couts']); if (!ctx.admin && myRoles().some(r => sensOf(r, 'pa'))) want.push(['prixhist', 'prixhist']);
   if (ctx.admin || modLv('chiffrage') >= 1) want.push(['offres', 'offres']); /* (24/12) agenda et charge si les offres sont gagnées */
   if (!ctx.admin) { const adm = [['depenses', 'depenses'], ['facfourn', 'facfourn'], ['reglfourn', 'reglfourn'], ['caisse', 'caisse'], ['avoirsfourn', 'avoirsfourn'], ['clotures', 'clotures'], ['contactsadm', 'contactsadm'], ['retoursfourn', 'retoursfourn'], ['rhformations', 'formations'], ['rhrecrut', 'recrut']];
     const has = c => Object.keys(MODCOLS).some(id => (MODCOLS[id] || []).includes(c) && modLv(id) >= 1); adm.forEach(x => { if (has(x[0])) want.push(x); });
     if (modLv('rh') >= 1 && myRoles().some(r => sensOf(r, 'salaires'))) ['pointages', 'demandes', 'rh'].forEach(c => { if (!XSUBS.has(c)) { XSUBS.add(c); ctx.db.collection(c).onSnapshot(s => { D[c] = {}; s.docs.forEach(d => { D[c][d.id] = d.data(); }); rq(); }, () => {}); } }); }
-  want.forEach(([c, k]) => { if (XSUBS.has(c)) return; XSUBS.add(c); ctx.db.collection(c).onSnapshot(s => { if (c === 'couts') { COUTS = {}; s.docs.forEach(d => { COUTS[d.id] = d.data(); }); mergeCouts(); if (!s.docs.length && (D.articles || []).length && !ctx.admin && (CRETRY = (CRETRY || 0) + 1) <= 20) setTimeout(() => XSUBS.delete('couts'), 45000); } else D[k] = s.docs.map(d => ({id: d.id, ...d.data()})); rq(); }, () => {}); });
+  want.forEach(([c, k]) => { if (XSUBS.has(c)) return; XSUBS.add(c); ctx.db.collection(c).onSnapshot(s => { if (c === 'couts') { COUTS = {}; s.docs.forEach(d => { COUTS[d.id] = d.data(); }); mergeCouts(); } else D[k] = s.docs.map(d => ({id: d.id, ...d.data()})); rq(); }, () => { setTimeout(() => XSUBS.delete(c), 20000); /* lecture échouée : nouvel essai */ }); });
+  coutsCheck();
 }
+/* (25/12) Prix d'achat d'un profil autorisé : l'application compare avec la base et relit tout s'il en manque ; sinon elle dit pourquoi */
+let COUTST = '', CCKT = 0, CCKON = false, RSIG = null;
+async function coutsCheck() {
+  const sb = window.CASA_SB; if (ctx.admin || !sb || OFF || CCKON || !D.settings || !myRoles().length) return;
+  const sig = JSON.stringify([[...myRoles()].sort(), droitsCfg()]); /* droits changés pendant que l'application est ouverte : vérifier de nouveau tout de suite */
+  if (sig !== RSIG) { RSIG = sig; CCKT = Date.now() - 6e5 + 12000; } if (!canPA() || !myRoles().some(r => sensOf(r, 'pa')) || !XSUBS.has('couts') || !(D.articles || []).length) return;
+  if (Date.now() - CCKT < (COUTST === 'ok' ? 6e5 : COUTST ? 45000 : 6e5)) return; CCKT = Date.now(); CCKON = true;
+  try { const {count, error} = await sb.from('docs').select('id', {count: 'exact', head: true}).eq('col', 'couts'); if (error) throw error;
+    if (count > Object.keys(COUTS).length && window.CASA_RELOAD) { await window.CASA_RELOAD('couts'); await window.CASA_RELOAD('prixhist'); }
+    COUTST = count > 0 ? 'ok' : 'refus'; } catch (e) { COUTST = 'erreur'; } finally { CCKON = false; } rq();
+}
+function coutsMsg() { if (ctx.admin || !window.CASA_SB || !myRoles().includes('commercial')) return ''; const n = (D.articles || []).filter(a => +a.pa > 0).length, m = t => `<div class="banner" style="margin-top:.6rem;background:#fff7ed;color:#9a3412"><b>Prix d'achat :</b> ${t}</div>`;
+  if (!myRoles().some(r => sensOf(r, 'pa'))) return m('non autorisés pour le profil technico-commercial. L\'administrateur les autorise dans Rôles & droits.');
+  if (n) return ''; return m(COUTST === 'refus' ? 'la base ne donne aucun prix à ce compte. L\'administrateur ouvre Rôles & droits et appuie sur « Enregistrer les droits ».' : COUTST === 'erreur' ? 'lecture impossible pour le moment (connexion). Nouvel essai automatique.' : COUTST === 'ok' ? 'aucun prix d\'achat enregistré sur les articles.' : 'chargement en cours…'); }
 setInterval(() => { try { extraSubs(); } catch (e) {} }, 3000);
 /* Migration unique : les prix d'achat déjà enregistrés dans les articles passent dans « couts » (version en ligne) */
 let CMIG = false;
