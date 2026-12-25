@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612251242";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612251255";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -10,7 +10,7 @@ const may=()=>pend&&ok()&&(urg||hid||Date.now()-act>600000);
 async function chk(){if(busy)return;busy=true;try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.v&&String(j.v)>String(window.APPV)){tv=String(j.v);pend=true;urg=!!j.urgent;}}}catch(e){}busy=false;if(may())go();}
 setInterval(chk,300000);setInterval(()=>{if(may())go();},15000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){hid=true;}else{if(pend&&hid&&ok())go();else chk().then(()=>{hid=false;});}});addEventListener("load",()=>setTimeout(chk,20000));})();</script>
 <script src="lib/supabase.js"></script>
-<script src="sbshim.js?v=202612251225"></script>
+<script src="sbshim.js?v=202612251300"></script>
 </head><body>
 <title>CASA-ELECT</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1074,7 +1074,7 @@ let STQ = '';
 /* Remarque 79 : export des articles pour le fichier de chiffrage Excel (onglet Achats, collé en A5) : code, désignation, unité, dernier prix d'achat HT */
 async function chiffExport() {
   if (!can('admin', 'commercial')) return; if (typeof XLSX === 'undefined') return toast('Excel indisponible.', true);
-  if (!canPA()) return toast('Votre profil ne voit pas les prix d\'achat : l\'administrateur doit cocher « Prix d\'achat » pour le technico-commercial dans Rôles & droits.', true);
+  if (!canPA()) return toast('Les prix d\'achat ne sont pas accessibles avec votre profil.', true);
   /* (01/12) tous les articles, actifs et inactifs ; toujours le dernier prix d'achat, jamais le prix moyen : pa n'est repris que pour un article jamais reçu dans l'application (prix repris d'OpenConcerto ou saisi sur la fiche) */
   const A = (D.articles || []).filter(a => String(a.ref || '').trim()).sort((a, b) => String(a.ref).localeCompare(String(b.ref)));
   const rows = [['Code article', 'Désignation', 'UNITE', 'Prix d\'achat HT'], ...A.map(a => [String(a.ref).trim(), String(a.nom || '').trim(), a.unite || 'p', a.paDernier != null && +a.paDernier > 0 ? r3(+a.paDernier) : r3(+a.pa || 0)])];
@@ -3944,7 +3944,7 @@ function avEnvoiBlock() { const L = avAEnvoyer().sort((a, b) => (b.date || '').l
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="avwa"], [data-a="avno"]'); if (!b || !needOn()) return; const i = byId(D.interventions, b.dataset.id); if (!i) return;
   if (b.dataset.a === 'avno') { if (!arm(b, 'Confirmer ?')) return; wr(() => ctx.db.doc('interventions/' + i.id).update({avisEnvoi: {...(i.avisEnvoi || {}), wa: 'envoyé', waNon: true}})); return; }
   const w = window.open('about:blank', '_blank');
-  wr(async () => { if (!(await avisLienOk())) { if (w) w.close(); toast('Lien d\'avis pas encore actif : le script SQL 7 doit être lancé dans Supabase.', true); return; }
+  wr(async () => { if (!(await avisLienOk())) { if (w) w.close(); toast(ctx.admin ? 'Lien d\'avis pas encore actif : le script SQL 7 doit être lancé dans Supabase.' : 'L\'envoi du lien d\'avis n\'est pas encore disponible.', true); return; }
     const msg = (cfg().raison || 'CASA-ELECT') + ' : merci de nous avoir fait confiance pour « ' + (i.titre || 'votre intervention') + ' ». Votre avis nous aide à progresser (1 minute) : ' + avUrl(i), url = 'https://wa.me/' + waPick(cliOf(i.client), b.dataset.t) + '?text=' + encodeURIComponent(msg);
     if (w) w.location.href = url; else location.href = url;
     await ctx.db.doc('interventions/' + i.id).update({avisEnvoi: {...(i.avisEnvoi || {}), wa: 'envoyé', waLe: new Date().toISOString(), waPar: ctx.uid || ''}}); toast('WhatsApp ouvert : appuyez sur Envoyer'); }); });
@@ -3959,7 +3959,7 @@ async function rcMsg(r) { const ok = await rcLienOk(), chq = r.chq && r.chq.num 
 document.addEventListener('click', e => { const b = e.target.closest('[data-a="rcwa"], [data-a="rcln"]'); if (!b) return; const r0 = byId(D.recus, b.dataset.id); if (!r0 || !needOn()) return;
   const w = b.dataset.a === 'rcwa' ? window.open('about:blank', '_blank') : null;
   wr(async () => { const r = await rcEnsureLien(r0);
-    if (b.dataset.a === 'rcln') { const ok = await rcLienOk(); if (!ok) { toast('Lien pas encore actif : le script SQL 6 doit être lancé dans Supabase.', true); return; } try { await navigator.clipboard.writeText(rcUrl(r)); toast('Lien du reçu copié'); } catch (x) { showModal('Lien du reçu', `<input class="in" value="${esc(rcUrl(r))}" readonly onclick="this.select()">`); } return; }
+    if (b.dataset.a === 'rcln') { const ok = await rcLienOk(); if (!ok) { toast(ctx.admin ? 'Lien pas encore actif : le script SQL 6 doit être lancé dans Supabase.' : 'L\'envoi du reçu par lien n\'est pas encore disponible.', true); return; } try { await navigator.clipboard.writeText(rcUrl(r)); toast('Lien du reçu copié'); } catch (x) { showModal('Lien du reçu', `<input class="in" value="${esc(rcUrl(r))}" readonly onclick="this.select()">`); } return; }
     const url = 'https://wa.me/' + waPick(cliOf(cname(r)), b.dataset.t) + '?text=' + encodeURIComponent(await rcMsg(r)); if (w) w.location.href = url; else location.href = url;
     await ctx.db.doc('recus/' + r.id).update({envoi: {...(r.envoi || {}), wa: 'envoyé', waLe: new Date().toISOString(), waPar: ctx.uid || ''}}); if (r._avIv) { const iv = byId(D.interventions, r._avIv); if (iv) await ctx.db.doc('interventions/' + iv.id).update({avisEnvoi: {...(iv.avisEnvoi || {}), wa: 'envoyé', waLe: new Date().toISOString(), avecRecu: r.numero}}); } toast('WhatsApp ouvert : appuyez sur Envoyer');
   }); });
@@ -4421,7 +4421,7 @@ function besLInfo(x, l, i) {
   if (l.pp) { const p = byId(D.prepas || [], l.pp); s.push('servi du stock' + (p ? ' · liste de matériel ' + esc(p.statut.toLowerCase()) : '')); }
   if (l.mag) s.push('à retirer au magasin');
   if (l.cmd) { const c = besCmd(l.cmd); s.push('BC ' + esc(l.cmd) + (l.fourn ? ' · ' + esc(l.fourn) : '') + (c ? ' · ' + esc(c.statut.toLowerCase()) : '')); }
-  if (l.achat) s.push('acheté chez ' + esc(l.achat.lieu || '') + (tr && +l.achat.pu ? ' · ' + fmt(+l.achat.pu) + (achTTC(l.achat) ? ' TTC' : ' HT') : '') + (l.achat.br ? ' · ' + esc(l.achat.br) : '') + (tr && l.achat.nat && l.achat.nat !== 'Stock' ? (l.achat.dep ? ' · dépense ' + esc(depFamOf(l.achat.categorie)) + ' › ' + esc(l.achat.categorie) + ' créée' : ' · dépense à créer (poste administrateur)') : ''));
+  if (l.achat) s.push('acheté chez ' + esc(l.achat.lieu || '') + (tr && +l.achat.pu ? ' · ' + fmt(+l.achat.pu) + (achTTC(l.achat) ? ' TTC' : ' HT') : '') + (l.achat.br ? ' · ' + esc(l.achat.br) : '') + (tr && l.achat.nat && l.achat.nat !== 'Stock' ? (l.achat.dep ? ' · dépense ' + esc(depFamOf(l.achat.categorie)) + ' › ' + esc(l.achat.categorie) + ' créée' : ' · dépense en cours de création') : ''));
   const C = (x.cons || []).filter(c => (c.li || []).includes(i)); if (C.length && besLSt(l) === 'En consultation') s.push('consultation : ' + C.map(c => esc(c.nom) + ((c.rep || {})[i] ? ' ✓' : '')).join(', '));
   if (l.motif) s.push('motif : ' + esc(l.motif));
   if (l.remLe) s.push('remis le ' + fdate(l.remLe) + (l.remPar ? ' par ' + esc(nameOf(l.remPar) || '') : ''));
@@ -4802,7 +4802,7 @@ function besDepPick(x) {
   showModal(nat === 'Outillage' ? 'Acheter l\'outillage' : 'Acheter (dépense)', besLst(L, I) + `<label class="lb" for="bdp-l">Acheté où (magasin, fournisseur)</label><input class="in" id="bdp-l" list="bes-fdl" autocomplete="off">${besFournDl()}
     <div class="grid gap-2" style="grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))"><div><label class="lb" for="bdp-d">Date</label><input class="in" id="bdp-d" type="date" value="${ds()}"></div><div><label class="lb" for="bdp-m">Montant payé TTC (DT)</label><input class="in" id="bdp-m" type="number" min="0" step="any" value="${est || ''}"></div><div><label class="lb" for="bdp-p">Payé par</label><select class="in" id="bdp-p">${MODEP.map(m => `<option>${m}</option>`).join('')}</select></div><div><label class="lb" for="bdp-n">N° ticket / facture</label><input class="in" id="bdp-n"></div></div>
     <label class="lb" for="bdp-c">Famille de dépense</label><select class="in" id="bdp-c">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === cat ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-    <p class="hint">${est ? 'Montant proposé d\'après les prix connus : corrigez avec le ticket. ' : ''}La dépense est créée <b>« à confirmer »</b> dans Dépenses (par le poste de l'administrateur)${nat === 'Outillage' ? ', et l\'outil est ajouté à l\'Outillage, remis au demandeur' : ''}. Rien n'est compté deux fois.</p>
+    <p class="hint">${est ? 'Montant proposé d\'après les prix connus : corrigez avec le ticket. ' : ''}La dépense est créée <b>« à confirmer »</b> dans Dépenses${nat === 'Outillage' ? ', et l\'outil est ajouté à l\'Outillage, remis au demandeur' : ''}. Rien n'est compté deux fois.</p>
     <div class="flex justify-end gap-2" style="margin-top:.6rem">${besBack()}<button type="button" class="btn btn-p" data-a="besdepok">Enregistrer l'achat</button></div>`);
 }
 async function besDepOk(x) {
@@ -4812,7 +4812,7 @@ async function besDepOk(x) {
   const L = besL(x), I = (BT.ci || []).filter(i => L[i] && besOkT(L[i])), g = uid().slice(0, 8), tot = I.reduce((s, i) => s + (+L[i].qte || 0), 0) || 1;
   const achat = {g, lieu, montant: m, mode, categorie: cat, piece, date: d, le: ds(), par: ctx.uid || '', nat: BT.natDep || besNat(x), dep: ''};
   I.forEach(i => { L[i] = {...L[i], st: 'Prête', achat: {...achat, pu: r3(m * (+L[i].qte || 0) / tot / (+L[i].qte || 1))}}; });
-  await wr(async () => { await besUpd(x, L, {}, 'acheté chez ' + lieu + ', prêt à remettre'); BT.sel.clear(); if (ctx.admin) await besDepSync(); besOpen(x.id, true); toast(ctx.admin ? 'Achat noté : dépense créée « à confirmer » dans Dépenses' : 'Achat noté : la dépense sera créée « à confirmer » à l\'ouverture de l\'administrateur'); });
+  await wr(async () => { await besUpd(x, L, {}, 'acheté chez ' + lieu + ', prêt à remettre'); BT.sel.clear(); if (ctx.admin) await besDepSync(); besOpen(x.id, true); toast(ctx.admin ? 'Achat noté : dépense créée « à confirmer » dans Dépenses' : 'Achat enregistré. La dépense correspondante sera créée automatiquement.'); });
 }
 /* poste de l'administrateur : crée la dépense (une par achat) et les outils, identifiants fixes (jamais deux fois) */
 let BDSRUN = false;
@@ -7031,7 +7031,7 @@ function remiseArrondi(lines, target, kind) {
   const base = lines.filter(l => !l.arr), t0 = calc(base, kind), diff = r3(t0.ttc - target);
   if (!(diff > 0.0005)) return {err: 'Le montant voulu doit être inférieur au total (' + fmt(t0.ttc) + ').'};
   const S = cfg(), pct = diff / t0.ttc * 100, max = +S.remArrMax || 0;
-  if (max > 0 && pct > max + 1e-9 && !can('admin')) return {err: 'Remise de ' + pct.toFixed(2).replace('.', ',') + ' % : au-delà de la limite de ' + max + ' % autorisée (Paramétrage). Demandez à l\'administrateur.'};
+  if (max > 0 && pct > max + 1e-9 && !can('admin')) return {err: 'Remise de ' + pct.toFixed(2).replace('.', ',') + ' % : au-delà de la limite de ' + max + ' % autorisée. Une remise supérieure demande l\'accord de la direction.'};
   const by = t0.by.filter(b => b.base > 0), tot = by.reduce((s, b) => s + b.base + b.tva, 0); if (!by.length) return {err: 'Rien à remiser.'};
   const H = by.map(b => ({rate: b.rate, h: -Math.round(diff * (b.base + b.tva) / tot / (1 + b.rate / 100) * 1000)}));
   const mk = H => H.filter(x => x.h !== 0).map(x => ({id: uid(), aid: null, desig: 'Remise d\'arrondi', qte: 1, pu: x.h / 1000, tva: x.rate, arr: true}));
@@ -8455,7 +8455,7 @@ function vServices() {
   let last = '', rows = '';
   L.forEach(s => { if (s.cat !== last) { last = s.cat; rows += `<tr><td colspan="${svPx() ? 6 : 4}" class="font-semibold" style="background:var(--surface-2,#f1f5f9)">${esc(s.cat)} <span class="text-xs text-mute">· MO-${esc(svcAbr(s.cat))}</span></td></tr>`; } rows += `<tr class="fi"><td class="tnum text-sm">${esc(s.code || '')}</td><td>${esc(s.nom)}</td><td>${esc(s.unite || '')}</td>${svPx() ? `<td class="num font-semibold">${fmt(s.prixHT)}</td><td class="num">${fmt(r3(s.prixHT * (1 + (+s.tva || 0) / 100)))}</td>` : ''}<td><div class="acts">${svEd() ? `<button type="button" class="ib" data-a="svedit" data-id="${s.id}" aria-label="Modifier">${ic('edit')}</button>${adm ? `<button type="button" class="ib" data-a="svdel" data-id="${s.id}" aria-label="Supprimer">${ic('trash')}</button>` : ''}` : ''}</div></td></tr>`; });
   return head('Services & tâches', (svPx() ? 'Grille de tarifs de main-d\'œuvre (prix HT, TVA 19 %) : lignes de devis, factures et BL, planning et tâches réalisées.' : 'Liste des tâches de main-d\'œuvre : planning et tâches réalisées.'), `<input class="in" style="width:14rem" placeholder="Rechercher une tâche…" data-a="filt" data-f="svq" value="${esc(FILT.svq || '')}"><select class="in" style="width:auto" data-a="filt" data-f="svcat"><option value="">Toutes les catégories</option>${cats.map(c => `<option${c === cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` + (svEd() ? btn('svnew', 'Nouvelle tâche') : '') + (adm ? btn('svgrille', 'Revoir la grille', 'btn-o', '', 'chart') + btn('svlib', 'Recharger la grille', 'btn-o', '', 'sync') : '')) + tabs +
-    tbl('<th>Code</th><th>Tâche</th><th>Unité</th>' + (svPx() ? '<th class="num">Prix HT</th><th class="num">Prix TTC</th>' : '') + '<th></th>', rows || emptyRow(svPx() ? 6 : 4, (D.services || []).length ? 'Aucune tâche ne correspond.' : 'La grille se charge automatiquement à l\'ouverture par l\'administrateur.'), 680);
+    tbl('<th>Code</th><th>Tâche</th><th>Unité</th>' + (svPx() ? '<th class="num">Prix HT</th><th class="num">Prix TTC</th>' : '') + '<th></th>', rows || emptyRow(svPx() ? 6 : 4, (D.services || []).length ? 'Aucune tâche ne correspond.' : 'Aucune tâche disponible pour le moment.'), 680);
 }
 /* ---------- Remarque 107 : « Revoir la grille » — augmenter les prix de main-d'œuvre d'un % par catégorie ---------- */
 const grArr = (v, a) => a > 0 ? r3(Math.ceil(v / a - 1e-9) * a) : r3(v);
@@ -9087,9 +9087,9 @@ async function coutsCheck() {
     if (count > Object.keys(COUTS).length && window.CASA_RELOAD) { await window.CASA_RELOAD('couts'); await window.CASA_RELOAD('prixhist'); }
     COUTST = count > 0 ? 'ok' : 'refus'; } catch (e) { COUTST = 'erreur'; } finally { CCKON = false; } rq();
 }
-function coutsMsg() { if (ctx.admin || !window.CASA_SB || !myRoles().includes('commercial')) return ''; const n = (D.articles || []).filter(a => +a.pa > 0).length, m = t => `<div class="banner" style="margin-top:.6rem;background:#fff7ed;color:#9a3412"><b>Prix d'achat :</b> ${t}</div>`;
-  if (!myRoles().some(r => sensOf(r, 'pa'))) return m('non autorisés pour le profil technico-commercial. L\'administrateur les autorise dans Rôles & droits.');
-  if (n) return ''; return m(COUTST === 'refus' ? 'la base ne donne aucun prix à ce compte. L\'administrateur ouvre Rôles & droits et appuie sur « Enregistrer les droits ».' : COUTST === 'erreur' ? 'lecture impossible pour le moment (connexion). Nouvel essai automatique.' : COUTST === 'ok' ? 'aucun prix d\'achat enregistré sur les articles.' : 'chargement en cours…'); }
+function coutsMsg() { if (ctx.admin || !window.CASA_SB || !myRoles().includes('commercial')) return ''; const n = (D.articles || []).filter(a => +a.pa > 0).length, m = t => `<div class="banner" style="margin-top:.6rem;background:#fff7ed;color:#9a3412">${t}</div>`;
+  if (!myRoles().some(r => sensOf(r, 'pa'))) return '';
+  if (n) return ''; return m(COUTST === 'refus' ? 'Les prix d\'achat ne sont pas encore disponibles sur votre compte. Merci de le signaler à la direction.' : COUTST === 'erreur' ? 'Les prix d\'achat sont momentanément indisponibles. Ils s\'afficheront dès le retour de la connexion.' : COUTST === 'ok' ? 'Aucun prix d\'achat n\'est enregistré pour le moment.' : 'Chargement des prix d\'achat…'); }
 setInterval(() => { try { extraSubs(); } catch (e) {} }, 3000);
 /* Migration unique : les prix d'achat déjà enregistrés dans les articles passent dans « couts » (version en ligne) */
 let CMIG = false;
@@ -10415,7 +10415,7 @@ function vAccess() {
   const gone = ctx.uid && D.personnel.find(p => p.uid === ctx.uid && p.statut === 'Sorti');
   if (gone) return head('Accès fermé', '') + `<section class="card p-4"><p>Votre accès à l'application CASA-ELECT a été fermé le ${fdate(gone.sortie)}. Pour toute question, contactez l'administrateur.</p></section>`;
   const sent = ctx.uid && D.requests[ctx.uid];
-  return head('Accès en attente', 'Votre profil n\'est pas encore attribué.') + `<section class="card p-4 flex flex-col gap-3 items-start"><p>L'administrateur doit vous attribuer un profil (technicien, vente comptoir, technico-commercial ou RH) avant que vous puissiez travailler.</p>${!ctx.uid ? '<p class="text-mute">Votre identité n\'est pas disponible dans cette vue. Ouvrez la page connecté à votre compte.</p>' : sent ? bd('Demande envoyée, en attente de l\'administrateur', 'b-warn') : btn('reqaccess', 'Demander l\'accès', 'btn-p', '', 'check')}</section>`;
+  return head('Accès en attente', 'Votre profil n\'est pas encore attribué.') + `<section class="card p-4 flex flex-col gap-3 items-start"><p>Votre demande d'accès doit être validée par la direction. Vous pourrez utiliser l'application dès que votre profil sera attribué.</p>${!ctx.uid ? '<p class="text-mute">Votre identité n\'est pas disponible dans cette vue. Ouvrez la page connecté à votre compte.</p>' : sent ? bd('Demande envoyée, en attente de l\'administrateur', 'b-warn') : btn('reqaccess', 'Demander l\'accès', 'btn-p', '', 'check')}</section>`;
 }
 function setText(sel, t) { const e = $(sel); if (e) e.textContent = t; }
 /* Correction 30/11 : sur téléphone, un tableau glissé vers la droite revenait à gauche à chaque mise à jour automatique :

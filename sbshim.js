@@ -9,7 +9,10 @@
   const PAGE = 1000;
   const split = p => { const a = String(p).split('/'); return {col: a.slice(0, -1).join('/'), id: a[a.length - 1]}; };
   const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
-  const err = e => { const c = e && (e.code || e.status); const x = new Error(e && e.message || 'Erreur base de données'); x.code = c === '42501' || c === 401 || c === 403 || /row-level security|permission/i.test(x.message) ? 'invalid_argument' : (e && e.code) || 'unavailable'; return x; };
+  const err = e => { const c = e && (e.code || e.status); const x = new Error(e && e.message || 'Erreur base de données'); x.code = c === '42501' || c === 401 || c === 403 || /row-level security|permission/i.test(x.message) ? 'invalid_argument' : (e && e.code) || 'unavailable';
+    /* messages techniques de la base traduits pour le personnel */
+    x.brut = x.message; if (/row-level security|permission denied/i.test(x.brut)) x.message = 'Cette action n\'est pas autorisée avec votre profil.'; else if (/failed to fetch|networkerror|load failed/i.test(x.brut)) x.message = 'Connexion interrompue. Vérifiez Internet, puis réessayez.'; else if (/statement timeout/i.test(x.brut)) x.message = 'Le serveur met trop de temps à répondre. Réessayez dans un instant.';
+    return x; };
   const rid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 20) : Math.random().toString(36).slice(2) + Date.now().toString(36));
 
   /* ---------- cache local + temps réel ---------- */
@@ -199,7 +202,7 @@
 #lg .msg{margin-top:.8rem;font-size:13px;padding:.55rem .7rem;border-radius:8px;background:#fef3c7;color:#92400e}#lg .msg.ok{background:#dcfce7;color:#166534}#lg .msg.bad{background:#fee2e2;color:#991b1b}`;
   function box(mode, msg, cls) {
     let el = document.getElementById('lg'); if (!el) { const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st); el = document.createElement('div'); el.id = 'lg'; document.body.appendChild(el); }
-    const T = {login: ['Connexion', 'Entrez votre e-mail et votre mot de passe.', 'Se connecter'], signup: ['Créer mon compte', 'Votre compte sera actif dès que l\'administrateur l\'aura validé.', 'Créer le compte'], reset: ['Mot de passe oublié', 'Vous allez recevoir un e-mail pour choisir un nouveau mot de passe.', 'Envoyer l\'e-mail'], newpw: ['Nouveau mot de passe', 'Choisissez votre nouveau mot de passe (8 caractères minimum).', 'Enregistrer'], wait: ['Compte en attente', 'Votre compte est créé. L\'administrateur doit le valider et vous attribuer un rôle. Réessayez ensuite.', 'Réessayer']}[mode];
+    const T = {login: ['Connexion', 'Entrez votre e-mail et votre mot de passe.', 'Se connecter'], signup: ['Créer mon compte', 'Votre compte sera actif dès que l\'administrateur l\'aura validé.', 'Créer le compte'], reset: ['Mot de passe oublié', 'Vous allez recevoir un e-mail pour choisir un nouveau mot de passe.', 'Envoyer l\'e-mail'], newpw: ['Nouveau mot de passe', 'Choisissez votre nouveau mot de passe (8 caractères minimum).', 'Enregistrer'], wait: ['Compte en attente', 'Votre compte est créé. Il sera actif après validation par la direction.', 'Réessayer']}[mode];
     el.innerHTML = `<form class="bx" autocomplete="on"><h1>CASA-ELECT</h1><p><b>${T[0]}</b><br>${T[1]}</p>
       ${mode === 'signup' ? '<label for="lg-n">Nom et prénom</label><input id="lg-n" required autocomplete="name">' : ''}
       ${['login', 'signup', 'reset'].includes(mode) ? '<label for="lg-e">E-mail</label><input id="lg-e" type="email" required autocomplete="username">' : ''}
@@ -228,7 +231,7 @@
     const {data: p, error} = await sb.from('profils').select('*').eq('user_id', session.user.id).maybeSingle();
     if (error) return box('login', 'La base ne répond pas : ' + error.message, 'bad');
     PROFIL = p;
-    if (!p || !p.actif) return box('wait', p ? '' : 'Profil introuvable : contactez l\'administrateur.');
+    if (!p || !p.actif) return box('wait', p ? '' : 'Votre compte n\'est pas encore configuré. Merci de contacter la direction.');
     const el = document.getElementById('lg'); if (el) el.remove();
     if (!entered) { entered = true; readyRes(); addLogout(); }
   }
