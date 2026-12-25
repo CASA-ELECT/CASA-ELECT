@@ -11,7 +11,7 @@
   const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
   const err = e => { const c = e && (e.code || e.status); const x = new Error(e && e.message || 'Erreur base de données'); x.code = c === '42501' || c === 401 || c === 403 || /row-level security|permission/i.test(x.message) ? 'invalid_argument' : (e && e.code) || 'unavailable';
     /* messages techniques de la base traduits pour le personnel */
-    x.brut = x.message; if (/row-level security|permission denied/i.test(x.brut)) x.message = 'Cette action n\'est pas autorisée avec votre profil.'; else if (/failed to fetch|networkerror|load failed/i.test(x.brut)) x.message = 'Connexion interrompue. Vérifiez Internet, puis réessayez.'; else if (/statement timeout/i.test(x.brut)) x.message = 'Le serveur met trop de temps à répondre. Réessayez dans un instant.';
+    x.brut = x.message; if (/row-level security|permission denied/i.test(x.brut)) x.message = 'Cette action n\'est pas autorisée avec votre profil.'; else if (/failed to fetch|networkerror|load failed/i.test(x.brut)) x.message = 'Connexion interrompue. Vérifiez Internet, puis réessayez.'; else if (/requires a where clause/i.test(x.brut)) x.message = 'Enregistrement impossible : une correction de la base est nécessaire.'; else if (/statement timeout/i.test(x.brut)) x.message = 'Le serveur met trop de temps à répondre. Réessayez dans un instant.';
     return x; };
   const rid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 20) : Math.random().toString(36).slice(2) + Date.now().toString(36));
 
