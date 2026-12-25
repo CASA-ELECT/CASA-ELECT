@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612250914";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612250932";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -8080,7 +8080,14 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- Sauvegarde complète : exporter / restaurer (fichier .json) ---------- */
-const BKCOLS = ['offres', 'proformas', 'ouvrages', 'manquees', 'outils', 'prepas', 'settings', 'counters', 'articles', 'fournisseurs', 'clients', 'prospects', 'dossiers', 'devis', 'factures', 'tickets', 'avoirs', 'recus', 'paiements', 'credits', 'remboursements', 'cmdclients', 'livraisons', 'regroupements', 'commandes', 'receptions', 'mouvements', 'sorties', 'inventaires', 'comptages', 'interventions', 'taches', 'problemes', 'besoins', 'journal', 'modeles', 'personnel', 'pointages', 'demandes', 'rh', 'rhformations', 'rhrecrut', 'depenses', 'facfourn', 'reglfourn', 'avoirsfourn', 'retoursfourn', 'prixhist', 'services', 'installateurs', 'points', 'formfab', 'propositions', 'rdv', 'agprefs', 'couts', 'caisse', 'clotures', 'contactsadm', 'historique', 'conflicts'];
+const BKCOLS = ['offres', 'proformas', 'ouvrages', 'manquees', 'outils', 'prepas', 'settings', 'counters', 'articles', 'fournisseurs', 'clients', 'prospects', 'dossiers', 'devis', 'factures', 'tickets', 'avoirs', 'recus', 'paiements', 'credits', 'remboursements', 'cmdclients', 'livraisons', 'regroupements', 'commandes', 'receptions', 'mouvements', 'sorties', 'inventaires', 'comptages', 'interventions', 'taches', 'problemes', 'besoins', 'journal', 'modeles', 'personnel', 'pointages', 'demandes', 'rh', 'rhformations', 'rhrecrut', 'depenses', 'facfourn', 'reglfourn', 'avoirsfourn', 'retoursfourn', 'prixhist', 'services', 'installateurs', 'points', 'formfab', 'propositions', 'rdv', 'agprefs', 'couts', 'caisse', 'clotures', 'contactsadm', 'historique', 'conflicts', 'vehicules', 'releves', 'prosterrain', 'notesadm', 'noteslus', 'passations', 'ouvprop', 'chremp', 'staff', 'rolelog', 'requests'];
+/* jamais copiées : données de fonctionnement des appareils */
+const BKTECH = ['locks', 'notifs', 'pushsubs', 'pushlog', 'appareils'];
+/* copiées mais jamais remises : un vieux fichier rouvrirait l'accès d'un salarié parti */
+const BKNOREST = [...BKTECH, 'staff', 'requests'];
+/* liste réelle des catégories lue dans la base : un module ajouté plus tard est pris tout seul */
+async function bkCols(sb) { const L = new Set(BKCOLS); if (sb) for (let last = '', i = 0; i < 300; i++) { const {data, error} = await sb.from('docs').select('col').gt('col', last).order('col').limit(1); if (error) throw error; if (!data.length) break; last = data[0].col; L.add(last); } return [...L].filter(c => !BKTECH.includes(c.split('/')[0])); }
+let BKMSG = '';
 const BKPARAM = ['settings', 'modeles', 'personnel', 'contactsadm'];
 let BKFILE = null;
 /* ================= Remarque 91 : espace utilisé, nettoyage proposé, archive annuelle (jamais automatique) ================= */
@@ -8160,8 +8167,8 @@ function espBanner0() { const R = ESPR && !ESPR.absent ? ESPR : null; if (!ESPR)
 function vSauvegarde() {
   const last = LS.get('casa_lastbk', '');
   return head('Sauvegarde', 'Copie complète de toutes les données dans un fichier, à garder sur votre PC ou une clé USB.', '') +
-    `<section class="card p-4" style="margin-top:1rem"><h2 class="sec" style="margin-top:0">Exporter</h2><p class="text-sm">Télécharge un fichier <b>.json</b> contenant toutes les fiches (${BKCOLS.length} catégories : articles, clients, factures, caisse, personnel…). À faire <b>chaque semaine</b>, et avant toute opération importante.</p>${last ? `<p class="text-sm text-mute">Dernière sauvegarde depuis cet appareil : ${fdate(last.slice(0, 10))} à ${last.slice(11, 16)}.</p>` : ''}${btn('bkexp', 'Télécharger la sauvegarde', 'btn-p', '', 'down')}</section>
-    <section class="card p-4" style="margin-top:1rem"><h2 class="sec" style="margin-top:0">Restaurer</h2><p class="text-sm">Recharge un fichier de sauvegarde. Les fiches du fichier <b>remplacent</b> celles qui ont le même identifiant ; les autres fiches ne sont pas touchées.</p>
+    `<section class="card p-4" style="margin-top:1rem"><h2 class="sec" style="margin-top:0">Exporter</h2><p class="text-sm">Télécharge un fichier <b>.json</b> contenant toutes les fiches (articles, clients, factures, caisse, personnel, véhicules, relevés, notes…). À faire <b>chaque semaine</b>, et avant toute opération importante.</p>${last ? `<p class="text-sm text-mute">Dernière sauvegarde depuis cet appareil : ${fdate(last.slice(0, 10))} à ${last.slice(11, 16)}.</p>` : ''}${btn('bkexp', 'Télécharger la sauvegarde', 'btn-p', '', 'down')}${BKMSG}</section>
+    <section class="card p-4" style="margin-top:1rem"><h2 class="sec" style="margin-top:0">Restaurer</h2><p class="text-sm">Recharge un fichier de sauvegarde. Les fiches du fichier <b>remplacent</b> celles qui ont le même identifiant ; les autres fiches ne sont pas touchées. Les accès des salariés sont dans le fichier mais ne sont pas remis automatiquement : un ancien fichier pourrait rouvrir l'accès d'un salarié parti.</p>
     <label class="lb" for="bk-file">Fichier de sauvegarde (.json)</label><input id="bk-file" type="file" accept=".json,application/json" class="in">
     <div id="bk-info" class="text-sm" style="margin-top:.5rem"></div>
     <div class="grid gap-1" style="margin-top:.5rem"><label class="chk"><input type="radio" name="bk-mode" value="param" checked> Paramètres seulement : société, logo, comptes, modèles, personnel, contacts</label><label class="chk"><input type="radio" name="bk-mode" value="tout"> Tout restaurer (toutes les fiches)</label></div>
@@ -8178,21 +8185,24 @@ document.addEventListener('click', e => {
     if (!ctx.dl) return toast('Téléchargement indisponible dans cette vue.', true);
     toast('Préparation de la sauvegarde…'); const out = {app: 'CASA-ELECT', version: 1, date: new Date().toISOString(), source: window.CASA_SB ? 'Supabase' : 'version d\'essai', collections: {}};
     /* lecture page par page (la base renvoie 1 000 lignes au plus par demande) */
-    const sb = window.CASA_SB; let nc = 0;
-    for (const c of BKCOLS) { nc++; toast('Préparation de la sauvegarde… ' + nc + ' / ' + BKCOLS.length); try {
+    const sb = window.CASA_SB, LC = await bkCols(sb), KO = []; let nc = 0; BKMSG = '';
+    for (const c of LC) { nc++; toast('Préparation de la sauvegarde… ' + nc + ' / ' + LC.length); for (let es = 0; es < 2; es++) try { delete out.collections[c];
       if (sb) { for (let from = 0; ; from += 1000) { const {data, error} = await sb.from('docs').select('id,data').eq('col', c).order('id').range(from, from + 999); if (error) throw error; if (data.length) { out.collections[c] = out.collections[c] || {}; data.forEach(r => { out.collections[c][r.id] = r.data; }); } if (data.length < 1000) break; } }
       else { const s = await ctx.db.collection(c).get(); if (s.docs.length) { out.collections[c] = {}; s.docs.forEach(d => { out.collections[c][d.id] = d.data(); }); } }
-    } catch (x) { /* catégorie non lisible pour ce compte */ } }
+      break;
+    } catch (x) { if (es) { delete out.collections[c]; KO.push(c); } else await sleep(1500); } }
+    if (KO.length) out.incomplet = KO;
     const n = Object.values(out.collections).reduce((s, o) => s + Object.keys(o).length, 0);
-    await ctx.dl.save({filename: 'sauvegarde-casa-elect-' + ds() + '.json', data: new TextEncoder().encode(JSON.stringify(out))});
-    LS.set('casa_lastbk', new Date().toISOString()); toast('Sauvegarde téléchargée : ' + n + ' fiches'); render();
+    await ctx.dl.save({filename: 'sauvegarde-casa-elect-' + ds() + (KO.length ? '-INCOMPLETE' : '') + '.json', data: new TextEncoder().encode(JSON.stringify(out))});
+    if (KO.length) { BKMSG = `<p class="text-sm" style="color:#b91c1c;margin-top:.5rem"><b>Sauvegarde incomplète :</b> ${KO.length} catégorie(s) non lue(s) (${esc(KO.join(', '))}). Vérifiez Internet et recommencez.</p>`; toast('Sauvegarde incomplète : ' + KO.length + ' catégorie(s) non lue(s). Recommencez.', true); }
+    else { LS.set('casa_lastbk', new Date().toISOString()); BKMSG = `<p class="text-sm" style="margin-top:.5rem">✅ Sauvegarde complète : <b>${n}</b> fiches, ${Object.keys(out.collections).length} catégories.</p>`; toast('Sauvegarde téléchargée : ' + n + ' fiches'); } render();
   });
   else {
     if (!BKFILE) return toast('Choisissez d\'abord un fichier de sauvegarde.', true);
     const mode = ($('input[name="bk-mode"]:checked') || {}).value || 'param';
     if (!arm(b, mode === 'tout' ? 'Tout remplacer ?' : 'Restaurer les paramètres ?')) return;
     wr(async () => {
-      const cols = Object.keys(BKFILE.collections).filter(c => BKCOLS.includes(c) && (mode === 'tout' || BKPARAM.includes(c)));
+      const cols = Object.keys(BKFILE.collections).filter(c => /^[a-z][a-z0-9_]*$/i.test(c) && !BKNOREST.includes(c) && (mode === 'tout' || BKPARAM.includes(c)));
       const jobs = []; cols.forEach(c => Object.entries(BKFILE.collections[c]).forEach(([id, d]) => jobs.push([c, id, d])));
       const pr = $('#bk-prog'); let k = 0, ko = 0, err1 = ''; if (pr) pr.textContent = 'Restauration : 0 / ' + jobs.length + (mode === 'tout' ? ' (toutes les fiches)' : ' (paramètres seulement)');
       if (!jobs.length) { toast('Rien à restaurer dans ce fichier pour ce choix.', true); return; }
