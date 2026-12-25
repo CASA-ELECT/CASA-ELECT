@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612252138";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612252239";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -2022,7 +2022,7 @@ async function doRecep() {
       await b.cref.set({last: b.seq}); brn = b.numero; LR = lr;
     });
     if (PAY.pay !== DPAY[0] && LR) { try { const four = c.fournisseur || {}, fo = fournByNom(four.nom || '') || await ensureFourn(four.nom || '', four.mf || '', four.adresse || ''); await dpPay(fo, four, calc(LR, 'FT'), blF, brn, c.dossier || '', PAY); } catch (e) { toast('Réception enregistrée, mais le règlement n\'a pas pu être enregistré : saisissez la facture fournisseur.', true); } }
-    try { besRecep(c.numero); } catch (e) {}
+    try { await besRecep(c); } catch (e) {}
     BUSY = false; closeModal(); render(); toast('Réception ' + brn + ' enregistrée, stock mis à jour' + (reln ? '. Reliquat reporté sur ' + reln + ' à relancer' : ''));
   } catch (e) { BUSY = false; rcProg(-1); toast(e.message || 'Réception impossible', true); }
 }
@@ -3778,7 +3778,7 @@ function ppTechBlock() {
   return `<h2 class="sec">Mes listes de matériel</h2>` + tbl('<th>Date</th><th>Pour</th><th>Articles</th><th>État</th><th></th>', L.map(p => `<tr class="fi"><td>${fdate((p.at || '').slice(0, 10))}</td><td>${esc(ppCtxLabel(p))}<div class="text-xs text-mute">${esc(p.client || '')}</div></td><td class="tnum">${(p.lignes || []).length}</td><td>${bd(p.statut, PPB[p.statut])}${ecBadge(p)}</td><td>${smb(p.statut === 'Brouillon' ? 'ppedit' : 'ppview', act(p), ['Brouillon', 'Remise', 'Reçue'].includes(p.statut) ? 'btn-p' : 'btn-o', 'data-id="' + p.id + '"')}</td></tr>`).join('') || emptyRow(5, 'Aucune liste : préparez-la depuis une intervention (bouton « Matériel ») ou avec « Nouvelle liste de matériel ».'), 600);
 }
 function ppNewModal() {
-  const t = ds(), iv = (D.interventions || []).filter(i => amChef(i) && (i.techIds || []).includes(ctx.uid) && i.statut !== 'Annulée' && (i.date || '') >= dAdd(t, -7)).sort((a, b) => (a.date || '').localeCompare(b.date || '')), chs = [...new Set((D.interventions || []).filter(i => (i.techIds || []).includes(ctx.uid) && i.dossier).map(i => i.dossier))].filter(n => !dosChef(n) || dosChef(n) === ctx.uid);
+  const t = ds(), iv = (D.interventions || []).filter(i => amChef(i) && (i.techIds || []).includes(ctx.uid) && i.statut !== 'Annulée' && (i.date || '') >= dAdd(t, -7)).sort((a, b) => (a.date || '').localeCompare(b.date || '')), chs = [...new Set((D.interventions || []).filter(i => (i.techIds || []).includes(ctx.uid) && i.dossier).map(i => i.dossier).filter(n => !dosChef(n) || dosChef(n) === ctx.uid).concat(chAll().filter(d => d.statut !== 'Clôturé' && chIsChef(d, ctx.uid)).map(d => d.numero)))];
   showModal('Nouvelle liste de matériel', `<label class="lb">Pour</label><select class="in" id="pp-for"><optgroup label="Mes interventions">${iv.map(i => `<option value="i:${i.id}">${fdate(i.date)} · ${esc(i.titre || '')}${i.client ? ' · ' + esc(i.client) : ''}</option>`).join('')}</optgroup><optgroup label="Mes chantiers">${chs.map(n => `<option value="c:${esc(n)}">Chantier ${esc(n)}</option>`).join('')}</optgroup><option value="t:">Autre tâche (à préciser)</option></select><div class="flex justify-end gap-2" style="margin-top:.8rem"><button type="button" class="btn btn-o" data-a="close">Annuler</button><button type="button" class="btn btn-p" data-a="ppnewgo">Continuer</button></div>`);
 }
 document.addEventListener('click', e => {
@@ -4490,7 +4490,7 @@ const besL = x => (x.lignes || []).map(l => ({...l, st: l.st || BOLD[x.statut] |
 const besCmd = n => n ? (D.commandes || []).find(c => c.numero === n) : null;
 /* état affiché d'une ligne : suit le bon de commande (reçu → prête) et la liste de matériel (remise au technicien → remise) */
 function besLSt(l) {
-  if (l.st === 'Commandée') { const c = besCmd(l.cmd); if (c && ['Reçue', 'Soldée'].includes(c.statut)) return 'Prête'; if (c && c.statut === 'Annulée') return 'À traiter'; }
+  if (l.st === 'Commandée') { const c = besCmd(l.cmd); if (c && ['Reçue', 'Soldée'].includes(c.statut)) return 'Prête'; if (c && c.statut === 'Annulée') return 'À traiter'; if (!c && l.arr) return 'Prête'; }
   if (l.st === 'Prête' && l.pp) { const p = byId(D.prepas || [], l.pp); if (p && p.statut === 'Annulée') return 'À traiter'; if (p && !PPAVANT.includes(p.statut)) return 'Remise'; }
   return l.st;
 }
@@ -4499,6 +4499,9 @@ const besCible = x => { const iv = x.interventionId ? ivOf(x.interventionId) : n
 const besResume = x => besL(x).map(l => l.desig + ' × ' + l.qte).join(', ').slice(0, 160);
 const besNote = x => 'Besoin d\'achat de ' + (nameOf(x.by) || '') + ' · ' + besCible(x);
 const besLibre = l => besLSt(l) === 'Prête' && !l.pp;
+/* (25/12, défaut 223) article arrivé au magasin et entré en stock : il est remis par « Servir du stock » (sortie de stock, coût du chantier), jamais par un simple « Remis » ou « J'ai reçu » */
+const besAServir = l => besLibre(l) && !l.mag && !!l.aid && !!(l.cmd || (l.achat || {}).br);
+const besRemet = l => besLibre(l) && !besAServir(l);
 function besLInfo(x, l, i) {
   const s = [], tr = besTrait();
   if (l.st === 'Demandeur') s.push('à acheter par ' + (x.by === ctx.uid ? 'vous' : esc(nameOf(x.by) || 'le demandeur')) + ', reçu à présenter au bureau');
@@ -4508,6 +4511,7 @@ function besLInfo(x, l, i) {
   if (l.cmd) { const c = besCmd(l.cmd); s.push('BC ' + esc(l.cmd) + (l.fourn ? ' · ' + esc(l.fourn) : '') + (c ? ' · ' + esc(c.statut.toLowerCase()) : '')); }
   if (l.achat) s.push('acheté chez ' + esc(l.achat.lieu || '') + (tr && +l.achat.pu ? ' · ' + fmt(+l.achat.pu) + (achTTC(l.achat) ? ' TTC' : ' HT') : '') + (l.achat.br ? ' · ' + esc(l.achat.br) : '') + (tr && l.achat.nat && l.achat.nat !== 'Stock' ? (l.achat.dep ? ' · dépense ' + esc(depFamOf(l.achat.categorie)) + ' › ' + esc(l.achat.categorie) + ' créée' : ' · dépense en cours de création') : ''));
   const C = (x.cons || []).filter(c => (c.li || []).includes(i)); if (C.length && besLSt(l) === 'En consultation') s.push('consultation : ' + C.map(c => esc(c.nom) + ((c.rep || {})[i] ? ' ✓' : '')).join(', '));
+  if (besAServir(l)) s.push(tr ? '<b>arrivé au magasin : cochez la ligne, puis « Servir du stock »</b>' : 'arrivé au magasin, remise en préparation');
   if (l.motif) s.push('motif : ' + esc(l.motif));
   if (l.remLe) s.push('remis le ' + fdate(l.remLe) + (l.remPar ? ' par ' + esc(nameOf(l.remPar) || '') : ''));
   if (tr && l.aid && ['À traiter', 'En consultation'].includes(besLSt(l))) { const a = byId(D.articles, l.aid); if (a) s.push('en stock : ' + (+a.stock || 0)); }
@@ -4523,14 +4527,14 @@ const besPourOpts = () => { const tech = myRole() === 'technicien', IV = (tech ?
   /* (14/12) un technicien de l'équipe d'un chantier (ou présent au journal de ces 30 derniers jours) le voit aussi */
   const md = new Set(myIv().map(i => i.dossier).filter(Boolean)), cm = new Set(tech ? [...chMine(tid()).map(d => d.numero), ...(D.journal || []).filter(j => j.date >= dAdd(ds(), -30) && (j.presents || []).some(p => (p && p.u) === tid() || p === tid())).map(j => j.dossier)] : []), DO = (D.dossiers || []).filter(d => d.statut !== 'Clôturé' && (!tech || md.has(d.numero) || chIsChef(d, tid()) || cm.has(d.numero))).sort((a, b) => (b.numero || '').localeCompare(a.numero || '')).slice(0, 150);
   return [['', '— Interne / magasin / sans intervention —'], ...IV.map(x => [x.id, 'Intervention · ' + ivLabel(x)]), ...DO.map(d => ['dos:' + d.numero, 'Chantier · ' + d.numero + ' · ' + ((d.client || {}).nom || '')])]; };
-const besBadge = () => { const B = (D.besoins || []).filter(x => x.statut !== 'Brouillon'); let n = B.filter(x => x.by === ctx.uid && besL(x).some(besLibre)).length; if (besTrait()) n += B.filter(x => besL(x).some(l => besLSt(l) === 'À traiter')).length; return n; };
+const besBadge = () => { const B = (D.besoins || []).filter(x => x.statut !== 'Brouillon'); let n = B.filter(x => x.by === ctx.uid && besL(x).some(besRemet)).length; if (besTrait()) n += B.filter(x => besL(x).some(l => besLSt(l) === 'À traiter')).length; return n; };
 
 function besCard(x) {
   const L = besL(x), g = x.statut === 'Brouillon' ? 'Brouillon' : besGlob(L), tr = besTrait();
   return `<div class="card p-3" style="margin-top:.6rem"><div class="flex flex-wrap items-center gap-2"><b>${esc(besCible(x))}</b>${!x.interventionId && !x.dossier && x.v ? bd(besNat(x), 'b-info') : ''}${x.urgence && x.urgence !== 'Normale' ? bd(x.urgence, 'b-bad') : ''}${bd(g === 'Brouillon' ? 'Brouillon (non envoyé)' : g, BSB[g])}<span class="text-xs text-mute" style="margin-left:auto">${fdate(x.date)} · ${esc(nameOf(x.by) || '')}</span></div>
     <ul class="text-sm" style="margin:.4rem 0 0;padding-left:1.1rem">${L.map((l, i) => { const s = besLSt(l), t = besLInfo(x, l, i); return `<li>${esc(l.desig)} × ${l.qte} ${bd(s, BSB[s])}${t ? ` <span class="text-xs text-mute">${t}</span>` : ''}</li>`; }).join('')}</ul>
     ${x.note ? `<div class="text-xs text-mute" style="margin-top:.3rem">${esc(x.note)}</div>` : ''}
-    <div class="acts" style="margin-top:.45rem">${x.statut === 'Brouillon' ? (x.by === ctx.uid ? smb('beedit', 'Modifier', 'btn-o', 'data-id="' + x.id + '"') + smb('besend', 'Envoyer', 'btn-p', 'data-id="' + x.id + '"') : '') : smb('besopen', tr ? 'Traiter' : 'Détails', tr && ['À traiter', 'En consultation'].includes(g) ? 'btn-p' : 'btn-o', 'data-id="' + x.id + '"') + (x.by === ctx.uid && L.some(besLibre) ? smb('besrecu', 'J\'ai reçu', 'btn-ok', 'data-id="' + x.id + '"', 'check') : '') + (passAtt(x) && passChef(x, ctx.uid) ? smb('besprecu', 'Déclarer reçu', 'btn-ok', 'data-id="' + x.id + '"', 'check') : '')}</div></div>`;
+    <div class="acts" style="margin-top:.45rem">${x.statut === 'Brouillon' ? (x.by === ctx.uid ? smb('beedit', 'Modifier', 'btn-o', 'data-id="' + x.id + '"') + smb('besend', 'Envoyer', 'btn-p', 'data-id="' + x.id + '"') : '') : smb('besopen', tr ? 'Traiter' : 'Détails', tr && ['À traiter', 'En consultation'].includes(g) ? 'btn-p' : 'btn-o', 'data-id="' + x.id + '"') + (x.by === ctx.uid && L.some(besRemet) ? smb('besrecu', 'J\'ai reçu', 'btn-ok', 'data-id="' + x.id + '"', 'check') : '') + (passAtt(x) && passChef(x, ctx.uid) ? smb('besprecu', 'Déclarer reçu', 'btn-ok', 'data-id="' + x.id + '"', 'check') : '')}</div></div>`;
 }
 function besMineBlock() {
   const B = (D.besoins || []).filter(x => x.by === ctx.uid).sort((a, b) => (b.statut === 'Brouillon') - (a.statut === 'Brouillon') || (b.date || '').localeCompare(a.date || '')), A = B.filter(x => x.statut === 'Brouillon' || !['Remise', 'Annulée'].includes(besGlob(besL(x))));
@@ -4562,7 +4566,7 @@ function besOpen(id, keep) {
   const x = byId(D.besoins || [], id); if (!x) return; if (!keep || !BT || BT.id !== id) BT = {id, sel: new Set()};
   const L = besL(x), tr = besTrait(), C = x.cons || [];
   const rows = L.map((l, i) => { const s = besLSt(l), ok = tr && (besOkT(l) || besLibre(l)), t = besLInfo(x, l, i);
-    return `<tr><td>${ok ? `<input type="checkbox" data-bsel="${i}"${BT.sel.has(i) ? ' checked' : ''} aria-label="Choisir la ligne">` : ''}</td><td><b>${esc(l.desig)}</b>${t ? `<div class="text-xs text-mute">${t}</div>` : ''}${tr && s === 'À traiter' ? `<div class="flex flex-wrap gap-1" style="margin-top:.3rem"><input class="in" style="flex:1;min-width:10rem" list="bes-dl" data-bart="${i}" placeholder="${l.aid ? 'Changer l\'article lié…' : 'Lier à un article du stock…'}">${!l.aid && can('admin', 'commercial') ? smb('besfiche', 'Créer la fiche article', 'btn-o', 'data-i="' + i + '"') : ''}${+l.qte > 1 ? smb('besdiv', 'Diviser', 'btn-o', 'data-i="' + i + '"') : ''}</div>` : ''}${tr && s === 'Demandeur' ? `<div style="margin-top:.3rem">${smb('besdemx', 'Remettre à traiter', 'btn-o', 'data-i="' + i + '"')}</div>` : ''}</td><td class="tnum">${l.qte}</td><td>${bd(s, BSB[s])}${besLibre(l) && (tr || x.by === ctx.uid) ? `<div style="margin-top:.25rem">${smb('besrem1', x.by === ctx.uid ? 'J\'ai reçu' : 'Remis', 'btn-ok', 'data-i="' + i + '"', 'check')}</div>` : ''}</td></tr>`; }).join('');
+    return `<tr><td>${ok ? `<input type="checkbox" data-bsel="${i}"${BT.sel.has(i) ? ' checked' : ''} aria-label="Choisir la ligne">` : ''}</td><td><b>${esc(l.desig)}</b>${t ? `<div class="text-xs text-mute">${t}</div>` : ''}${tr && s === 'À traiter' ? `<div class="flex flex-wrap gap-1" style="margin-top:.3rem"><input class="in" style="flex:1;min-width:10rem" list="bes-dl" data-bart="${i}" placeholder="${l.aid ? 'Changer l\'article lié…' : 'Lier à un article du stock…'}">${!l.aid && can('admin', 'commercial') ? smb('besfiche', 'Créer la fiche article', 'btn-o', 'data-i="' + i + '"') : ''}${+l.qte > 1 ? smb('besdiv', 'Diviser', 'btn-o', 'data-i="' + i + '"') : ''}</div>` : ''}${tr && s === 'Demandeur' ? `<div style="margin-top:.3rem">${smb('besdemx', 'Remettre à traiter', 'btn-o', 'data-i="' + i + '"')}</div>` : ''}</td><td class="tnum">${l.qte}</td><td>${bd(s, BSB[s])}${besRemet(l) && (tr || x.by === ctx.uid) ? `<div style="margin-top:.25rem">${smb('besrem1', x.by === ctx.uid ? 'J\'ai reçu' : 'Remis', 'btn-ok', 'data-i="' + i + '"', 'check')}</div>` : ''}</td></tr>`; }).join('');
   let cons = '';
   if (C.length) {
     const CI = [...new Set(C.flatMap(c => c.li || []))].sort((a, b) => a - b);
@@ -4727,13 +4731,15 @@ async function besAfterDirect(id, I, lieu, br, BL) { const x = byId(D.besoins ||
   (I || []).forEach(i => { if (!L[i]) return; const b = BL.find(z => z.aid === L[i].aid) || {}; L[i] = {...L[i], st: 'Prête', achat: {lieu, pu: +b.pu || 0, le: ds(), par: ctx.uid || '', br}}; });
   await besUpd(x, L, {}, 'acheté chez ' + lieu + ' (entré en stock), prêt à remettre'); }
 /* réception d'un bon de commande : le demandeur est prévenu que ses articles sont arrivés */
-function besRecep(numero) { (D.besoins || []).forEach(x => { const L = besL(x); if (L.some(l => l.cmd === numero && l.st === 'Commandée')) notify([x.by], 'besrc' + x.id, 'Besoin d\'achat : articles reçus (' + numero + ')', besResume(x), './#besoins', 'mat'); }); }
+async function besRecep(c0) { const numero = c0.numero, c = (await ctx.db.doc('commandes/' + c0.id).get()).data() || c0, k = l => l.aid || normS(l.desig || ''), ok = new Set((c.lignes || []).filter(l => (+l.recu || 0) > 0 && (+l.recu || 0) >= (+l.qte || 0)).map(k));
+  for (const x of (D.besoins || [])) { const L = besL(x), I = L.map((l, i) => i).filter(i => L[i].cmd === numero && L[i].st === 'Commandée' && !L[i].arr && ok.has(k(L[i]))); if (!I.length) continue; I.forEach(i => { L[i] = {...L[i], arr: ds()}; }); await ctx.db.doc('besoins/' + x.id).update({lignes: L, maj: new Date().toISOString()});
+    if (x.by) notify([x.by], 'besrc' + x.id, 'Besoin d\'achat : articles arrivés au magasin (' + numero + ')', I.map(i => L[i].desig + ' × ' + L[i].qte).join(', ').slice(0, 160), './#besoins', 'mat'); } }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
   if (a === 'besnew') return openPF('besoin', null, {interventionId: ''});
   if (a === 'besopen') return besOpen(b.dataset.id);
   if (a === 'besprecu') { const x = b.dataset.id ? byId(D.besoins || [], b.dataset.id) : besX(); if (x) besRecuDecl(x, !!b.dataset.id); return; }
-  if (a === 'besrecu') { const x = byId(D.besoins || [], b.dataset.id); if (!x || !needOn()) return; const L = besL(x).map(l => besLibre(l) ? {...l, st: 'Remise', remLe: ds(), remPar: ctx.uid || ''} : l); return wr(async () => { await besUpd(x, L); toast('Réception enregistrée'); render(); }); }
+  if (a === 'besrecu') { const x = byId(D.besoins || [], b.dataset.id); if (!x || !needOn()) return; const L = besL(x).map(l => besRemet(l) ? {...l, st: 'Remise', remLe: ds(), remPar: ctx.uid || ''} : l); return wr(async () => { await besUpd(x, L); toast('Réception enregistrée'); render(); }); }
   if (!a.startsWith('bes') && !a.startsWith('bcs')) return; const x = besX(); if (!x) return; const i = +b.dataset.i, L = besL(x);
   switch (a) {
     case 'besback': besOpen(x.id, true); break;
@@ -4769,7 +4775,7 @@ document.addEventListener('click', e => {
     case 'besdivok': { const k = BT.di, l = L[k], q = r3(parseFloat(String(($('#bdv-q') || {}).value || '').replace(',', '.')) || 0); if (!l) return; if (!(q > 0 && q < +l.qte)) return toast('Quantité entre 0 et ' + l.qte + '.', true); if (!needOn()) return;
       const n = {aid: l.aid || null, desig: l.desig, ...(l.dem ? {dem: l.dem} : {}), qte: r3(+l.qte - q), pu: +l.pu || 0, tva: l.tva, st: 'À traiter'}; L[k] = {...l, qte: q}; L.push(n); wr(async () => { await besUpd(x, L); besOpen(x.id, true); }); break; }
     case 'besfiche': { const l = L[i]; if (!l) return; openForm('article', null); setTimeout(() => { const n = $('#f-nom'); if (n) n.value = l.desig; }, 0); toast('Créez la fiche, puis rouvrez le besoin et liez la ligne à cet article.'); break; }
-    case 'besrem1': { const l = L[i]; if (!l || !besLibre(l) || !needOn()) return; L[i] = {...l, st: 'Remise', remLe: ds(), remPar: ctx.uid || ''}; wr(async () => { await besUpd(x, L, {}, x.by === ctx.uid ? '' : 'remis : ' + l.desig); besOpen(x.id, true); }); break; }
+    case 'besrem1': { const l = L[i]; if (!l || !besRemet(l) || !needOn()) return; L[i] = {...l, st: 'Remise', remLe: ds(), remPar: ctx.uid || ''}; wr(async () => { await besUpd(x, L, {}, x.by === ctx.uid ? '' : 'remis : ' + l.desig); besOpen(x.id, true); }); break; }
   }
 });
 document.addEventListener('change', e => { const t = e.target; if (!t || !t.matches) return;
