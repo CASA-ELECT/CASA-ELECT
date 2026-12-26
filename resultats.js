@@ -164,3 +164,17 @@ async function resSuppr(b) { const id = b.dataset.id; if (!b.dataset.ok) { b.dat
 function tnDe(offId) { const old = new Set(X.offs.map(o => o.tn && o.tn.rel).filter(Boolean)); return tnDocs().filter(o => o.tn.lien === offId && !old.has(o.tn.num)).sort((a, b) => String(b.tn.date).localeCompare(String(a.tn.date)))[0] || null; }
 return {tnCas, tnChance, tnFour, tnControle, CASMIN, tnDocs, tnCalc, tnSimHtml, tnParse, tnDe, tnNous, TNATT, resHtml, pastTTC};
 };
+
+/* ================= Remarque 240 (26/12) : « Travaux hors activité » (peinture, faux plafond, regards…), communs au chiffrage et aux chantiers.
+   Pas des articles : ni stock, ni vente au comptoir. La base (collection travhors, une fiche par travail) complète ou remplace la liste de départ. ================= */
+window.TRAVHORS = (() => {
+  const B = [['tranP', 'Tranchée en terrain pavé', 'ml', 25.714, 'tranchée pavé, déblai pavé'], ['tranN', 'Tranchée en terrain naturel', 'ml', 20, 'tranchée, déblai, remblai, terrain naturel'], ['regard', 'Regard béton 50x50x70', 'U', 192.308, 'regard'], ['fp', 'Faux-plafond staff', 'm²', 50, 'faux plafond, staff'], ['peint', 'Peinture 3 couches avec décapage', 'm²', 18.75, 'peinture'], ['carr', 'Carrelage dépose et repose', 'm²', 12, 'carrelage']];
+  const base = B.map(([id, nom, u, cout, mots]) => ({id, nom, u, cout, mots, src: 'offre 2026, après remise', le: ''}));
+  const n = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const liste = docs => { const M = new Map(base.map(x => [x.id, x])); (docs || []).forEach(d => M.set(d.id, {...(M.get(d.id) || {}), ...d})); return [...M.values()].filter(x => !x.off && x.nom); };
+  const motsDe = nom => n(nom).split(' ').filter(w => w.length > 3 && !/^(avec|pour|dans|sans|fourniture|pose|terrain)$/.test(w)).slice(0, 3).join(' ');
+  /* la suite de mots la plus longue l'emporte : « tranchée pavé » avant « tranchée » */
+  const match = (txt, L) => { const t = n(txt).slice(0, 140); let best = null, bs = 0; (L || base).forEach(x => String(x.mots || motsDe(x.nom)).split(',').forEach(a => { const W = n(a).split(' ').filter(w => w.length > 2); if (!W.length || !W.every(w => t.includes(w))) return; const s = W.join('').length; if (s > bs) { bs = s; best = x; } })); return best; };
+  const un = u => { const x = n(String(u || '').replace('²', '2').replace('³', '3')).replace(/ /g, ''); return ({m: 'ml', ml: 'ml', metre: 'ml', metrelineaire: 'ml', m2: 'm2', metrecarre: 'm2', u: 'u', unite: 'u', piece: 'u', pieces: 'u', pce: 'u', ens: 'ens', ft: 'ens', fft: 'ens', forfait: 'ens'})[x] || x; };
+  return {base, liste, match, motsDe, un};
+})();
