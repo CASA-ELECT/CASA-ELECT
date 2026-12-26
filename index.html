@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612260943";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612261603";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -133,6 +133,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .cat-grid{display:grid;gap:.5rem;grid-template-columns:repeat(auto-fill,minmax(13.5rem,1fr));padding:1rem;max-height:34rem;overflow:auto}
 .cat-item{display:flex;align-items:center;justify-content:space-between;gap:.6rem;width:100%;padding:.6rem .7rem;border:1px solid var(--line);border-radius:.7rem;background:var(--surface);text-align:left;transition:border-color .15s,background .15s}
 .cat-item:hover{border-color:var(--accent);background:var(--surface-2)}
+/* (I12, 26/12) vente comptoir sur ordinateur : grands rectangles, au moins 2 par ligne, nom sur 3 lignes au plus */
+@media (min-width:768px){.cat-grid{grid-template-columns:repeat(auto-fill,minmax(min(13.5rem,calc(50% - .25rem)),1fr))}.cat-grid .cat-item{flex-direction:column;align-items:stretch;min-height:6.6rem;padding:.75rem .8rem}.cat-grid .cat-item[hidden]{display:none}.cat-grid .cat-item .truncate{white-space:normal;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-height:1.25;overflow-wrap:anywhere}.cat-grid .cat-item>:last-child{align-self:flex-start}}
 .tot{display:grid;gap:.4rem;padding:1rem;border-top:1px solid var(--line);background:var(--surface-2);border-radius:0 0 .9rem .9rem}
 .tot div{display:flex;justify-content:space-between;gap:1rem}
 .lb{display:block;margin-bottom:.3rem;font-size:.72rem;font-weight:600;letter-spacing:.02em;color:var(--muted)}
