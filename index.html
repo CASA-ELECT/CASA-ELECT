@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612262245";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612262258";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -885,7 +885,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a="e
   showModal('Autres entrées · ' + (per.length === 10 ? fdate(per) : per.length === 7 ? per : 'année ' + per), tbl('<th>Date</th><th>Origine</th><th>Mode</th><th class="num">Montant</th>', R.map(x => `<tr><td>${fdate(x.date)}</td><td>${esc(x.lib)}</td><td>${esc(x.mode || '')}</td><td class="num">${fmt(x.mt)}</td></tr>`).join('') || emptyRow(4, 'Aucune.'), 560) + `<p class="text-sm" style="text-align:right"><b>Total : ${fmt(r3(sumBy(R, x => x.mt)))}</b></p>`, true); });
 function vDash() {
   const S = cfg(), today = ds(), role = myRole(), act = D.factures.filter(f => f.statut !== 'Annulée');
-  const tj = D.tickets.filter(t => t.date === today && t.statut !== 'Annulé'), fcj = act.filter(f => f.date === today && f.type === 'FC' && f.source !== 'globale'), caJ = r3(tj.reduce((s, t) => s + t.totals.ttc, 0) + fcj.reduce((s, f) => s + f.totals.net, 0));
+  const tj = D.tickets.filter(t => t.date === today && t.statut !== 'Annulé'), fcj = act.filter(f => f.date === today && f.type === 'FC').map(venteDe).filter(Boolean), caJ = r3(tj.reduce((s, t) => s + t.totals.ttc, 0) + fcj.reduce((s, f) => s + f.totals.net, 0));
   const mois = act.filter(f => f.date.slice(0, 7) === today.slice(0, 7)), caM = r3(mois.reduce((s, f) => s + f.totals.net, 0));
   const aF = D.recus.filter(r => r.statut === 'À facturer' && (role !== 'technicien' || r.by === ctx.uid)), late = aF.filter(r => daysAgo(r.date) >= S.delaiAlerte);
   let h = (tilesOn() ? tilesHtml() : '') + head('Tableau de bord', 'Bonjour ' + esc((ctx.me && ctx.me.name) || '') + ', voici l\'état de CASA-ELECT') + ptCard() + vuBanner() + ppRespBanner('dash') + (can('admin', 'commercial') ? pdcCard() + lateBan(chAll().filter(chLate)) + pzDash() : '') + agToday() + matPrepCard();
@@ -4371,7 +4371,7 @@ function techStats(ym) {
 }
 function cliStats() {
   const today = ds(), y1 = dAdd(today, -365), M = {};
-  [...D.factures.filter(f => f.statut !== 'Annulée' && f.source !== 'globale'), ...D.tickets.filter(t => t.statut !== 'Annulé')].forEach(d => { const n = (d.client || {}).nom || ''; if (!n || /^client comptoir|^passage/i.test(n)) return; const k = normS(n), m = M[k] = M[k] || {nom: n, ca: 0, last: '', nb: 0}; if (d.date >= y1) m.ca = r3(m.ca + htOf(d)); if (d.date > m.last) m.last = d.date; m.nb++; });
+  [...D.factures.filter(f => f.statut !== 'Annulée').map(venteDe).filter(Boolean), ...D.tickets.filter(t => t.statut !== 'Annulé')].forEach(d => { const n = (d.client || {}).nom || ''; if (!n || /^client comptoir|^passage/i.test(n)) return; const k = normS(n), m = M[k] = M[k] || {nom: n, ca: 0, last: '', nb: 0}; if (d.date >= y1) m.ca = r3(m.ca + htOf(d)); if (d.date > m.last) m.last = d.date; m.nb++; });
   const L = Object.values(M).sort((a, b) => b.ca - a.ca), tot = sumBy(L, x => x.ca); let cum = 0; L.forEach(x => { cum += x.ca; x.cle = tot && cum - x.ca < tot * 0.8 && x.ca > 0; x.tel = [(cliOf(x.nom) || {}).tel, (cliOf(x.nom) || {}).tel2].filter(Boolean).join(' / '); });
   return {L, tot};
 }
@@ -6347,8 +6347,10 @@ const ymAdd = (ym, n) => { const [y, m] = ym.split('-').map(Number), d = new Dat
 const MOISC = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const ymLab = ym => MOISC[+ym.slice(5, 7) - 1] + ' ' + ym.slice(2, 4);
 /* Ventes réalisées : factures (hors facture globale, déjà comptée via les tickets) + tickets ; montants HT */
+/* (26/12, défaut 245) une facture globale ou regroupée reprend des tickets déjà comptés à leur date : seule la part des bons de livraison est une vente en plus ; null = rien en plus */
+function venteDe(f) { if (f.source === 'globale') return null; if (f.source !== 'regroupement' || !(f.ticketIds || []).length) return f; const B = (f.blIds || []).map(id => byId(D.livraisons, id)).filter(Boolean); if (!B.length) return null; const L = mergeLines(B); return {...f, lignes: L, totals: calc(L, f.type)}; }
 function ventes(pred) {
-  const F = D.factures.filter(f => f.statut !== 'Annulée' && f.source !== 'globale' && pred(f.date)).map(f => ({d: f, canal: actDoc(f)}));
+  const F = D.factures.filter(f => f.statut !== 'Annulée' && pred(f.date)).map(venteDe).filter(Boolean).map(f => ({d: f, canal: actDoc(f)}));
   const T = D.tickets.filter(t => t.statut !== 'Annulé' && pred(t.date)).map(t => ({d: t, canal: 'Comptoir'}));
   return [...F, ...T];
 }
@@ -8277,8 +8279,8 @@ document.addEventListener('click', e => {
 function jPieces(du, au) {
   const R = [], inP = d => d >= du && d <= au;
   D.tickets.filter(t => inP(t.date)).forEach(t => { const an = t.statut === 'Annulé'; R.push({k: 'tic', d: t, type: 'Ticket', date: t.date, at: t.at || '', num: t.numero, client: cname(t), ttc: an ? 0 : r3(+t.totals.ttc || 0), ht: an ? 0 : r3(+t.totals.ht || 0), annule: an, act: 'Comptoir', by: t.by}); });
-  D.factures.filter(f => f.source !== 'globale' && inP(f.date)).forEach(f => R.push({k: 'fact', d: f, type: 'Facture ' + f.type, date: f.date, at: f.at || '', num: f.numero, client: cname(f), ttc: r3(+f.totals.net || +f.totals.ttc || 0), ht: r3(+f.totals.ht || 0), annule: false, act: actDoc(f), by: f.by}));
-  D.avoirs.filter(a => inP(a.date)).forEach(a => { const f = a.factureId ? byId(D.factures, a.factureId) : null, v = r3(a.partiel ? +a.totals.ttc || 0 : (a.totals.net != null ? +a.totals.net : +a.totals.ttc || 0)); R.push({k: 'av', d: a, type: 'Avoir', date: a.date, at: a.at || '', num: a.numero, client: cname(a), ttc: -v, ht: -r3(+a.totals.ht || 0), annule: false, act: a.ticketNumero ? 'Comptoir' : f ? actDoc(f) : 'Comptoir', by: a.by}); });
+  D.factures.filter(f => inP(f.date)).forEach(f => { const v = venteDe(f); if (v) R.push({k: 'fact', d: f, type: 'Facture ' + f.type, date: f.date, at: f.at || '', num: f.numero, client: cname(f), ttc: r3(+v.totals.net || +v.totals.ttc || 0), ht: r3(+v.totals.ht || 0), duT: r3(+f.totals.net || +f.totals.ttc || 0), annule: false, act: actDoc(f), by: f.by}); });
+  D.avoirs.filter(a => inP(a.date)).forEach(a => { const f = a.factureId ? byId(D.factures, a.factureId) : null, vf = f ? venteDe(f) : null; if (f && !a.partiel && vf !== f) { /* annulation : seulement ce qui avait été compté */ if (vf) R.push({k: 'av', d: a, type: 'Avoir', date: a.date, at: a.at || '', num: a.numero, client: cname(a), ttc: -r3(+vf.totals.net || +vf.totals.ttc || 0), ht: -r3(+vf.totals.ht || 0), annule: false, act: actDoc(f), by: a.by}); return; } const v = r3(a.partiel ? +a.totals.ttc || 0 : (a.totals.net != null ? +a.totals.net : +a.totals.ttc || 0)); R.push({k: 'av', d: a, type: 'Avoir', date: a.date, at: a.at || '', num: a.numero, client: cname(a), ttc: -v, ht: -r3(+a.totals.ht || 0), annule: false, act: a.ticketNumero ? 'Comptoir' : f ? actDoc(f) : 'Comptoir', by: a.by}); });
   return R.sort((x, y) => (x.date + x.at).localeCompare(y.date + y.at) || (x.num || '').localeCompare(y.num || ''));
 }
 const jEnc = (du, au) => D.paiements.filter(p => !p.annule && p.date >= du && p.date <= au && !String(p.id || '').startsWith('tmp'));
@@ -8295,7 +8297,7 @@ function jSummaryHtml(S) {
 function jModeSel(cur) { return `<div class="flex gap-1" role="group" aria-label="Période">${[['jour', 'Jour'], ['mois', 'Mois'], ['annee', 'Année']].map(([v, l]) => `<button type="button" class="btn btn-sm ${v === cur ? 'btn-p' : 'btn-o'}" data-a="filt" data-f="tkv" data-v="${v}">${l}</button>`).join('')}</div>`; }
 const jExp = (k, du, au) => btn('jxls', 'Excel', 'btn-o', `data-du="${du}" data-au="${au}"`, 'down') + btn('jpdf', 'PDF', 'btn-o', `data-du="${du}" data-au="${au}" data-k="${k}"`, 'down');
 function jPieceRows(P, withDate) {
-  return P.map(x => { const paid = x.k === 'av' ? null : paidOf(x.d, x.k), du = x.ttc, re = paid == null ? 0 : r3(du - paid);
+  return P.map(x => { const paid = x.k === 'av' ? null : paidOf(x.d, x.k), du = x.duT != null ? x.duT : x.ttc, re = paid == null ? 0 : r3(du - paid);
     return `<tr class="fi${x.annule ? ' text-mute' : ''}"><td class="font-semibold">${x.k === 'tic' || x.k === 'fact' || x.k === 'av' ? docLink(x.k === 'tic' ? 'tic' : x.k === 'fact' ? 'fact' : 'av', x.d) : esc(x.num)}${x.annule ? ' ' + bd('Annulé') : ''}</td><td>${withDate ? fdate(x.date) + ' ' : ''}${x.at ? esc(new Date(x.at).toTimeString().slice(0, 5)) : ''}</td><td>${esc(x.type)}</td><td>${esc(x.client)}</td><td>${esc(x.act)}</td><td>${esc(x.by ? nameOf(x.by) : '')}</td><td class="num">${fmt(x.ttc)}</td><td>${x.annule || x.k === 'av' ? '' : re <= 0.0005 ? bd('Payé', 'b-ok') : paid > 0 ? bd('Reste ' + fmt(re), 'b-warn') : bd('Non payé', 'b-bad')}</td></tr>`; }).join('');
 }
 function vJourVentes() {
