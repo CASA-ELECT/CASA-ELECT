@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612262350";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612262359";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -11122,8 +11122,11 @@ function selcOpen(sel, q) {
   const all = [...sel.querySelectorAll('option')].filter(o => o.value !== '' && !o.disabled), hits = all.filter(o => !w.length || w.every(k => normS(o.textContent).includes(k)));
   hits.slice(0, 80).forEach(o => { const g = o.parentNode.tagName === 'OPTGROUP' ? o.parentNode.label : null; if (g !== grp) { grp = g; if (g) h += `<div class="selc-g">${esc(g)}</div>`; } h += `<div class="selc-o${n === 0 ? ' on' : ''}" data-v="${esc(o.value)}" role="option">${esc(o.textContent.trim())}</div>`; n++; });
   C.list.innerHTML = h + (hits.length > 80 ? `<div class="selc-g">${hits.length - 80} autre(s) : précisez la recherche…</div>` : '') + (!hits.length ? '<div class="selc-g">Aucun résultat</div>' : '');
-  C.list.hidden = false;
+  C.list.hidden = false; selcPlace(sel);
 }
+/* (26/12, défaut 251) la liste s'affiche par-dessus la fenêtre, du côté où il y a le plus de place : elle n'est plus coupée par le bas de la fenêtre */
+function selcPlace(sel) { const C = sel._selc, r = C.in.getBoundingClientRect(), v = window.visualViewport, haut = v ? v.offsetTop : 0, bas = haut + (v ? v.height : innerHeight), b = bas - r.bottom - 10, h = r.top - haut - 10, up = b < 220 && h > b, st = C.list.style; Object.assign(st, {position: 'fixed', left: r.left + 'px', width: r.width + 'px', right: 'auto', maxHeight: Math.max(120, Math.min(420, up ? h : b)) + 'px', top: up ? 'auto' : r.bottom + 2 + 'px', bottom: up ? innerHeight - r.top + 2 + 'px' : 'auto'}); }
+const selcSuit = e => SELC.forEach(sel => { const C = sel._selc; if (C && !C.list.hidden && !(e && e.target === C.list)) selcPlace(sel); }); document.addEventListener('scroll', selcSuit, true); addEventListener('resize', selcSuit); if (window.visualViewport) visualViewport.addEventListener('resize', selcSuit);
 function selcClose(sel, keep) { const C = sel._selc; if (!C) return; C.list.hidden = true; if (!keep) C.in.value = selcTxt(sel); }
 function selcPick(sel, v) { sel.value = v; sel._selc.in.value = selcTxt(sel); selcClose(sel, true); sel.dispatchEvent(new Event('input', {bubbles: true})); sel.dispatchEvent(new Event('change', {bubbles: true})); }
 function selqEnhance(root) {
@@ -11148,12 +11151,12 @@ function selqEnhance(root) {
   });
 }
 setInterval(() => { SELC.forEach(sel => { if (!sel.isConnected) { SELC.delete(sel); return; } const C = sel._selc; if (C && document.activeElement !== C.in && C.list.hidden) { const t = selcTxt(sel); if (C.in.value !== t) C.in.value = t; } }); }, 600);
-let SELQT = 0; new MutationObserver(() => { clearTimeout(SELQT); SELQT = setTimeout(() => { try { selqEnhance(document); } catch (e) {} }, 60); }).observe(document.body, {childList: true, subtree: true});
+let SELQT = 0; new MutationObserver(() => { if (SELQT) return; SELQT = setTimeout(() => { SELQT = 0; try { selqEnhance(document); } catch (e) {} }, 60); }).observe(document.body, {childList: true, subtree: true});
 function showModal(t, html, wide) { $('#mt').textContent = t; $('#mb').innerHTML = html; $('#mdl').classList.toggle('wide', !!wide); $('#ov').hidden = false; }
 /* Remarque 148 : réduire une fenêtre (jusqu'à 3) et la rouvrir telle quelle */
 const MINI = [];
-const MINIG = () => ({ED, PFX, PF_CUR, SHOWN, OVC, OUVE, CE, RCV, IVT, BML, CHIF, RX, AVF, RTF, DFE, RLB});
-const MINIS = s => { ({ED, PFX, PF_CUR, SHOWN, OVC, OUVE, CE, RCV, IVT, BML, CHIF, RX, AVF, RTF, DFE, RLB} = s); };
+const MINIG = () => ({ED, PFX, PF_CUR, SHOWN, OVC, OUVE, CE, RCV, IVT, BML, CHIF, RX, AVF, RTF, DFE, RLB, DR, CJ});
+const MINIS = s => { ({ED, PFX, PF_CUR, SHOWN, OVC, OUVE, CE, RCV, IVT, BML, CHIF, RX, AVF, RTF, DFE, RLB, DR, CJ} = s); };
 function miniBar() { const b = $('#minibar'); if (!b) return; b.innerHTML = MINI.map(m => `<button type="button" class="btn btn-p btn-sm" style="box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:80vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" data-a="modrest" data-id="${m.id}" title="Rouvrir">↩ ${esc(m.lbl)}</button>`).join(''); }
 function modMin() { if ($('#ov').hidden) return; if (DUPR) return closeModal(); if (MINI.length >= 3) return toast('Déjà 3 fenêtres réduites : rouvrez-en une d\'abord.', true);
   const mb = $('#mb'), frag = document.createDocumentFragment(); while (mb.firstChild) frag.appendChild(mb.firstChild); const t = $('#mt').textContent, cl = ED && ED.client && ED.client.nom ? ' · ' + ED.client.nom : '';
