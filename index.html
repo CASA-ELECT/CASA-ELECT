@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612270939";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612271851";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -781,7 +781,7 @@ function docHtml(d) {
   if (d.reliquat) refs.push('<b>Reliquat reporté sur :</b> ' + esc(d.reliquat));
   if (d.cmdNumero) refs.push('<b>Commande client :</b> ' + esc(d.cmdNumero));
   if (d.devisNumero) refs.push('<b>Devis :</b> ' + esc(d.devisNumero));
-  if (d.situation) refs.push('<b>Situation de travaux n° ' + d.situation.n + '</b> · chantier ' + esc(d.dossier || '') + (d.situation.devis ? ' · marché / devis ' + esc(d.situation.devis) : '') + ' · avancement global ' + d.situation.avancement + ' %');
+  if (d.situation) refs.push('<b>Situation de travaux n° ' + d.situation.n + '</b> · chantier ' + esc(d.dossier || '') + (d.situation.devis ? ' · marché / devis ' + esc(d.situation.devis) : '') + ' · avancement global ' + String(d.situation.avancement).replace('.', ',') + ' %');
   if (d.blNums && d.blNums.length) refs.push('<b>Bons de livraison :</b> ' + d.blNums.map(esc).join(', '));
   const box2 = refs.length ? `<div class="box"><h4>Références</h4>${refs.join('<br>')}</div>` : '';
   /* (21/12, remarque 176, précisée par Anis) cadre « Livré par » à part (chauffeur, véhicule), au-dessus des références ; le cadre Références (dossier…) reste inchangé */
@@ -2814,7 +2814,7 @@ async function chSitSave() {
   const cl = d.client || {}, c = (D.clients || []).find(x => x.nom === cl.nom) || {}, client = {nom: cl.nom || '', mf: cl.mf || c.mf || '', adresse: cl.adresse || c.adresse || ''};
   const lignes = L.map(l => ({id: uid(), desig: l.desig + ' · avancement ' + l.prev + ' % → ' + r3(l.cum) + ' %', ref: l.ref || '', qte: 1, pu: l.mt, tva: l.tva}));
   const t0 = calc(lignes, 'FT'), rg = +d.ch.rg || 0, rgm = r3(t0.ttc * rg / 100), cum = {...(((d.ch.sits || []).filter(s => !s.annulee).slice(-1)[0] || {}).cum || {})}; CSIT.L.forEach(l => { cum[l.i] = r3(l.cum); });
-  const r = await createFacture('FT', client, lignes, {noStock: true, dossier: d.numero, activite: 'Travaux', source: 'situation', situation: {n: CSIT.n, avancement: chPct(d), devis: (chDevis(d) || {}).numero || ''}, ...(rg ? {rg: {taux: rg, montant: rgm}} : {}), opId: uid() + uid()});
+  const r = await createFacture('FT', client, lignes, {noStock: true, dossier: d.numero, activite: 'Travaux', source: 'situation', situation: {n: CSIT.n, avancement: sitPct(sumBy(CSIT.L, l => (+l.ht || 0) * (+l.cum || 0) / 100), sumBy(CSIT.L, l => +l.ht || 0), d), devis: (chDevis(d) || {}).numero || ''}, ...(rg ? {rg: {taux: rg, montant: rgm}} : {}), opId: uid() + uid()});
   await chUpd(d, {sits: [...(d.ch.sits || []), {n: CSIT.n, factId: r.id, numero: r.numero, date: ds(), ht: t0.ht, ttc: t0.ttc, rg: rgm, cum, par: ctx.uid || ''}]});
   CSIT = null; closeModal(); toast('Facture de situation ' + r.numero + ' créée');
 }
@@ -2894,12 +2894,14 @@ function chAttHtml(d, n, L, date) { const S = cfg();
   return `<div style="font-family:Inter,Arial,sans-serif;font-size:12px;color:#111">${logoBlock(S)}<h2 style="text-align:center;margin:14px 0 2px">ATTACHEMENT DES TRAVAUX N° ${n}</h2><p style="text-align:center;margin:0 0 10px">Chantier ${esc(d.numero)} · ${esc((d.client || {}).nom || '')}${d.lieu ? ' · ' + esc(d.lieu) : ''} · arrêté au ${fdate(date)}</p>
     <table style="width:100%;border-collapse:collapse"><thead><tr>${['N°', 'Désignation', 'U', 'Qté marché', 'Cumul précédent', 'Période', 'Cumul', '%'].map((h, i) => `<th style="border:1px solid #cbd5e1;padding:4px;text-align:${i > 2 ? 'right' : 'left'};background:#f1f5f9">${h}</th>`).join('')}</tr></thead><tbody>${bordTable(L, {cols: 8, row: l => `<tr>${[esc(l.ref), esc(l.desig), esc(l.unite), l.qm, l.prev, r3(l.cum - l.prev), l.cum, l.qm ? Math.round(l.cum / l.qm * 100) + ' %' : ''].map((v, i) => `<td style="border:1px solid #e2e8f0;padding:4px;text-align:${i > 2 ? 'right' : 'left'};vertical-align:top${i > 2 ? ';white-space:nowrap' : ''}">${v}</td>`).join('')}</tr>`})}</tbody></table>
     <div style="display:flex;justify-content:space-between;gap:30px;margin-top:36px"><div style="flex:1;border-top:1px solid #999;padding-top:6px">Pour le client (nom, date, signature)</div><div style="flex:1;border-top:1px solid #999;padding-top:6px">Pour ${esc(S.raison || 'CASA-ELECT')} (signature et cachet)</div></div></div>`; }
+/* (27/12, défaut 261) avancement imprimé sur la facture = valeur réalisée ÷ marché ; avant : avancement du planning, qui pouvait contredire les quantités */
+const sitPct = (fait, tot, d) => tot > 0 ? Math.round(fait / tot * 1000) / 10 : chPct(d);
 async function chSitSaveQ() {
   chSitGrabQ(); const d = chById(CSIT.did); if (!d) return; const L = CSIT.L; if (!L.some(l => l.cum - l.prev > 0.0005)) { toast('Aucune quantité nouvelle à facturer.', true); return; }
   const cl = d.client || {}, c = (D.clients || []).find(x => x.nom === cl.nom) || {}, client = {nom: cl.nom || '', mf: cl.mf || c.mf || '', adresse: cl.adresse || c.adresse || ''};
   const lignes = L.map(l => ({id: uid(), ref: l.ref, desig: l.desig, unite: l.unite, qte: r3(l.cum - l.prev), pu: l.pu, tva: l.tva, lot: l.lot, lotNom: l.lotNom, mo: true, sit: {qm: l.qm, prev: l.prev, cum: r3(l.cum)}}));
   const t0 = calc(lignes, 'FT'), rg = +d.ch.rg || 0, rgm = r3(t0.ttc * rg / 100), cumQ = {}; L.forEach(l => { cumQ[l.id] = r3(l.cum); });
-  const r = await createFacture('FT', client, lignes, {noStock: true, dossier: d.numero, activite: 'Travaux', source: 'situation', situation: {n: CSIT.n, avancement: chPct(d), devis: (chDevis(d) || {}).numero || '', bordereau: true}, ...(rg ? {rg: {taux: rg, montant: rgm}} : {}), opId: uid() + uid()});
+  const r = await createFacture('FT', client, lignes, {noStock: true, dossier: d.numero, activite: 'Travaux', source: 'situation', situation: {n: CSIT.n, avancement: sitPct(sumBy(L, l => (+l.cum || 0) * (+l.pu || 0)), sumBy(L, l => (+l.qm || 0) * (+l.pu || 0)), d), devis: (chDevis(d) || {}).numero || '', bordereau: true}, ...(rg ? {rg: {taux: rg, montant: rgm}} : {}), opId: uid() + uid()});
   await chUpd(d, {sits: [...(d.ch.sits || []), {n: CSIT.n, factId: r.id, numero: r.numero, date: ds(), ht: t0.ht, ttc: t0.ttc, rg: rgm, cumQ, att: L.map(l => ({id: l.id, ref: l.ref, desig: l.desig, unite: l.unite, lot: l.lot, lotNom: l.lotNom, qm: l.qm, prev: l.prev, cum: r3(l.cum)})), par: ctx.uid || ''}]});
   CSIT = null; closeModal(); toast('Facture de situation ' + r.numero + ' créée');
 }
