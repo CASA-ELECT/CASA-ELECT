@@ -111,7 +111,7 @@ window.CASA_AIDE = {
   espace: ['Surveiller la place utilisée par les données.', '« Actualiser » mesure la place ; suivez les conseils affichés.', 'Rien n\'est retiré sans votre confirmation.', 'sauvegarde'],
   /* ---- page Chiffrage (onglets) ---- */
   'cf:dossier': ['Noter l\'acheteur, les dates, les garanties et décider si vous répondez.', 'Collez le cahier des charges dans son onglet : les cases vides se remplissent. Vérifiez-les ici.', '', '#cahier,#bordereau'],
-  'cf:cahier': ['Garder l\'essentiel du cahier des charges.', 'Collez le texte préparé par Claude → « Lire la réponse » → vérifiez chaque point.', 'La lecture remplit aussi la fiche du dossier. Une case déjà remplie par vous ne change pas.', '#dossier,#bordereau'],
+  'cf:cahier': ['Garder l\'essentiel du cahier des charges.', 'Collez le texte préparé par Claude → « Lire la réponse » → vérifiez chaque point.', 'La lecture remplit aussi la fiche du dossier et le schéma unifilaire des armoires. Une case ou un schéma déjà remplis par vous ne changent pas.', '#dossier,#bordereau'],
   'cf:bordereau': ['Mettre les lignes du client dans l\'offre.', 'Importez l\'Excel → vérifiez l\'aperçu → appliquez → relisez les quantités.', 'Importer remplace le bordereau actuel. L\'application propose ensuite articles et heures.', '#lignes'],
   'cf:lignes': ['Décider comment chaque ligne est faite : articles, heures, artisan ou devis.', 'Commencez par « à compléter », puis « hypothèse », puis « sûr ».', '« Proposer à nouveau » ne touche pas vos modifications. « Garder comme ouvrage » sert aux prochaines offres.', '#articles,#chiffrage'],
   'cf:articles': ['Vérifier tous les articles de l\'offre et leur prix d\'achat.', 'Changez un article si besoin, choisissez les fournisseurs, complétez les prix manquants.', '« Changer » remplace l\'article seulement dans la ligne choisie.', '#demandes,#lignes'],
@@ -220,6 +220,7 @@ window.CASA_AIDE_CF = {
     ['=Gammes dont la plaque', 'Cochée : l\'application ajoute la plaque au prix de chaque point. Décochée : elle considère que la plaque est déjà comprise avec le mécanisme.'],
     ['=Gammes dont la plaque', 'Seule la gamme utilisée compte. Laissez les autres cases comme elles sont.'],
     ['=Travaux hors activité', 'Écrivez ce que l\'artisan vous demande, sans votre marge.'],
+    ['[data-schd]', 'Complète : tout est compté dans cette ligne. Détaillée : les disjoncteurs gardent le prix de leur article, l\'enveloppe et les accessoires restent ici.'],
     ['=Fabriqué sur place', 'Ce que vous construisez sur le chantier : regard, couvercle, tranchée. Ce n\'est pas un article. Remplissez vos valeurs une fois : le coût suit les dimensions.'],
     ['=Fabriqué sur place', 'Dans une ligne, ouvrez la liste des articles, puis « + Fabriqué sur place ». Pendant le chantier, rattachez la dépense réelle à cette ligne.'],
     ['^[aria-label^="Mode de chiffrage"]', 'Mode « Famille » : point complet calculé pour vous (appareil, boîte, conduit, câble). « Composants libres » : vos articles. « Coffret » : depuis le schéma. « Devis fournisseur » : prix à demander. « Forfait d\'heures » : main-d\'œuvre seule.']],
