@@ -114,7 +114,7 @@ window.CASA_AIDE = {
   'cf:cahier': ['Garder l\'essentiel du cahier des charges.', 'Collez le texte préparé par Claude → « Lire la réponse » → vérifiez chaque point.', 'La lecture remplit aussi la fiche du dossier. Une case déjà remplie par vous ne change pas.', '#dossier,#bordereau'],
   'cf:bordereau': ['Mettre les lignes du client dans l\'offre.', 'Importez l\'Excel → vérifiez l\'aperçu → appliquez → relisez les quantités.', 'Importer remplace le bordereau actuel. L\'application propose ensuite articles et heures.', '#lignes'],
   'cf:lignes': ['Décider comment chaque ligne est faite : articles, heures, artisan ou devis.', 'Commencez par « à compléter », puis « hypothèse », puis « sûr ».', '« Proposer à nouveau » ne touche pas vos modifications. « Garder comme ouvrage » sert aux prochaines offres.', '#articles,#chiffrage'],
-  'cf:articles': ['Vérifier tous les articles de l\'offre et leur prix d\'achat.', 'Changez un article si besoin, choisissez les fournisseurs, complétez les prix manquants.', 'Un article changé ici change dans toutes les lignes qui l\'utilisent.', '#demandes,#lignes'],
+  'cf:articles': ['Vérifier tous les articles de l\'offre et leur prix d\'achat.', 'Changez un article si besoin, choisissez les fournisseurs, complétez les prix manquants.', '« Changer » remplace l\'article seulement dans la ligne choisie.', '#demandes,#lignes'],
   'cf:demandes': ['Demander des prix aux fournisseurs.', 'Envoyez ce qui est prêt → saisissez les réponses → retenez un prix.', 'Un fournisseur déjà consulté ne reçoit que les nouveaux articles.', '#propositions,#chiffrage'],
   'cf:propositions': ['Retrouver un prix, une marque ou une variante déjà proposés par un fournisseur.', 'Cherchez l\'article : toutes les offres sont dans la même liste.', '', '#demandes,#articles'],
   'cf:chiffrage': ['Calculer le coût et le prix de vente de chaque ligne.', 'Réglez la main-d\'œuvre → les frais de chantier → la marge, puis lisez le bénéfice.', '« Jours de travail » calcule le coût avec vos jours réels ; le délai du client reste pour le plan d\'exécution.', '#lignes,#recap'],
@@ -184,3 +184,77 @@ window.CASA_AIDE_CHAMPS = (root, D) => { if (!root || !D) return; const mk = (c,
   if (D._d && !root.querySelector('.aide-d')) root.prepend(mk('aide-d', D._d));
   if (D._f && !root.querySelector('.aide-s')) { const n = mk('aide-s sm:col-span-2', 'Ensuite : ' + D._f), b = [...root.querySelectorAll('.justify-end')].pop(); b ? b.before(n) : root.append(n); } };
 window.CASA_AIDE_DEF = (root, titre) => { const F = window.CASA_AIDE_F, f = root.querySelector('form[data-pf],form[data-form]'), k = f && (f.dataset.pf || f.dataset.form); if (k) return F[k] || null; const m = Object.keys(F).find(x => x.startsWith('m:') && x.slice(2).split('|').some(t => titre.startsWith(t))); return m && Object.keys(F[m]).some(x => x[0] === '#' && root.querySelector(x)) ? F[m] : null; };
+
+/* Remarque 280, partie 2 (28/12/2026) : aide des réglages du Chiffrage, un groupe par onglet.
+   [où, phrase] ; où = #identifiant ou [attribut] : sous le champ ; « =Texte » : sous le titre qui commence ainsi ; « ^sélecteur » : au-dessus du tableau. */
+window.CASA_AIDE_CF = {
+  dossier: [
+    ['#d-delai', 'Délai donné par le client. Il sert au planning et à la prévision d\'argent.'],
+    ['#d-caution', 'L\'application en déduit le montant estimé (caution × 100) : c\'est seulement un ordre de grandeur.'],
+    ['#k-capa', 'Tous vos ouvriers, pas seulement ceux de cette offre.'],
+    ['#r-st', 'À changer après l\'ouverture des plis. Le devis suit ce choix : gagnée = devis accepté.'],
+    ['#r-md', 'Écrivez le montant TTC du PDF : l\'application calcule le HT.'],
+    ['#d-regl', 'Change la prévision d\'argent, pas votre prix.'],
+    ['#d-rg', 'Part gardée par le client après les travaux : vous la recevez plus tard.'],
+    ['=Tri go', 'Notez chaque critère de 0 à 4. Un critère de poids 2 compte double. Une seule case éliminatoire cochée suffit à écarter l\'offre.'],
+    ['=Fichiers du dossier', 'Les fichiers restent sur votre PC : l\'application ne les garde pas.']],
+  cahier: [['#cd-t', 'Collez tout le texte rendu par Claude, jusqu\'à la ligne TOTAL. S\'il est en deux morceaux, collez le premier, lisez-le, puis collez le deuxième.']],
+  bordereau: [
+    ['=Importer le bordereau', 'Attention : importer remplace tout le bordereau, avec les articles et les heures que vous avez déjà corrigés.'],
+    ['^[data-bpok]', 'La ligne grise est le texte lu ; corrigez dans la case blanche. La note interne ne s\'imprime jamais.']],
+  lignes: [
+    ['#g-gam', 'C\'est ici que vous choisissez la marque des prises et des interrupteurs. Toutes les lignes « Famille » suivent.'],
+    ['#g-sg', 'La finition change l\'article et son prix : choisissez-la si le client l\'impose.'],
+    ['#g-pose', 'Change les conduits et les heures de toutes les lignes « Famille ». Une ligne peut avoir sa propre pose.'],
+    ['#g-mur', 'Compte seulement en pose encastrée : le béton demande plus d\'heures que la brique.'],
+    ['#g-h', 'Le coût d\'un seul ouvrier pour une heure, pas de toute l\'équipe.'],
+    ['#g-m', 'Sert seulement à l\'estimation de cet onglet. Votre prix de vente dépend des marges de l\'onglet Chiffrage.'],
+    ['=Temps par unité', 'En heures : 0,5 = 30 minutes. Le temps de la distance s\'ajoute à part.'],
+    ['=Travaux types', 'Heures proposées pour une pièce ou un mètre. Exemple : 0,4 = 24 minutes par disjoncteur.'],
+    ['=Longueur moyenne', 'Utilisée quand le client n\'écrit pas la distance. Trop courte, votre câble est sous-estimé.'],
+    ['=Temps au mètre', 'Heures ajoutées pour chaque mètre de distance de la ligne.'],
+    ['=Nature des murs (sur', '1 = temps normal ; 1,5 = 50 % d\'heures en plus.'],
+    ['=Coefficients de difficulté', 'Ils comptent seulement si vous les cochez sur une ligne. 1,2 = 20 % d\'heures en plus.'],
+    ['=Conditionnement des conduits', 'Longueur de la barre que vous vendez. Une valeur fausse change le prix du conduit.'],
+    ['=Gammes dont la plaque', 'Ces cases ne choisissent pas la gamme de l\'offre : elle se choisit plus haut, dans « Gamme d\'appareillage ».'],
+    ['=Gammes dont la plaque', 'Cochée : l\'application ajoute la plaque au prix de chaque point. Décochée : elle considère que la plaque est déjà comprise avec le mécanisme.'],
+    ['=Gammes dont la plaque', 'Seule la gamme utilisée compte. Laissez les autres cases comme elles sont.'],
+    ['=Travaux hors activité', 'Écrivez ce que l\'artisan vous demande, sans votre marge.'],
+    ['^[aria-label^="Mode de chiffrage"]', 'Mode « Famille » : point complet calculé pour vous (appareil, boîte, conduit, câble). « Composants libres » : vos articles. « Coffret » : depuis le schéma. « Devis fournisseur » : prix à demander. « Forfait d\'heures » : main-d\'œuvre seule.']],
+  articles: [['=Pour chaque ligne', '« Changer » remplace l\'article seulement dans cette ligne, pas dans les autres.']],
+  demandes: [['#dd-f', 'Pour demander un prix tout de suite, sans attendre la vague. Cochez ensuite les articles à envoyer.']],
+  chiffrage: [
+    ['[data-cxp="plaf"]', 'Évite de trop charger une petite ligne avec les frais de chantier.'],
+    ['[data-cxp="st"]', 'Part du loyer, du bureau et des charges de la société. 0 = non compté dans votre prix.'],
+    ['[data-cxp="al"]', 'Réserve pour les imprévus.'],
+    ['[data-cxp="mMin"]', 'Prix plancher : la remise respecte cette marge tant que c\'est possible.'],
+    ['[data-cxp="eq"]', 'L\'équipe de ce chantier. Elle sert à la durée et aux repas.'],
+    ['=Main-d\'œuvre', '« Heures par ligne » : durée calculée par l\'application. « Jours de travail » : vous donnez la durée réelle, et le coût la suit.'],
+    ['#mo-tot', 'Vos jours réellement travaillés, par exemple 30. Ce n\'est pas le délai du client.'],
+    ['=Partage des heures', 'Sert à répartir les jours entre les phases. Chaque ligne doit faire 100 %.'],
+    ['=Frais de chantier', 'Repas = ouvriers × jours × prix. Mettez 0 si vous ne le payez pas.'],
+    ['=Marge par famille', 'La marge s\'ajoute au prix de revient : 100 DT avec 25 % = 125 DT.'],
+    ['[data-a="cxfam"]', 'Ce bouton efface les marges et les prix imposés mis ligne par ligne.'],
+    ['^[aria-label="Type de marge"]', 'Marge : 30 % ou coefficient 1,3 donnent le même prix. « Prix imposé » est arrondi au dinar supérieur et peut baisser avec la remise ; un prix signé ne change jamais.'],
+    ['^[aria-label="Type de marge"]', 'Fiabilité : une quantité « Peut être annulée » ne porte aucun frais de chantier. Si le client l\'annule, vous ne les perdez pas.']],
+  achats: [['=Trésorerie du marché', 'Un solde négatif = l\'argent que vous avancez avant d\'être payé.']],
+  recap: [
+    ['=Marge de toute l\'offre', '1 pt = 1 % du prix de revient, sur toutes les lignes. Les prix signés ne changent pas.'],
+    ['#cx-rem', 'Écrivez le total TTC voulu : l\'application baisse les marges, jamais les coûts.'],
+    ['=Conseil de prix', '« Appliquer » change la marge de toute l\'offre.'],
+    ['=Si les quantités', 'Montre votre bénéfice si le client commande moins que prévu.'],
+    ['=Versions de l\'offre', 'Enregistrez une version avant une remise, pour pouvoir comparer.']],
+  depot: [
+    ['=Contrôles avant dépôt', 'Corrigez ces points avant d\'envoyer votre offre.'],
+    ['=Bordereau à déposer : à partir', 'Le plus sûr : les prix sont écrits dans le fichier reçu du client.']],
+  planex: [
+    ['=Fichiers à joindre', 'Ajoutez-les juste avant de générer : ils ne sont pas gardés.'],
+    ['=Planning', 'Durée du client partagée entre les phases. « Enlever » retire la phase du plan, pas de votre prix.'],
+    ['=Liste des équipements', 'Décochez ce que vous ne voulez pas imprimer. Votre prix ne change pas.']],
+  propositions: [['[aria-label="Période"]', 'Un prix de plus de 6 mois est à redemander avant de l\'utiliser.']]
+};
+window.CASA_AIDE_CF_POSE = (root, L) => { if (!root) return; root.querySelectorAll('.aide-t').forEach(e => e.remove()); (L || []).forEach(([ou, txt]) => { const d = document.createElement('div'); d.className = 'aide-t'; d.textContent = txt;
+  const fin = e => { while (e.nextElementSibling && e.nextElementSibling.classList.contains('aide-t')) e = e.nextElementSibling; e.after(d); };
+  if (ou[0] === '=') { const t = ou.slice(1), h = [...root.querySelectorAll('h3,summary,b,p.sm')].find(e => e.textContent.trim().startsWith(t) && !e.closest('#aide-box,.aide-t')); if (!h) return; const s = h.closest('summary'); fin(s || (h.parentElement.tagName === 'SPAN' ? h.closest('.row') || h : h)); }
+  else if (ou[0] === '^') { const e = root.querySelector(ou.slice(1)), t = e && (e.closest('.scroll') || e.closest('table')); if (t) t.before(d); }
+  else { const e = root.querySelector(ou); if (e) fin(e.tagName === 'BUTTON' ? e.closest('.row') || e : e); } }); };
