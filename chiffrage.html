@@ -314,8 +314,9 @@ function cleanText(raw) { let t = String(raw || '').replace(/\s+/g, ' ').trim(),
   return {clean: t, note, fixes}; }
 /* ---------- lignes manquantes : comparaison avec l'offre la plus proche de l'historique ---------- */
 function missingCheck() { const cur = lines().filter(l => l.clean); if (cur.length < 3) return null; const G = cur.map(l => tri(l.clean)); let best = null;
-  HOFF().forEach(o => { const sims = o.lines.map(h => { const g = tri(h.clean), g2 = h.raw ? tri(h.raw) : null; if (cur.some(l => l.n === h.n && h.q != null && +l.q === +h.q)) return 1; return Math.max(...G.map((x, i) => Math.max(triSim(x, g), g2 ? triSim(x, g2) : 0, cur[i].raw && g2 ? triSim(tri(cur[i].raw), g2) : 0))); }), hit = sims.filter(x => x >= 0.5).length / Math.max(1, o.lines.length), cover = cur.filter((l, i) => o.lines.some(h => triSim(G[i], tri(h.clean)) >= 0.5)).length / cur.length;
-    if (cover >= 0.4 && (!best || hit > best.hit)) best = {o, sims, hit, cover}; });
+  HOFF().forEach(o => { const sims = o.lines.map(h => { const g = tri(h.clean), g2 = h.raw ? tri(h.raw) : null; if (cur.some((l, i) => l.n === h.n && h.q != null && +l.q === +h.q && triSim(G[i], g) >= 0.3)) return 1; return Math.max(...G.map((x, i) => Math.max(triSim(x, g), g2 ? triSim(x, g2) : 0, cur[i].raw && g2 ? triSim(tri(cur[i].raw), g2) : 0))); }), hit = sims.filter(x => x >= 0.5).length / Math.max(1, o.lines.length), cover = cur.filter((l, i) => o.lines.some(h => triSim(G[i], tri(h.clean)) >= 0.5)).length / cur.length;
+    /* (28/12, défaut 285) même acheteur, ou presque le même bordereau : sinon deux chantiers différents qui se ressemblent donnaient une fausse alerte */
+    const mem = o.meta && sameBuyer(o.meta.acheteur, S.dos.acheteur); if (mem ? cover >= 0.4 && hit >= 0.6 : cover >= 0.7 && hit >= 0.8) if (!best || hit > best.hit) best = {o, sims, hit, cover}; });
   if (!best) return null; const miss = best.o.lines.filter((h, i) => best.sims[i] < 0.45); return miss.length ? {o: best.o, miss, cover: best.cover} : null; }
 /* ---------- historique des offres : acheteur, résultats, concurrents, charge ---------- */
 const HMETA_EX = {acheteur: '', lieu: '', statut: '', ht: 0, md: null, gagnant: '', concurrents: [], debut: '', delai: 0, ouv: 0};
