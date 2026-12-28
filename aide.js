@@ -220,6 +220,8 @@ window.CASA_AIDE_CF = {
     ['=Gammes dont la plaque', 'Cochée : l\'application ajoute la plaque au prix de chaque point. Décochée : elle considère que la plaque est déjà comprise avec le mécanisme.'],
     ['=Gammes dont la plaque', 'Seule la gamme utilisée compte. Laissez les autres cases comme elles sont.'],
     ['=Travaux hors activité', 'Écrivez ce que l\'artisan vous demande, sans votre marge.'],
+    ['=Fabriqué sur place', 'Ce que vous construisez sur le chantier : regard, couvercle, tranchée. Ce n\'est pas un article. Remplissez vos valeurs une fois : le coût suit les dimensions.'],
+    ['=Fabriqué sur place', 'Dans une ligne, ouvrez la liste des articles, puis « + Fabriqué sur place ». Pendant le chantier, rattachez la dépense réelle à cette ligne.'],
     ['^[aria-label^="Mode de chiffrage"]', 'Mode « Famille » : point complet calculé pour vous (appareil, boîte, conduit, câble). « Composants libres » : vos articles. « Coffret » : depuis le schéma. « Devis fournisseur » : prix à demander. « Forfait d\'heures » : main-d\'œuvre seule.']],
   articles: [['=Pour chaque ligne', '« Changer » remplace l\'article seulement dans cette ligne, pas dans les autres.']],
   demandes: [['#dd-f', 'Pour demander un prix tout de suite, sans attendre la vague. Cochez ensuite les articles à envoyer.']],
