@@ -24,7 +24,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 <script src="mots-fr.js?v=1"></script>
 <script src="sbshim.js?v=202612251700"></script>
 <script src="resultats.js?v=217"></script>
-<script src="aide.js?v=1"></script>
+<script src="aide.js?v=2"></script>
 <script>
 /* ---------- module Chiffrage des offres dans l'application (remarque 175) : données de la base ---------- */
 window.CASA = {ok: false, me: '', meId: '', admin: false, arts: [], artById: {}, artByRef: {}, fourn: [], offres: [], db: null, err: ''};
@@ -75,7 +75,7 @@ main{padding:22px max(16px,env(safe-area-inset-left)) 60px}
   <p class="sub">Étape 1 : préparer le dossier, nettoyer le bordereau, décider comment chiffrer chaque ligne, choisir les fournisseurs et lancer les demandes de prix. Étape 2 : chiffrer ligne par ligne, prévoir les achats et la trésorerie, faire la remise sans toucher aux coûts.</p>
   <nav class="steps" id="steps" aria-label="Étapes"></nav>
   <div id="whobar" style="display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;margin:-4px 0 12px"></div>
-  <label title="Afficher l'aide de chaque onglet" style="display:inline-flex;align-items:center;gap:6px;min-height:34px;margin:-6px 0 10px;font-weight:600;font-size:14px;cursor:pointer"><input type="checkbox" id="aide-c" style="width:18px;height:18px"> Aide</label>
+  <button type="button" id="aide-b" class="btn" style="margin:-6px 0 10px;background:#fff;color:#00008a">Aide</button>
 </div></header>
 <main><div class="wrap">
   <p class="sample" id="samplenote"></p>
@@ -1871,8 +1871,8 @@ const V = {dossier: vDossier, cahier: vCahier, bordereau: vBordereau, lignes: vL
 function render() { if (!APPOK) { const el = document.getElementById('view'); if (el) el.innerHTML = APPMSG(); return; } try { fpRefreshAll(); } catch (e) { console.error(e); } renderEd(); nav(); const el = document.getElementById('view'), y = scrollY; el.innerHTML = V[view()](); aideMet(); scrollTo(0, y); }
 /* (28/12, remarque 279) aide de chaque onglet : même case que dans l'application ; textes dans aide.js */
 const aideOn = () => { try { return localStorage.getItem('casa-aide') === '1'; } catch (e) { return false; } };
-function aideMet() { const c = document.getElementById('aide-c'); if (c) c.checked = aideOn(); const o = document.getElementById('aide-box'); if (o) o.remove(); if (!aideOn() || !window.CASA_AIDE_HTML || !APPOK) return; document.getElementById('view').insertAdjacentHTML('afterbegin', window.CASA_AIDE_HTML('cf:' + view(), 'b', x => { const s = STEPS.find(y => '#' + y[0] === x); return s ? `<a href="${x}" style="color:#1d4ed8;text-decoration:underline">${esc(s[1])}</a>` : ''; })); }
-document.addEventListener('change', e => { if (e.target.id !== 'aide-c') return; e.stopImmediatePropagation(); try { localStorage.setItem('casa-aide', e.target.checked ? '1' : '0'); } catch (x) {} aideMet(); }, true);
+function aideMet() { const c = document.getElementById('aide-b'); if (c) c.textContent = aideOn() ? "Cacher l'aide" : 'Aide'; const o = document.getElementById('aide-box'); if (o) o.remove(); if (!aideOn() || !window.CASA_AIDE_HTML || !APPOK) return; document.getElementById('view').insertAdjacentHTML('afterbegin', window.CASA_AIDE_HTML('cf:' + view(), 'b', x => { const s = STEPS.find(y => '#' + y[0] === x); return s ? `<a href="${x}" style="color:#1d4ed8;text-decoration:underline">${esc(s[1])}</a>` : ''; })); }
+document.addEventListener('click', e => { if (!e.target.closest('#aide-b')) return; try { localStorage.setItem('casa-aide', aideOn() ? '0' : '1'); } catch (x) {} aideMet(); });
 function dlg(html) { const d = document.createElement('div'); d.className = 'dlg'; d.innerHTML = `<div role="dialog" aria-modal="true">${html}</div>`; document.body.appendChild(d); d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); }); const f = d.querySelector('input,select,button'); if (f) f.focus(); return d; }
 function msgOf(f) { const L = readyBySupplier()[f] || []; return `Bonjour,\nCASA-ELECT vous demande votre meilleur prix HT, votre délai et vos conditions de paiement pour :\n${L.map(x => `- ${fmt0(x.q)} × ${x.a.nom}`).join('\n')}\nRéponse souhaitée avant le ${dstr(addDays(3))}.\nMerci.`; }
 

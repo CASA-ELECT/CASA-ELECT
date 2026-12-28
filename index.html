@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612280933";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612281056";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -12,7 +12,7 @@ setInterval(chk,300000);setInterval(()=>{if(may())go();},15000);document.addEven
 <script src="lib/supabase.js"></script>
 <script src="sbshim.js?v=202612251700"></script>
 <script src="resultats.js?v=217"></script>
-<script src="aide.js?v=1"></script>
+<script src="aide.js?v=2"></script>
 </head><body>
 <title>CASA-ELECT</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -201,6 +201,7 @@ body.ptlock .botnav{display:none!important}
 .ttc-info{display:flex;flex-direction:column;justify-content:center;gap:.1rem;padding:.45rem .7rem;border:1px dashed var(--line);border-radius:.55rem}.ttc-info b{font-size:1.2rem}
 .logo-img{width:3.6rem;height:3.6rem;border-radius:.7rem;flex:none;display:block;box-shadow:0 6px 16px rgba(0,0,0,.35)}
 .arr-box{margin:.4rem 0;padding:.55rem .7rem;border:1px dashed var(--line);border-radius:.6rem}
+.aide-f{font-size:12.5px;line-height:1.4;color:#1d4ed8;margin-top:.2rem;font-weight:400;counter-increment:aide}.aide-f::before{content:counter(aide) ". ";font-weight:700}#mb,#view{counter-reset:aide}.aide-d,.aide-s{background:#eef4ff;color:#1b2a4a;border:1px solid #c9d8f5;border-radius:10px;padding:.5rem .75rem;font-size:13.5px;line-height:1.45;margin:.3rem 0 .6rem}
 </style>
 
 <aside id="sb" class="sb" aria-label="Navigation principale">
@@ -226,7 +227,7 @@ body.ptlock .botnav{display:none!important}
       <div class="sr"><span data-ic="search"></span><input id="q" type="search" placeholder="Rechercher..." aria-label="Recherche" autocomplete="off"></div>
       <button type="button" id="nbell" class="pill" data-a="notifs" hidden aria-label="Mes notifications">🔔<span id="nbell-n"></span></button>
       <button type="button" id="net" class="pill on" data-a="sync"></button><button type="button" id="ptout" class="btn btn-p btn-sm" data-a="pend" hidden></button><button type="button" id="pppill" hidden title="Matériel sous ma responsabilité"></button>
-      <div class="flex items-center gap-2"><span id="av" class="av">?</span><div class="hidden md:block leading-tight"><div id="me-name" class="font-semibold text-[13px]"></div><div id="me-role" class="text-xs text-mute"></div></div></div><label id="aide-l" title="Afficher l'aide de chaque page" style="display:inline-flex;align-items:center;gap:5px;min-height:34px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap"><input type="checkbox" id="aide-c" style="width:17px;height:17px"> Aide</label><span id="wm-box"></span>
+      <div class="flex items-center gap-2"><span id="av" class="av">?</span><div class="hidden md:block leading-tight"><div id="me-name" class="font-semibold text-[13px]"></div><div id="me-role" class="text-xs text-mute"></div></div></div><button type="button" id="aide-b" data-aide class="btn btn-o btn-sm" style="white-space:nowrap">Aide</button><span id="wm-box"></span>
     </div>
   </header>
   <div id="banner" class="gut" style="padding-top:.75rem"></div>
@@ -235,7 +236,7 @@ body.ptlock .botnav{display:none!important}
 
 <div id="ov" class="ov" hidden>
   <div id="mdl" class="mdl" role="dialog" aria-modal="true" aria-labelledby="mt">
-    <div class="mh"><h2 id="mt"></h2><div style="display:flex;gap:.25rem"><button type="button" class="ib mdl-x" data-a="modmax" aria-label="Agrandir" title="Agrandir la fenêtre"><span style="font-size:16px;line-height:1">⛶</span></button><button type="button" class="ib" data-a="modmin" aria-label="Réduire" title="Réduire : consulter une autre page puis revenir"><span style="font-weight:700;font-size:18px;line-height:1">—</span></button><button type="button" class="ib" data-a="close" aria-label="Fermer"><span data-ic="x"></span></button></div></div>
+    <div class="mh"><h2 id="mt"></h2><div style="display:flex;gap:.25rem;align-items:center"><button type="button" id="aide-m" data-aide class="btn btn-o btn-sm" style="white-space:nowrap" hidden>Aide</button><button type="button" class="ib mdl-x" data-a="modmax" aria-label="Agrandir" title="Agrandir la fenêtre"><span style="font-size:16px;line-height:1">⛶</span></button><button type="button" class="ib" data-a="modmin" aria-label="Réduire" title="Réduire : consulter une autre page puis revenir"><span style="font-weight:700;font-size:18px;line-height:1">—</span></button><button type="button" class="ib" data-a="close" aria-label="Fermer"><span data-ic="x"></span></button></div></div>
     <div id="mb" class="mbd"></div>
   </div>
 </div>
@@ -11247,9 +11248,12 @@ let TOUCHAT = 0, RVPAGE = '', RVRETRY = null;
 document.addEventListener('scroll', e => { if (e.target && e.target.classList && e.target.classList.contains('tw')) TOUCHAT = Date.now(); }, {passive: true, capture: true});
 /* (28/12, remarque 279) aide de chaque page : case « Aide », retenue sur cet appareil ; textes dans aide.js */
 const aideOn = () => { try { return localStorage.getItem('casa-aide') === '1'; } catch (e) { return false; } };
-function aideMet() { const c = $('#aide-c'); if (c) c.checked = aideOn(); const o = $('#aide-box'); if (o) o.remove(); if (!aideOn() || !window.CASA_AIDE_HTML) return; try { const R = myRoles(), p = ctx.admin || R.includes('commercial') ? 'b' : R.length && R.every(r => r === 'technicien') ? 't' : 'c', d = cur === 'chantiers' && CHX ? chById(CHX) : null, id = d && d.ch ? 'ch:' + (FILT.chtab || 'plan') : cur;
+/* (28/12, remarque 280) un bouton à la place de la case, et l'aide sous les champs des fenêtres */
+function aideCh() { const mb = $('#mb'), v = $('#view'), on = aideOn(); if (!window.CASA_AIDE_DEF) return; const D = mb.firstElementChild ? window.CASA_AIDE_DEF(mb, $('#mt').textContent) : null, P = window.CASA_AIDE_F['p:' + cur]; $('#aide-m').hidden = !D; if (!on) { $$('.aide-f,.aide-d,.aide-s').forEach(e => e.remove()); return; } window.CASA_AIDE_CHAMPS(mb, D); if (P) window.CASA_AIDE_CHAMPS(v, P); }
+{ let t = 0; const o = new MutationObserver(() => { if (!t) t = requestAnimationFrame(() => { t = 0; try { aideCh(); } catch (e) { console.error(e); } }); }); ['#mb', '#view'].forEach(s => o.observe($(s), {childList: true, subtree: true})); }
+function aideMet() { $$('[data-aide]').forEach(b => { b.textContent = aideOn() ? "Cacher l'aide" : 'Aide'; }); const o = $('#aide-box'); if (o) o.remove(); if (!aideOn() || !window.CASA_AIDE_HTML) return; try { const R = myRoles(), p = ctx.admin || R.includes('commercial') ? 'b' : R.length && R.every(r => r === 'technicien') ? 't' : 'c', d = cur === 'chantiers' && CHX ? chById(CHX) : null, id = d && d.ch ? 'ch:' + (FILT.chtab || 'plan') : cur;
   $('#view').insertAdjacentHTML('afterbegin', window.CASA_AIDE_HTML(id, p, x => { const m = MODULES.find(y => y.id === x); return m && modOk(m) ? `<a href="#${x}" style="color:#1d4ed8;text-decoration:underline">${esc(m.label)}</a>` : ''; })); } catch (e) { console.error(e); } }
-document.addEventListener('change', e => { if (e.target.id !== 'aide-c') return; try { localStorage.setItem('casa-aide', e.target.checked ? '1' : '0'); } catch (x) {} if (document.body.classList.contains('ptlock')) return; aideMet(); });
+document.addEventListener('click', e => { if (!e.target.closest('[data-aide]')) return; try { localStorage.setItem('casa-aide', aideOn() ? '0' : '1'); } catch (x) {} if (document.body.classList.contains('ptlock')) return; aideMet(); aideCh(); });
 function render(soft) {
   chStSync();
   if (soft && Date.now() - TOUCHAT < 1500) { clearTimeout(RVRETRY); RVRETRY = setTimeout(() => render(true), 1600); return; }
