@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612280910";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612280933";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -12,6 +12,7 @@ setInterval(chk,300000);setInterval(()=>{if(may())go();},15000);document.addEven
 <script src="lib/supabase.js"></script>
 <script src="sbshim.js?v=202612251700"></script>
 <script src="resultats.js?v=217"></script>
+<script src="aide.js?v=1"></script>
 </head><body>
 <title>CASA-ELECT</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -225,7 +226,7 @@ body.ptlock .botnav{display:none!important}
       <div class="sr"><span data-ic="search"></span><input id="q" type="search" placeholder="Rechercher..." aria-label="Recherche" autocomplete="off"></div>
       <button type="button" id="nbell" class="pill" data-a="notifs" hidden aria-label="Mes notifications">🔔<span id="nbell-n"></span></button>
       <button type="button" id="net" class="pill on" data-a="sync"></button><button type="button" id="ptout" class="btn btn-p btn-sm" data-a="pend" hidden></button><button type="button" id="pppill" hidden title="Matériel sous ma responsabilité"></button>
-      <div class="flex items-center gap-2"><span id="av" class="av">?</span><div class="hidden md:block leading-tight"><div id="me-name" class="font-semibold text-[13px]"></div><div id="me-role" class="text-xs text-mute"></div></div></div><span id="wm-box"></span>
+      <div class="flex items-center gap-2"><span id="av" class="av">?</span><div class="hidden md:block leading-tight"><div id="me-name" class="font-semibold text-[13px]"></div><div id="me-role" class="text-xs text-mute"></div></div></div><label id="aide-l" title="Afficher l'aide de chaque page" style="display:inline-flex;align-items:center;gap:5px;min-height:34px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap"><input type="checkbox" id="aide-c" style="width:17px;height:17px"> Aide</label><span id="wm-box"></span>
     </div>
   </header>
   <div id="banner" class="gut" style="padding-top:.75rem"></div>
@@ -11244,6 +11245,11 @@ function setText(sel, t) { const e = $(sel); if (e) e.textContent = t; }
 let TOUCHAT = 0, RVPAGE = '', RVRETRY = null;
 ['touchstart', 'touchmove', 'wheel'].forEach(t => document.addEventListener(t, () => { TOUCHAT = Date.now(); }, {passive: true}));
 document.addEventListener('scroll', e => { if (e.target && e.target.classList && e.target.classList.contains('tw')) TOUCHAT = Date.now(); }, {passive: true, capture: true});
+/* (28/12, remarque 279) aide de chaque page : case « Aide », retenue sur cet appareil ; textes dans aide.js */
+const aideOn = () => { try { return localStorage.getItem('casa-aide') === '1'; } catch (e) { return false; } };
+function aideMet() { const c = $('#aide-c'); if (c) c.checked = aideOn(); const o = $('#aide-box'); if (o) o.remove(); if (!aideOn() || !window.CASA_AIDE_HTML) return; try { const R = myRoles(), p = ctx.admin || R.includes('commercial') ? 'b' : R.length && R.every(r => r === 'technicien') ? 't' : 'c', d = cur === 'chantiers' && CHX ? chById(CHX) : null, id = d && d.ch ? 'ch:' + (FILT.chtab || 'plan') : cur;
+  $('#view').insertAdjacentHTML('afterbegin', window.CASA_AIDE_HTML(id, p, x => { const m = MODULES.find(y => y.id === x); return m && modOk(m) ? `<a href="#${x}" style="color:#1d4ed8;text-decoration:underline">${esc(m.label)}</a>` : ''; })); } catch (e) { console.error(e); } }
+document.addEventListener('change', e => { if (e.target.id !== 'aide-c') return; try { localStorage.setItem('casa-aide', e.target.checked ? '1' : '0'); } catch (x) {} if (document.body.classList.contains('ptlock')) return; aideMet(); });
 function render(soft) {
   chStSync();
   if (soft && Date.now() - TOUCHAT < 1500) { clearTimeout(RVRETRY); RVRETRY = setTimeout(() => render(true), 1600); return; }
@@ -11272,7 +11278,7 @@ function render(soft) {
   if (!(NAVQ && document.activeElement && document.activeElement.id === 'nav-q')) { const sc = $('#nav').scrollTop; $('#nav').innerHTML = navHtml(mods); navFilter(); $('#nav').scrollTop = sc; }
   try { navBottom(mods); } catch (e) {}
   const twx = RVPAGE === cur ? $$('#view .tw').map(e => e.scrollLeft) : [];
-  $('#view').innerHTML = mods.find(m => m.id === cur).render(); RVPAGE = cur; navTrack();
+  $('#view').innerHTML = mods.find(m => m.id === cur).render(); aideMet(); RVPAGE = cur; navTrack();
   try { selqEnhance($('#view')); } catch (e) {} /* listes longues transformées tout de suite (avant : 60 ms après, la liste « Toutes les catégories » clignotait à chaque rafraîchissement) */
   if (twx.some(Boolean)) $$('#view .tw').forEach((e, i) => { if (twx[i]) e.scrollLeft = twx[i]; });
   if (cur === 'vente') cartReste();
