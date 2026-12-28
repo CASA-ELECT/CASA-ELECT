@@ -224,7 +224,7 @@ window.CASA_AIDE_CF = {
     ['[data-schd]', 'Complète : tout est compté dans cette ligne. Détaillée : les disjoncteurs gardent le prix de leur article, l\'enveloppe et les accessoires restent ici.'],
     ['=Fabriqué sur place', 'Ce que vous construisez sur le chantier : regard, couvercle, tranchée. Ce n\'est pas un article. Remplissez vos valeurs une fois : le coût suit les dimensions.'],
     ['=Fabriqué sur place', 'Dans une ligne, ouvrez la liste des articles, puis « + Fabriqué sur place ». Pendant le chantier, rattachez la dépense réelle à cette ligne.'],
-    ['^[data-pe]', 'Article sans prix : écrivez votre estimation. 0,4 = une pièce ; 40/100 = un lot de 100 pièces à 40 DT. Elle est comptée tout de suite et gardée pour vos prochaines offres. Aucun article n\'est créé si « petite fourniture » est coché.'],
+    ['^[data-pxe]', 'Article sans prix : écrivez votre estimation. 0,4 = une pièce ; 40/100 = un lot de 100 pièces à 40 DT. Elle est comptée tout de suite et gardée pour vos prochaines offres. Aucun article n\'est créé si « petite fourniture » est coché.'],
     ['^[aria-label^="Mode de chiffrage"]', 'Mode « Famille » : point complet calculé pour vous (appareil, boîte, conduit, câble). « Composants libres » : vos articles. « Coffret » : depuis le schéma. « Devis fournisseur » : prix à demander. « Forfait d\'heures » : main-d\'œuvre seule.']],
   articles: [['=Pour chaque ligne', '« Changer » remplace l\'article seulement dans cette ligne, pas dans les autres.']],
   demandes: [['#dd-f', 'Pour demander un prix tout de suite, sans attendre la vague. Cochez ensuite les articles à envoyer.']],
