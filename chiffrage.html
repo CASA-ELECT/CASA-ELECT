@@ -76,7 +76,7 @@ main{padding:22px max(16px,env(safe-area-inset-left)) 60px}
   <p class="sub">Étape 1 : préparer le dossier, nettoyer le bordereau, décider comment chiffrer chaque ligne, choisir les fournisseurs et lancer les demandes de prix. Étape 2 : chiffrer ligne par ligne, prévoir les achats et la trésorerie, faire la remise sans toucher aux coûts.</p>
   <nav class="steps" id="steps" aria-label="Étapes"></nav>
   <div id="whobar" style="display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;margin:-4px 0 12px"></div>
-  <button type="button" id="aide-b" class="btn" style="margin:-6px 0 10px;background:#fff;color:#00008a">Aide</button>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:-6px 0 10px"><button type="button" id="aide-b" class="btn" style="background:#fff;color:#00008a">Aide</button><button type="button" id="ann-u" class="btn" style="background:#fff;color:#00008a;opacity:.45" disabled>↶ Annuler</button><button type="button" id="ann-r" class="btn" style="background:#fff;color:#00008a;opacity:.45" disabled>↷ Rétablir</button></div>
 </div></header>
 <main><div class="wrap">
   <p class="sample" id="samplenote"></p>
@@ -219,7 +219,23 @@ function logClick(a, b) { const d = b.dataset, M = {
   if (a.startsWith('cn') && a !== 'cnrm') return jlog(`Schéma unifilaire de la ligne ${lN(d.l)} modifié`, 'cof' + d.l);
   if (a === 'cnrm' && (d.armed || !b.textContent.includes('?'))) return jlog(`Schéma unifilaire de la ligne ${lN(d.l)} modifié`, 'cof' + d.l);
   const f = M[a]; if (f) { const m = f(); if (m) jlog(m); } }
-const save = () => { try { localStorage.setItem('chiffrage-app-' + (OFFID || 'x'), JSON.stringify(S)); } catch (e) {} saveDb(); };
+/* ---------- (28/12, remarque 288) flèches Annuler / Rétablir pour tout le chiffrage : 50 dernières modifications de l'offre ouverte, gardées dans la page seulement ----------
+   Un geste (appui, choix, ou saisie dans une case) = une modification. On ne remet que ce que le geste a changé : le travail fait entre-temps par un collègue reste.
+   Hors annulation : historique, demandes déjà envoyées, fournisseurs créés, placements sur le PDF (qui ont leur propre retour en arrière). */
+const ANN = {id: null, U: [], R: [], G: null, hors: ['journal', 'hoff', 'user', 'avue', 'vagues', 'files', 'fourn', 'racine', 'prep', 'dpt', 'sel', 'histSeeded', 'dptMsgX', 'dptMsgP', 'dptMsgG', 'dptMsgC']};
+const annPhoto = () => { const o = {}; Object.keys(S).sort().forEach(k => { if (!ANN.hors.includes(k)) o[k] = S[k]; }); return JSON.stringify(o); };
+function annGeste(el, txt) { if (!APPOK || !OFFID) return; if (ANN.id !== OFFID) { ANN.id = OFFID; ANN.U = []; ANN.R = []; ANN.G = null; annBtn(); } if (txt && ANN.G && ANN.G.el === el) return; ANN.G = {el: txt ? el : null, t: Date.now(), v: view(), a: annPhoto(), e: null}; }
+function annSave() { const G = ANN.G; if (!G || ANN.id !== OFFID || (!G.el && Date.now() - G.t > 4000)) return; const b = annPhoto(), J = S.journal[0], m = J && J.t >= G.t ? J.m : ''; if (G.e) { G.e.b = b; if (m) G.e.m = m; if (G.e.a === b) { ANN.U = ANN.U.filter(x => x !== G.e); G.e = null; } } else if (b !== G.a) { const h = ANN.U[ANN.U.length - 1]; if (h && h.b === G.a) G.a = h.b; ANN.U.push(G.e = {a: G.a, b, m, v: G.v}); if (ANN.U.length > 50) ANN.U.shift(); ANN.R = []; } annBtn(); }
+function annBtn() { [['ann-u', ANN.U], ['ann-r', ANN.R]].forEach(([id, l]) => { const e = document.getElementById(id); if (!e) return; const x = l[l.length - 1]; e.disabled = !x; e.style.opacity = x ? '' : '.45'; e.title = x ? (id === 'ann-u' ? 'Annuler : ' : 'Rétablir : ') + (x.m || 'dernière modification') : 'Rien à ' + (id === 'ann-u' ? 'annuler' : 'rétablir'); }); }
+function annFaire(retour) { if (ANN.id !== OFFID) { ANN.U = []; ANN.R = []; annBtn(); return; } const x = (retour ? ANN.U : ANN.R).pop(); if (!x) return; const de = retour ? x.b : x.a, vers = retour ? x.a : x.b, cur = annPhoto(), N = cur === de ? JSON.parse(vers) : fusion(JSON.parse(de), JSON.parse(vers), JSON.parse(cur));
+  Object.keys(S).forEach(k => { if (!ANN.hors.includes(k) && !(k in N)) delete S[k]; }); Object.assign(S, N); (retour ? ANN.R : ANN.U).push(x); ANN.G = null; if (ED && !(S.bp[ED.li] && S.bp[ED.li].cof)) ED = null; RES.clear(); appCof(); const m = x.m || 'dernière modification'; jlog((retour ? 'Annulé : ' : 'Rétabli : ') + m); save(); render(); annBtn();
+  const st = STEPS.find(y => y[0] === x.v); toast2((retour ? 'Annulé : ' : 'Rétabli : ') + m.slice(0, 110) + (x.v !== view() && st ? ' (onglet ' + st[1] + ')' : '')); }
+const annVide = () => { ANN.U = []; ANN.R = []; ANN.G = null; annBtn(); }, annRemap = (a, b) => { const f = t => t.split('"' + a + '"').join('"' + b + '"'); ANN.U.concat(ANN.R).forEach(x => { x.a = f(x.a); x.b = f(x.b); }); if (ANN.G) ANN.G.a = f(ANN.G.a); };
+{ const dedans = e => e.target && e.target.closest && !e.target.closest('#ann-u,#ann-r'), txt = t => /^(INPUT|TEXTAREA)$/.test(t.tagName) && !/^(checkbox|radio|file|button)$/.test(t.type);
+  window.addEventListener('click', e => { if (dedans(e) && !txt(e.target)) annGeste(e.target, false); }, true); window.addEventListener('input', e => { if (dedans(e) && txt(e.target)) annGeste(e.target, true); }, true); window.addEventListener('change', e => { if (dedans(e)) annGeste(e.target, txt(e.target)); }, true);
+  window.addEventListener('keydown', e => { if (!(e.ctrlKey || e.metaKey) || ED || document.querySelector('.dlg')) return; const k = e.key.toLowerCase(), t = e.target; if (k !== 'z' && k !== 'y' || (k === 'z' && location.hash === '#depot' && SCL) || (txt(t) && t.value !== t.defaultValue)) return; e.preventDefault(); annFaire(k === 'z' && !e.shiftKey); });
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#ann-u,#ann-r'); if (b && !b.disabled) annFaire(b.id === 'ann-u'); }); }
+const save = () => { annSave(); try { localStorage.setItem('chiffrage-app-' + (OFFID || 'x'), JSON.stringify(S)); } catch (e) {} saveDb(); };
 const A = k => S.art.find(a => a.k === k);
 const F = id => S.fourn.find(f => f.id === id) || {id, nom: id ? 'Fournisseur ' + id : 'à choisir', pay: '', tel: ''};
 
@@ -2129,7 +2145,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 
 /* ---------- étape 3 : fournisseurs ajoutés dans le chiffrage → fiches fournisseurs de l'application ---------- */
 async function syncFourn() { for (const f of S.fourn) { if (/^[A-F]$/.test(f.id) || CASA.fourn.find(x => x.id === f.id) || f.appOk) continue; try { const id = 'fo' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); await CASA.db.doc('fournisseurs/' + id).set({nom: f.nom, tel: f.tel || '', email: f.mail || f.email || '', ville: f.ville || '', note: 'Créé depuis le chiffrage des offres', creeLe: new Date().toISOString(), creePar: CASA.me});
-  const old = f.id; f.id = id; f.appOk = true; CASA.fourn.push({id, nom: f.nom, spec: '', tel: f.tel || '', mail: f.mail || '', pay: f.pay || 'Comptant'}); S.art.forEach(a => { if (a.f1 === old) a.f1 = id; if (a.f2 === old) a.f2 = id; }); (S.offs || []).forEach(o => { if (o.f === old) o.f = id; }); Object.keys(S.ret || {}).forEach(k => { if (S.ret[k] === old) S.ret[k] = id; }); } catch (e) { console.error(e); } } }
+  const old = f.id; f.id = id; f.appOk = true; annRemap(old, id); CASA.fourn.push({id, nom: f.nom, spec: '', tel: f.tel || '', mail: f.mail || '', pay: f.pay || 'Comptant'}); S.art.forEach(a => { if (a.f1 === old) a.f1 = id; if (a.f2 === old) a.f2 = id; }); (S.offs || []).forEach(o => { if (o.f === old) o.f = id; }); Object.keys(S.ret || {}).forEach(k => { if (S.ret[k] === old) S.ret[k] = id; }); } catch (e) { console.error(e); } } }
 /* ---------- étape 3 : articles nouveaux de l'offre → fiches articles de la base (gagnée : actifs ; perdue : inactifs, avec le prix du devis fournisseur) ---------- */
 function newArts() { let M = []; try { M = offerMat(); } catch (e) {} return M.filter(x => !x.a.code && !x.a.aid).map(x => x.a); }
 async function createArts() { const st = (S.dos.res || {}).statut, L = newArts(); if (!L.length) return toast2('Aucun article nouveau dans cette offre.'); const yy = String(new Date().getFullYear()).slice(2); let n = 1, made = 0;
@@ -2137,7 +2153,7 @@ async function createArts() { const st = (S.dos.res || {}).statut, L = newArts()
     try { await CASA.db.doc('articles/' + id).set({ref, nom: a.nom, cat: 'À classer', sfam: '', marque: o.marque || '', ...(o.ref ? {refFourn: o.ref} : {}), tva: 19, unite: '', stock: 0, seuil: 0, actif: st === 'gagnée', fournId: o.f || a.f1 || '', fournId2: (o.f && a.f1 && a.f1 !== o.f ? a.f1 : a.f2) || '', chiffrage: OFFID, prixDevis: px && !px.prov ? r3(px.p) : null, prixDevisLe: new Date().toISOString().slice(0, 10), creeLe: new Date().toISOString(), creePar: CASA.me});
       if (px && !px.prov) { try { await CASA.db.doc('couts/' + id).set({pa: r3(px.p), paDernier: r3(px.p)}); } catch (e) {} }
       a.code = ref; a.aid = id; CASA.artByRef[ref.toLowerCase()] = {id, ref}; made++; } catch (e) { toast2('Création refusée : ' + (e.message || e)); break; } }
-  jlog(`${made} article(s) nouveau(x) créé(s) dans la base (${st === 'gagnée' ? 'actifs' : 'inactifs'})`); save(); render(); toast2(made + ' article(s) créé(s) dans la base, ' + (st === 'gagnée' ? 'actifs' : 'inactifs (offre ' + (st || 'non gagnée') + ')') + ', famille « À classer »'); }
+  annVide(); jlog(`${made} article(s) nouveau(x) créé(s) dans la base (${st === 'gagnée' ? 'actifs' : 'inactifs'})`); save(); render(); toast2(made + ' article(s) créé(s) dans la base, ' + (st === 'gagnée' ? 'actifs' : 'inactifs (offre ' + (st || 'non gagnée') + ')') + ', famille « À classer »'); }
 /* ---------- étape 3 : offres passées (résultats seulement) pour « Ce qu'on sait déjà » et la simulation de prix ---------- */
 document.addEventListener('click', async e => { const t = e.target; if (!t.closest) return;
   if (t.closest('[data-newarts]')) { const b = t.closest('[data-newarts]'); if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Confirmer : créer ' + newArts().length + ' article(s) dans la base'; return; } b.disabled = true; await createArts(); return; } });
