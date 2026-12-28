@@ -220,6 +220,7 @@ window.CASA_AIDE_CF = {
     ['=Gammes dont la plaque', 'Cochée : l\'application ajoute la plaque au prix de chaque point. Décochée : elle considère que la plaque est déjà comprise avec le mécanisme.'],
     ['=Gammes dont la plaque', 'Seule la gamme utilisée compte. Laissez les autres cases comme elles sont.'],
     ['=Travaux hors activité', 'Écrivez ce que l\'artisan vous demande, sans votre marge.'],
+    ['[data-lon]', 'Mesurez-la sur place ou sur le plan. Le câble, le conduit et les heures suivent. Une longueur n\'est jamais reprise d\'une ancienne offre.'],
     ['[data-schd]', 'Complète : tout est compté dans cette ligne. Détaillée : les disjoncteurs gardent le prix de leur article, l\'enveloppe et les accessoires restent ici.'],
     ['=Fabriqué sur place', 'Ce que vous construisez sur le chantier : regard, couvercle, tranchée. Ce n\'est pas un article. Remplissez vos valeurs une fois : le coût suit les dimensions.'],
     ['=Fabriqué sur place', 'Dans une ligne, ouvrez la liste des articles, puis « + Fabriqué sur place ». Pendant le chantier, rattachez la dépense réelle à cette ligne.'],
