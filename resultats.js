@@ -178,3 +178,9 @@ window.TRAVHORS = (() => {
   const un = u => { const x = n(String(u || '').replace('²', '2').replace('³', '3')).replace(/ /g, ''); return ({m: 'ml', ml: 'ml', metre: 'ml', metrelineaire: 'ml', m2: 'm2', metrecarre: 'm2', u: 'u', unite: 'u', piece: 'u', pieces: 'u', pce: 'u', ens: 'ens', ft: 'ens', fft: 'ens', forfait: 'ens'})[x] || x; };
   return {base, liste, match, motsDe, un};
 })();
+/* ================= Remarques 290 et 292 (28/12) : « Fabriqué sur place », commun au chiffrage et aux chantiers.
+   ratio = travail pour ces dimensions, comparé au modèle des valeurs (regard 80x80x80, couvercle 80x80, 1 m de tranchée 50x80). ================= */
+window.FABSP = {noms: {regard: 'Regard en béton', couvB: 'Couvercle en béton armé', couvT: 'Couvercle en tôle striée', tranchee: 'Tranchée', autre: 'Autre travail'}, dim: {regard: ['L', 'l', 'h'], couvB: ['L', 'l'], couvT: ['L', 'l'], tranchee: ['l', 'h'], autre: []},
+  ref: {regard: 'un regard 80x80x80', couvB: 'un couvercle béton 80x80', couvT: 'un couvercle tôle 80x80', tranchee: '1 m de tranchée 50x80'}, mat: {regard: ['m3', 'regard.arm'], couvB: ['m3', 'couvB.arm', 'cad', 'ann'], couvT: ['couvT.tol', 'cad', 'ann'], tranchee: ['tranchee.sab', 'tranchee.gri', 'tranchee.rem']},
+  nom(f) { const d = (this.dim[f.m] || []).map(k => (f.D || {})[k]).filter(Boolean).join('x'); return (f.m === 'autre' ? f.nom || 'Autre travail' : this.noms[f.m] || '') + (d ? ' ' + d + ' cm' : ''); },
+  ratio(m, D, ep) { const L = +(D || {}).L, l = +(D || {}).l, h = +(D || {}).h, e = +ep || 0, v = (a, b, c) => (a + 2 * e) * (b + 2 * e) * (c + e) - a * b * c; const x = m === 'regard' ? (e > 0 ? v(L, l, h) / v(80, 80, 80) : L * l * h / 512000) : m === 'tranchee' ? l * h / 4000 : m === 'couvB' || m === 'couvT' ? L * l / 6400 : NaN; return x > 0 && isFinite(x) ? x : null; }};
