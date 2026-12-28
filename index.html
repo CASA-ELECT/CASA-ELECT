@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612281056";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612281151";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -10,7 +10,7 @@ const may=()=>pend&&ok()&&(urg||hid||Date.now()-act>600000);
 async function chk(){if(busy)return;busy=true;try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.v&&String(j.v)>String(window.APPV)){tv=String(j.v);pend=true;urg=!!j.urgent;}}}catch(e){}busy=false;if(may())go();}
 setInterval(chk,300000);setInterval(()=>{if(may())go();},15000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){hid=true;}else{if(pend&&hid&&ok())go();else chk().then(()=>{hid=false;});}});addEventListener("load",()=>setTimeout(chk,20000));})();</script>
 <script src="lib/supabase.js"></script>
-<script src="sbshim.js?v=202612251700"></script>
+<script src="sbshim.js?v=202612281200"></script>
 <script src="resultats.js?v=217"></script>
 <script src="aide.js?v=2"></script>
 </head><body>
@@ -663,7 +663,9 @@ function setOff(v) { OFF = v; saveLocal(); if (!v) sync(); render(); }
 function needOn() { if (OFF) { toast('Hors ligne : cette action demande la connexion.', true); return false; } return true; }
 
 /* ---------- Abonnements ---------- */
-const rq = () => { if (!RQ) RQ = requestAnimationFrame(() => { RQ = 0; render(true); }); };
+/* (28/12, remarque 282) le premier changement s'affiche tout de suite ; une série de changements est regroupée, pour que l'écran reste disponible */
+let RQL = 0, RQD = 0, DVER = 0;
+const rq = () => { DVER++; if (RQ) return; const go1 = () => { RQ = 0; const t = performance.now(); render(true); RQD = performance.now() - t; RQL = Date.now(); }, w = RQL + Math.min(1500, Math.max(250, RQD * 6)) - Date.now(); RQ = w > 0 ? setTimeout(go1, w) : requestAnimationFrame(go1); };
 function startSubs() {
   const db = ctx.db, on = (q, fn) => q.onSnapshot(s => { fn(s); rq(); }, e => { ctx.err = e.code || 'erreur'; rq(); });
   on(db.doc('settings/company'), s => { D.settings = s.exists ? s.data() : null; });
@@ -1806,11 +1808,19 @@ document.addEventListener('submit', async e => {
   F.f.forEach(fd => { if (fd.t === 'multi') { v[fd.k] = [...f.querySelectorAll('input[name="' + fd.k + '"]:checked')].map(x => x.value); return; } const el = f.elements[fd.k]; if (!el) return; const val = el.value; v[fd.k] = fd.t === 'number' ? (parseFloat(String(val).replace(',', '.')) || 0) : val.trim(); });
   if (!needOn()) return;
   if (e.submitter && e.submitter.name === '__draft') v.__draft = true;
-  try { const r = await F.save(v, f.dataset.id, PFX); if (r !== false) { closeModal(); render(); } } catch (err) { toast(err.message || 'Enregistrement impossible', true); }
+  Object.defineProperty(v, '__n', {value: {id: f.dataset.nid || (f.dataset.nid = uid()), vu: {}}, enumerable: false});
+  const fin = fmVerrou(f, e.submitter); if (!fin) return;
+  try { const r = await F.save(v, f.dataset.id, PFX); if (r !== false) { closeModal(); render(); } } catch (err) { toast(err.message || 'Enregistrement impossible', true); } finally { fin(); }
 });
+/* (28/12, défaut 281) un seul enregistrement à la fois par fenêtre : dès le premier appui, les boutons d'enregistrement sont bloqués jusqu'à la réponse */
+function fmVerrou(f, bt) { if (f.dataset.envoi) { toast('Enregistrement en cours, patientez…'); return null; } f.dataset.envoi = '1'; const B = [...f.querySelectorAll('button[type="submit"]')], b = bt && B.includes(bt) ? bt : B[B.length - 1], h = b ? b.innerHTML : ''; B.forEach(x => { x.disabled = true; }); if (b) b.textContent = 'Enregistrement…'; const t = setTimeout(() => toast('La connexion est lente. L\'enregistrement continue, n\'appuyez pas une deuxième fois.'), 6000); return () => { clearTimeout(t); delete f.dataset.envoi; B.forEach(x => { x.disabled = false; }); if (b) b.innerHTML = h; }; }
+/* même protection pour tous les autres boutons : deuxième appui sur le même bouton ignoré tant que la base n'a pas répondu (30 s au plus) */
+{ const EN = new Map(); document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button[data-a]'); if (!b) return; const k = JSON.stringify({...b.dataset}), o = EN.get(k); if (o && o.n > 0 && Date.now() - o.t < 30000) { e.preventDefault(); e.stopImmediatePropagation(); toast('Enregistrement en cours, patientez…'); return; } const c = {n: 0, t: Date.now()}; EN.set(k, c); if (EN.size > 60) EN.delete(EN.keys().next().value); window.CASA_CLIC = c; setTimeout(() => { if (window.CASA_CLIC === c) window.CASA_CLIC = null; }, 0); }, true); }
 const SRC = ['Recommandation', 'Appel entrant', 'Prospection terrain', 'Réseaux sociaux', 'Appel d\'offres', 'Autre'];
 const stamp = () => ({by: ctx.uid || '', at: new Date().toISOString()});
-const setOrUpd = async (col, id, v, extra = {}) => { if (id) { await ctx.db.doc(col + '/' + id).update(v); return id; } const nid = uid(); await ctx.db.doc(col + '/' + nid).set({...v, ...extra, ...stamp()}); return nid; };
+/* (28/12, défaut 281) une fenêtre = une seule fiche : le même identifiant est repris si l'enregistrement est relancé après une coupure */
+const pfNid = (v, col) => { const m = v && v.__n; if (!m || m.vu[col]) return uid(); m.vu[col] = 1; return m.id; };
+const setOrUpd = async (col, id, v, extra = {}) => { if (id) { await ctx.db.doc(col + '/' + id).update(v); return id; } const nid = pfNid(v, col); await ctx.db.doc(col + '/' + nid).set({...v, ...extra, ...stamp()}); return nid; };
 
 /* ---------- Relances (prospects, devis, factures) ---------- */
 PF.relance = {n: 'Noter une relance', ok: 'Enregistrer la relance', f: [{k: 'canal', l: 'Canal', t: 'select', o: ['Appel', 'Visite', 'WhatsApp', 'E-mail', 'SMS'], d: 'Appel'}, {k: 'next', l: 'Prochaine relance', t: 'date', d: () => ds(3)}, {k: 'note', l: 'Résumé de l\'échange', req: 1, w: 1}],
@@ -4887,7 +4897,7 @@ PF.besoin = {n: 'Demander du matériel', e: 'Brouillon · demande de matériel',
   save: async (v, id) => { const dr = !!v.__draft; delete v.__draft; if (!v.materiel.trim()) { toast('Indiquez les articles nécessaires.', true); return false; } let ivId = v.interventionId || '', dos = ''; if (ivId.startsWith('dos:')) { dos = ivId.slice(4); ivId = ''; } const iv = byId(D.interventions, ivId) || {}; const cur = id ? byId(D.besoins, id) : null; if (cur && cur.statut !== 'Brouillon') { toast('Déjà envoyé : plus modifiable.', true); return false; }
     const data = {...v, interventionId: ivId, dossier: dos || iv.dossier || '', client: v.client || iv.client || '', lignes: parseMat(v.materiel).map(l => ({...l, st: 'À traiter'})), statut: dr ? 'Brouillon' : 'À traiter', date: ds(), v: 2, ...(dr ? {} : {envoyeLe: new Date().toISOString()})};
     data.nature = (data.interventionId || data.dossier) ? 'Stock' : (v.nature || besGuess(data.lignes));
-    const nid = id || uid(); if (cur) await ctx.db.doc('besoins/' + id).update(data); else await ctx.db.doc('besoins/' + nid).set({...data, ...stamp()}); if (!dr) besNotifNew({...data, id: nid}); toast(dr ? 'Brouillon enregistré (pas encore envoyé)' : 'Demande envoyée au bureau. N\'achetez rien avant sa réponse.'); }};
+    const nid = id || pfNid(v, 'besoins'); if (cur) await ctx.db.doc('besoins/' + id).update(data); else await ctx.db.doc('besoins/' + nid).set({...data, ...stamp()}); if (!dr) besNotifNew({...data, id: nid}); toast(dr ? 'Brouillon enregistré (pas encore envoyé)' : 'Demande envoyée au bureau. N\'achetez rien avant sa réponse.'); }};
 /* (14/12) Saisie des articles du besoin : une ligne = un article + une quantité (au lieu du texte libre, qui mélangeait tout en un seul article) */
 let BML = null;
 function bmlDraw() { const el = $('#bml'); if (!el || !BML) return; el.innerHTML = BML.map((r, i) => `<div class="flex gap-2" style="margin-top:.35rem;align-items:center"><input class="in" list="bml-dl" data-bmd="${i}" placeholder="Article (désignation ou code)" value="${esc(r.d)}" style="flex:1;min-width:0" autocomplete="off"><input class="in" type="number" inputmode="decimal" min="0" step="any" data-bmq="${i}" value="${esc(r.q)}" aria-label="Quantité" style="width:5.5rem;text-align:right"><button type="button" class="ib" data-a="bmldel" data-i="${i}" aria-label="Retirer la ligne" title="Retirer">✕</button></div>`).join(''); bmlSync(); }
@@ -11244,7 +11254,8 @@ function setText(sel, t) { const e = $(sel); if (e) e.textContent = t; }
 /* Correction 30/11 : sur téléphone, un tableau glissé vers la droite revenait à gauche à chaque mise à jour automatique :
    on garde la position de défilement des tableaux, et on attend la fin du geste avant de redessiner. */
 let TOUCHAT = 0, RVPAGE = '', RVRETRY = null;
-['touchstart', 'touchmove', 'wheel'].forEach(t => document.addEventListener(t, () => { TOUCHAT = Date.now(); }, {passive: true}));
+['touchmove', 'wheel'].forEach(t => document.addEventListener(t, () => { TOUCHAT = Date.now(); }, {passive: true}));
+/* (28/12, défaut 283) appui perdu : voir sbshim.js (commun au Chiffrage) */
 document.addEventListener('scroll', e => { if (e.target && e.target.classList && e.target.classList.contains('tw')) TOUCHAT = Date.now(); }, {passive: true, capture: true});
 /* (28/12, remarque 279) aide de chaque page : case « Aide », retenue sur cet appareil ; textes dans aide.js */
 const aideOn = () => { try { return localStorage.getItem('casa-aide') === '1'; } catch (e) { return false; } };
@@ -11256,6 +11267,7 @@ function aideMet() { $$('[data-aide]').forEach(b => { b.textContent = aideOn() ?
 document.addEventListener('click', e => { if (!e.target.closest('[data-aide]')) return; try { localStorage.setItem('casa-aide', aideOn() ? '0' : '1'); } catch (x) {} if (document.body.classList.contains('ptlock')) return; aideMet(); aideCh(); });
 function render(soft) {
   chStSync();
+  if (soft && window.CASA_PD && Date.now() - window.CASA_PD < 3000) { clearTimeout(RVRETRY); RVRETRY = setTimeout(() => render(true), 400); return; }
   if (soft && Date.now() - TOUCHAT < 1500) { clearTimeout(RVRETRY); RVRETRY = setTimeout(() => render(true), 1600); return; }
   const a = document.activeElement;
   if (soft && a && a.closest && a.closest('#view, #mb') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { DIRTY = true; return; }
@@ -11343,6 +11355,9 @@ const navOpen = () => LS.get(navKey('open'), []);
 let NAVQ = '';
 const navItem = (m, fav) => { const c = m.badge ? m.badge() : 0, f = navFav().includes(m.id);
   return `<button type="button" class="mi ${m.id === cur ? 'on' : ''}" data-a="go" data-go="${m.id}" data-nl="${esc(normS(m.label + ' ' + navSecOf(m.id)))}"${m.id === cur ? ' aria-current="page"' : ''}>${ic(m.icon)}<span class="min-w-0 flex-1 truncate">${m.label}</span>${c ? `<span class="nb ${m.id === 'recus' ? 'red' : ''}">${c}</span>` : ''}<span class="mfav${f ? ' on' : ''}" data-a="navfav" data-id="${m.id}" role="button" tabindex="0" title="${f ? 'Retirer de mes raccourcis' : 'Ajouter à mes raccourcis'}" aria-label="${f ? 'Retirer de mes raccourcis' : 'Ajouter à mes raccourcis'}">${f ? '★' : '☆'}</span></button>`; };
+/* (28/12, remarque 282) pastilles du menu : calculées une fois, gardées tant que les données ne changent pas (10 s au plus) */
+const BDG = new Map();
+MODULES.forEach(m => { const f = m.badge; if (!f) return; m.badge = () => { const c = BDG.get(m.id), k = DVER + '|' + (WM || '') + '|' + (ctx.uid || '') + '|' + !!ctx.admin; if (c && c.k === k && Date.now() - c.t < 10000) return c.v; const v = f(); BDG.set(m.id, {k, t: Date.now(), v}); return v; }; });
 function navHtml(mods) { mods = mods.filter(m => !m.hide);
   const by = {}; mods.forEach(m => { if (m.id === 'dash') return; (by[navSecOf(m.id)] = by[navSecOf(m.id)] || []).push(m); });
   const order = NAVSEC.map(s => s[0]).concat(['Autre']).filter(s => by[s]), small = mods.length <= 16, op = navOpen(), cs = navSecOf(cur), F = navFav().map(id => mods.find(m => m.id === id)).filter(Boolean);
@@ -11558,7 +11573,7 @@ document.addEventListener('input', e => {
   else if (d.edd && ED) { ED.dossier = t.value; ED.nf = ''; const nb = $('#ed-nfbox'); if (nb) nb.innerHTML = blNfHtml(); }
   else if (d.edm && ED) ED.motif = t.value;
 });
-document.addEventListener('submit', e => { const f = e.target.closest('#mf'); if (f) { e.preventDefault(); submitForm(f); } });
+document.addEventListener('submit', e => { const f = e.target.closest('#mf'); if (f) { e.preventDefault(); const fin = fmVerrou(f, e.submitter); if (fin) Promise.resolve(submitForm(f)).finally(fin); } });
 document.addEventListener('focusout', () => { if (DIRTY) setTimeout(() => { if (DIRTY) render(true); }, 600); });
 /* un clic à côté d'une fenêtre de saisie ne la ferme plus (on perdait ce qui était saisi) ; les fenêtres d'information se ferment toujours */
 $('#ov').addEventListener('click', e => { if (e.target.id !== 'ov') return; const m = $('#mb'); if (m && m.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=search]), textarea, select')) { const bx = $('#mdl') || m; bx.classList.remove('shake'); void bx.offsetWidth; bx.classList.add('shake'); toast('Fenêtre gardée : utilisez « Fermer » ou « Annuler » pour la quitter.'); return; } closeModal(); });

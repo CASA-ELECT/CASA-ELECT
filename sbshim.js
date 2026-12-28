@@ -140,9 +140,12 @@
       }
     };
   }
+  /* (28/12, défaut 281) demandes à la base sans réponse, comptées pour l'appui qui les a lancées : sert à ignorer les appuis répétés, sans gêner les autres boutons */
+  window.CASA_CLIC = null;
+  const suivi = o => { ['get', 'set', 'update', 'delete', 'acquire'].forEach(k => { const f = o[k]; o[k] = async (...a) => { const c = window.CASA_CLIC; if (c) c.n++; try { return await f.apply(o, a); } finally { if (c) { c.n--; window.CASA_CLIC = c; setTimeout(() => { if (window.CASA_CLIC === c) window.CASA_CLIC = null; }, 0); } } }; }); return o; };
   function doc(path) {
     const {col, id} = split(path);
-    return {
+    return suivi({
       id, path,
       async get() { const {data, error} = await sb.from('docs').select('data').eq('col', col).eq('id', id).maybeSingle(); if (error) throw err(error); return snapDoc(id, data ? data.data : undefined); },
       async set(d) { const v = clone(d); const {error} = await sb.from('docs').upsert({col, id, data: v}, {onConflict: 'col,id'}); if (error) throw err(error); apply(col, id, v); },
@@ -162,7 +165,7 @@
         return () => d.subs.delete(sub);
       },
       collection: c => query(path + '/' + c)
-    };
+    });
   }
   const db = {doc, collection: c => query(c)};
 
@@ -257,4 +260,18 @@
   });
   const boot = () => { if (/type=recovery/.test(location.hash)) return; enter(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+
+(function () {
+/* (28/12, défaut 283) appui perdu : si l'écran se redessine entre le moment où l'on appuie et celui où l'on relâche, le navigateur oublie l'appui.
+   1) pas de rafraîchissement automatique pendant un appui ; 2) un bouton redessiné pendant l'appui reçoit quand même l'appui */
+window.CASA_PD = 0; let PD = null, PDR = null;
+const pdKey = b => JSON.stringify([b.id, b.getAttribute('href') || '', {...b.dataset}, b.dataset.a ? '' : b.textContent.trim()]);
+document.addEventListener('pointerdown', e => { window.CASA_PD = Date.now(); const b = e.button ? null : e.target.closest && e.target.closest('button,a[href]'); PD = b && !b.disabled ? {b, k: pdKey(b), x: e.clientX, y: e.clientY, r: b.closest('#mb') ? '#mb' : ''} : null; }, true);
+document.addEventListener('pointercancel', () => { window.CASA_PD = 0; PD = null; }, true);
+document.addEventListener('pointerup', e => { const p = PD; PD = null; setTimeout(() => { window.CASA_PD = 0; }, 350); if (!p || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 30) return; p.ok = false; PDR = p;
+  const voir = () => { if (p.ok || p.b.isConnected) return; const L = [...document.querySelectorAll((p.r ? p.r + ' ' : '') + p.b.tagName)].filter(x => !x.disabled && x.offsetParent && pdKey(x) === p.k), n = L.sort((a, c) => pdDist(a, p) - pdDist(c, p))[0]; if (!n) return; p.ok = true; p.fait = Date.now(); n.click(); };
+  setTimeout(voir, 60); setTimeout(voir, 350); }, true);
+const pdDist = (b, p) => { const r = b.getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - p.x, r.top + r.height / 2 - p.y); };
+document.addEventListener('click', e => { const p = PDR; if (!p || !e.isTrusted) return; const b = e.target.closest && e.target.closest('button,a[href]'); if (p.fait && b && Date.now() - p.fait < 600 && pdKey(b) === p.k) { e.preventDefault(); e.stopImmediatePropagation(); return; } if (b) p.ok = true; }, true);
 })();
