@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612291036";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612291112";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -2266,7 +2266,7 @@ function ivLieuFromClient(f) { ivLieuList(f); const c = (D.clients || []).find(x
 new MutationObserver(() => { try { ivtInject(); const fm = document.querySelector('form[data-pf="interv"]'); if (fm && fm.elements.gouv && !fm.dataset.cpinit) cpInit(fm, fm.dataset.id ? byId(D.interventions, fm.dataset.id) : null); if (!fm && IVT && !document.getElementById('ivt-box')) IVT = null; } catch (e) {} }).observe(document.body, {childList: true, subtree: true});
 document.addEventListener('input', e => { const t = e.target; if (t.dataset && t.dataset.ivtq != null && IVT && IVT[+t.dataset.ivtq]) IVT[+t.dataset.ivtq].qte = Math.max(0, parseFloat(String(t.value).replace(',', '.')) || 0); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return;
-  if (b.dataset.a === 'ivtadd') { const v = ($('#ivt-in') || {}).value || ''; if (!v.trim()) return; { const nr = ouvAll().find(o => !ouvOk(o) && (normS('🧩 Ouvrage · ' + o.nom) === normS(v) || normS(o.nom) === normS(v))); if (nr) { toast('L\'ouvrage « ' + nr.nom + ' » n\'est pas encore relié à une tâche de la grille : reliez-le dans Services & tâches → Ouvrages.', true); return; } } const o = ivtOpts().find(t => ivtLbl(t) === v.trim() || normS(t.nom) === normS(v)); IVT.push(o ? {...o, qte: 1} : {nom: v.trim(), qte: 1, unite: '', pu: 0}); $('#ivt-in').value = ''; ivtDraw(); }
+  if (b.dataset.a === 'ivtadd') { const v = ($('#ivt-in') || {}).value || ''; if (!v.trim()) return; if (!IVT) IVT = []; if (!ivtOpts().some(t => ivtLbl(t) === v.trim())) { const nr = ouvAll().find(o => !ouvOk(o) && (normS('🧩 Ouvrage · ' + o.nom) === normS(v) || normS(o.nom) === normS(v))); if (nr) { toast('L\'ouvrage « ' + nr.nom + ' » n\'est pas encore relié à une tâche de la grille : reliez-le dans Services & tâches → Ouvrages.', true); return; } } const o = ivtOpts().find(t => ivtLbl(t) === v.trim() || normS(t.nom) === normS(v)); IVT.push(o ? {...o, qte: 1} : {nom: v.trim(), qte: 1, unite: '', pu: 0}); $('#ivt-in').value = ''; ivtDraw(); }
   else if (b.dataset.a === 'ivtdel') { IVT.splice(+b.dataset.i, 1); ivtDraw(); } });
 
 function vInterv() {
@@ -8773,11 +8773,11 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a="t
 const MSTACK = [];
 function pushModal(after) {
   const mb = $('#mb'), frag = document.createDocumentFragment(); while (mb.firstChild) frag.appendChild(mb.firstChild);
-  MSTACK.push({t: $('#mt').textContent, frag, wide: $('#mdl').classList.contains('wide'), ED, PFX, PF_CUR, SHOWN, after});
+  MSTACK.push({t: $('#mt').textContent, frag, wide: $('#mdl').classList.contains('wide'), ED, PFX, PF_CUR, SHOWN, IVT /* 317 : tâches de l'intervention gardées pendant « + » */, after});
 }
 function popModal() {
   const s = MSTACK.pop(), mb = $('#mb'); mb.innerHTML = ''; mb.appendChild(s.frag); $('#mt').textContent = s.t; $('#mdl').classList.toggle('wide', s.wide); modMaxSet();
-  ED = s.ED; PFX = s.PFX; PF_CUR = s.PF_CUR; SHOWN = s.SHOWN; $('#ov').hidden = false;
+  ED = s.ED; PFX = s.PFX; PF_CUR = s.PF_CUR; SHOWN = s.SHOWN; IVT = s.IVT; $('#ov').hidden = false;
   if (s.after) setTimeout(s.after, 0);
 }
 
