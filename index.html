@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612292010";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612292149";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -1318,6 +1318,25 @@ const bobPerte = a => { const c = +a.paDernier || +a.pa || 0; return bobM(a) > 0
 const bobBtn = (a, act) => bobM(a) ? `<span role="button" data-a="${act}" data-id="${a.id}" style="display:inline-block;margin-top:.4rem;padding:.35rem .6rem;border:1px solid var(--accent);border-radius:.5rem;color:var(--accent);font-size:.8rem;line-height:1.25;max-width:100%;cursor:pointer"><b style="display:block">+ ${esc(bobNom(a))}</b>${fmt(bobTTC(a))}${+a.bobR > 0 ? ' (−' + String(+a.bobR).replace('.', ',') + ' %)' : ''}</span>` : '';
 const bobTag = l => { const b = +l.bob || 0, n = b ? (+l.qte || 0) / b : 0, a = b && l.aid && byId(D.articles, l.aid); return n >= 1 && Number.isInteger(n) ? `<div class="text-xs font-semibold">${n} × ${a && a.unite !== 'm' ? 'paquet de ' + b : 'bobine de ' + b + ' m'}</div>` : ''; };
 const bobLig = (a, rr) => ({desig: a.nom + ' (' + bobNom(a).toLowerCase() + ')', bob: bobM(a), rem: Math.max(+a.bobR || 0, rr || 0)});
+/* 332 : même fil ou câble dans l'autre marque (nom identique, avec ou sans « Chakira ») ; une question par ligne du panier, seulement si les deux articles ont été comptés */
+const MQRX = /\bchakira\b/, mqKey = a => normQ(a.nom).replace(MQRX, ' ').replace(/\s+/g, ' ').trim(), MQVU = new Set();
+const mqDispo = id => r3((+(byId(D.articles, id) || {}).stock || 0) - pend(id));
+function mqAutre(a) { const c = MQRX.test(normS(a.nom)), k = mqKey(a); return D.articles.find(x => x.id !== a.id && x.actif !== false && (x.unite || '') === (a.unite || '') && MQRX.test(normS(x.nom)) !== c && mqKey(x) === k); }
+function mqChk(l) {
+  if (!l || !l.aid || MQVU.has(l.id)) return; const a = byId(D.articles, l.aid), q = r3(sumBy(CART.lignes.filter(x => x.aid === l.aid), x => +x.qte || 0)), da = a ? mqDispo(a.id) : 0; if (!a || q <= da + 0.0005) return;
+  const b = mqAutre(a); if (!b || !a.dernierInventaire || !b.dernierInventaire) return; const db = r3(mqDispo(b.id) - sumBy(CART.lignes.filter(x => x.aid === b.id), x => +x.qte || 0)); if (!(db > Math.max(0, da))) return;
+  MQVU.add(l.id); const u = a.unite === 'm' ? ' m' : '', n = v => String(v).replace('.', ',') + u;
+  const bt = (x, d, act, cls) => `<button type="button" class="btn ${cls}" data-a="${act}" data-id="${l.id}" data-aid="${b.id}" style="display:block;width:100%;text-align:left;white-space:normal;height:auto;padding:.7rem .9rem;margin-top:.6rem"><b style="display:block">${esc(x.nom)}</b><span class="text-sm">${n(d)} en stock · ${fmt(ttcU({pu: x.prixHT, tva: x.tva}))} TTC${u ? ' / m' : ''}</span></button>`;
+  showModal('Quelle marque donnez-vous ?', `<p class="text-sm">Quantité demandée : <b>${n(q)}</b>. Regardez la marque écrite sur la marchandise, puis choisissez.</p>${bt(b, db, 'mqchg', 'btn-p')}${bt(a, da, 'mqgard', 'btn-o')}`);
+}
+function mqChg(lid, bid) {
+  const l = byId(CART.lignes, lid), b = byId(D.articles, bid); closeModal(); if (!l || !b) return;
+  const bm = +l.bob || 0, rr = regRem(CART.reg, b.id), ob = bm && bobM(b) && Number.isInteger(+l.qte / bobM(b)); const N = {aid: b.id, pu: b.prixHT, tva: b.tva, ...(ob ? bobLig(b, rr) : {desig: b.nom, rem: bm ? rr : (+l.rem || rr || 0)})};
+  if (bm && !ob) delete l.bob;
+  const e = CART.lignes.find(x => x !== l && x.aid === b.id && (+x.bob || 0) === (+N.bob || 0)); if (e) { e.qte = r3((+e.qte || 0) + (+l.qte || 0)); CART.lignes = CART.lignes.filter(x => x !== l); MQVU.add(e.id); } else Object.assign(l, N);
+  saveLocal(); render(); toast('Article changé : ' + b.nom + (bm && !ob ? ' (sans la remise de bobine)' : ''));
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-a="mqchg"],[data-a="mqgard"]'); if (!b) return; if (b.dataset.a === 'mqchg') mqChg(b.dataset.id, b.dataset.aid); else closeModal(); });
 function ttcInfo() { ttcInfo0(); const el = $('#ttc-info'), g = k => parseFloat(String(($('#f-' + k) || {}).value || '').replace(',', '.')) || 0; if (!el) return; const m = g('bobM'), ht0 = g('prixHT'), tva = g('tva'), tt = ($('#mf') || {}).dataset && $('#mf').dataset.ttc === '1'; if (!(m > 1) || !(ht0 > 0)) return;
   const x = {unite: ($('#f-unite') || {}).value, bobM: m, bobR: g('bobR'), prixHT: tt ? ht0 : pvArrondi(ht0, tva), tva, pa: g('pa')}, mr = x.pa > 0 ? Math.round((x.prixHT * (1 - x.bobR / 100) - x.pa) / x.pa * 1000) / 10 : null;
   el.insertAdjacentHTML('beforeend', `<div style="flex-basis:100%;margin-top:.3rem">${esc(bobNom(x))} : <b style="font-size:1rem">${fmt(bobTTC(x))}</b> TTC${mr != null ? ` · marge <b style="font-size:1rem;color:${mr <= 0 ? '#b91c1c' : 'inherit'}">${String(mr).replace('.', ',')} %</b>${mr <= 0 ? ' <b style="font-size:1rem;color:#b91c1c">Vendue sans gain ou à perte : baissez la remise.</b>' : ''}` : ''}</div>`); }
@@ -11688,9 +11707,9 @@ document.addEventListener('click', e => {
     case 'dvedit': { const x = byId(D.devis, id); const bl = dvBloque(x); if (bl) { toast(bl, true); break; } if (!needOn()) break; openEditor('DV', {client: x.client, lignes: x.lignes, dossier: x.dossier || '', dvEdit: x}); break; }
     case 'dvvers': { const x = byId(D.devis, id); if (x) dvVersions(x); break; }
     case 'dvvoir': { const x = byId(D.devis, id), v = x && (x.versions || [])[+d.i]; if (v) showDoc({...x, client: v.client, lignes: v.lignes, totals: v.totals, date: v.date || x.date, statut: v.statut}); break; }
-    case 'addbob': { const x = byId(D.articles, id); if (!x || !bobM(x)) break; const l = CART.lignes.find(q => q.aid === id && +q.bob === bobM(x)); if (l) l.qte = r3((+l.qte || 0) + bobM(x)); else CART.lignes.push({id: uid(), aid: id, pu: x.prixHT, tva: x.tva, qte: bobM(x), ...bobLig(x, regRem(CART.reg, id))}); saveLocal(); render(); break; }
-    case 'addart': { const x = byId(D.articles, id); if (!x) break; const l = CART.lignes.find(q => q.aid === id && !q.bob); if (l) l.qte = r3(l.qte + 1); else { const rr = regRem(CART.reg, id); CART.lignes.push({id: uid(), aid: id, desig: x.nom, pu: x.prixHT, tva: x.tva, qte: 1, ...(rr > 0 ? {rem: rr} : {})}); if (rr > 0) toast('Remise de ' + String(rr).replace('.', ',') + ' % du regroupement appliquée'); } saveLocal(); render(); break; }
-    case 'qty': { const l = byId(CART.lignes, id); if (l) { const b = +l.bob > 0 && Number.isInteger(+l.qte / +l.bob) ? +l.bob : 1; l.qte = Math.max(b, r3(l.qte + +d.d * b)); saveLocal(); render(); } break; }
+    case 'addbob': { const x = byId(D.articles, id); if (!x || !bobM(x)) break; const l = CART.lignes.find(q => q.aid === id && +q.bob === bobM(x)); if (l) l.qte = r3((+l.qte || 0) + bobM(x)); else CART.lignes.push({id: uid(), aid: id, pu: x.prixHT, tva: x.tva, qte: bobM(x), ...bobLig(x, regRem(CART.reg, id))}); saveLocal(); render(); mqChk(CART.lignes.find(q => q.aid === id && +q.bob === bobM(x))); break; }
+    case 'addart': { const x = byId(D.articles, id); if (!x) break; const l = CART.lignes.find(q => q.aid === id && !q.bob); if (l) l.qte = r3(l.qte + 1); else { const rr = regRem(CART.reg, id); CART.lignes.push({id: uid(), aid: id, desig: x.nom, pu: x.prixHT, tva: x.tva, qte: 1, ...(rr > 0 ? {rem: rr} : {})}); if (rr > 0) toast('Remise de ' + String(rr).replace('.', ',') + ' % du regroupement appliquée'); } saveLocal(); render(); mqChk(CART.lignes.find(q => q.aid === id && !q.bob)); break; }
+    case 'qty': { const l = byId(CART.lignes, id); if (l) { const b = +l.bob > 0 && Number.isInteger(+l.qte / +l.bob) ? +l.bob : 1; l.qte = Math.max(b, r3(l.qte + +d.d * b)); saveLocal(); render(); if (+d.d > 0) mqChk(l); } break; }
     case 'rmline': CART.lignes = CART.lignes.filter(x => x.id !== id); saveLocal(); render(); break;
     case 'cartclear': clearCart(); render(); break;
     case 'libre': openForm('libre'); break;
@@ -11757,7 +11776,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset || {};
-  if (d.a === 'qtyset') { const l = byId(CART.lignes, d.id), v = parseFloat(String(t.value).replace(',', '.')); if (l) { l.qte = v > 0 ? r3(v) : 1; saveLocal(); t.value = l.qte; cartLive(l); } }
+  if (d.a === 'qtyset') { const l = byId(CART.lignes, d.id), v = parseFloat(String(t.value).replace(',', '.')); if (l) { l.qte = v > 0 ? r3(v) : 1; saveLocal(); t.value = l.qte; cartLive(l); mqChk(l); } }
   else if (d.a === 'filt') { FILT[d.f] = t.value; render(); }
   else if (d.a === 'remset') { const l = byId(CART.lignes, d.id), v = parseFloat(String(t.value).replace(',', '.')); if (l) { l.rem = v > 0 ? Math.min(100, v) : 0; saveLocal(); t.value = l.rem; cartLive(l); } }
   else if (t.name === 'role' && t.form && t.form.dataset.pf === 'personnel') { t.form.querySelectorAll('[data-mainof="role"]').forEach(lb => { const c = lb.querySelector('input'), on = c.value === t.value; if (on) c.checked = true; else if (c.disabled) c.checked = false; c.disabled = on; const sp = lb.querySelector('span'); if (sp) sp.remove(); if (on) lb.insertAdjacentHTML('beforeend', ' <span class="text-xs text-mute">(profil principal)</span>'); }); }
