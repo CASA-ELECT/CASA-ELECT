@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612292231";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612292234";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -930,7 +930,7 @@ let CATQ = '';
 /* (26/12, remarque 244) catalogue du comptoir : les plus vendus d'abord = nombre de ventes sur 12 mois (pas la quantité), puis ordre alphabétique. L'ordre ne bouge pas tant que le panier n'est pas vide. */
 let VORD = null; function catOrder() { const pret = LOADED.has('tickets') && LOADED.has('factures'), sig = [D.articles.length, D.tickets.length, D.tickets.filter(t => t.statut === 'Annulé').length, D.factures.length, D.factures.filter(f => f.statut === 'Annulée').length, pret, ds()].join('|');
   if (!VORD || (VORD.sig !== sig && (!CART.lignes.length || !VORD.pret))) { const N = {}, lim = dAdd(ds(), -365); ventes(d => (d || '') >= lim).forEach(({d}) => new Set((d.lignes || []).filter(l => l.aid && +l.qte > 0).map(l => l.aid)).forEach(id => { N[id] = (N[id] || 0) + 1; })); const co = new Intl.Collator('fr', {numeric: true, sensitivity: 'base'}), R = {}; D.articles.slice().sort((a, b) => (N[b.id] || 0) - (N[a.id] || 0) || co.compare(a.nom || '', b.nom || '')).forEach((a, i) => { R[a.id] = i; }); VORD = {sig, pret, R}; }
-  const R = VORD.R, r = a => R[a.id] == null ? 1e9 : R[a.id]; return D.articles.slice().sort((a, b) => r(a) - r(b)); }
+  const R = VORD.R, r = a => R[a.id] == null ? 1e9 : R[a.id]; return D.articles.filter(a => a.actif !== false).sort((a, b) => r(a) - r(b)); }
 function vVente() {
   cartArrClean();
   const t = calc(CART.lignes, 'TC'), tf = calc(CART.lignes, 'FC'), none = !CART.lignes.length;
@@ -1268,7 +1268,7 @@ async function submitForm(f) {
       v.bobM = Math.max(0, +v.bobM || 0); v.bobR = v.bobM > 1 ? Math.max(0, +v.bobR || 0) : 0; if (v.bobR >= 100) return toast('La remise de la bobine doit être plus petite que 100 %.', true);
       if (+v.promoR > 0) { if (!(v.bobM > 1)) return toast('Promotion : indiquez aussi le contenu du paquet.', true); if (v.promoR >= 100) return toast('La remise de promotion doit être plus petite que 100 %.', true); if (!v.promoAu) return toast('Promotion : indiquez la date de fin.', true); if (v.promoDu && v.promoAu < v.promoDu) return toast('Promotion : la date de fin est avant la date de début.', true); } else { v.promoR = 0; v.promoDu = ''; v.promoAu = ''; }
       v.actif = v.inact !== 'Non'; delete v.inact; delete v.mg; delete v.pvttc; const pv0 = v.prixHT, ttcT = ($('#mf') || {}).dataset && $('#mf').dataset.ttc === '1' ? +(($('#f-pvttc') || {}).value || 0) : 0; v.prixHT = ttcT > 0 ? htFromTTC(ttcT, v.tva) : pvArrondi(v.prixHT, v.tva); if (!ttcT && v.prixHT !== r3(pv0)) toast('Prix arrondi : ' + fmt(pvTTC(v.prixHT, v.tva)) + ' TTC (' + fmt(v.prixHT) + ' HT)');
-      if (id) { const o = byId(D.articles, id) || {}; if ((o.emplacement || '') !== (v.emplacement || '')) v.empHist = adrHistAdd(o, v.emplacement); await ctx.db.doc('articles/' + id).update(v); await prixLog(id, o, v, 'Modification manuelle'); } else { const nid = uid(); await ctx.db.doc('articles/' + nid).set({...v}); await prixLog(nid, {}, v, 'Création'); }
+      if (id) { const o = byId(D.articles, id) || {}; if ((o.emplacement || '') !== (v.emplacement || '')) v.empHist = adrHistAdd(o, v.emplacement); if (f.elements.stock && f.elements.stock.value === f.elements.stock.defaultValue) delete v.stock; /* stock non touché : ne pas écraser une vente faite pendant ce temps */ await ctx.db.doc('articles/' + id).update(v); await prixLog(id, o, v, 'Modification manuelle'); } else { const nid = uid(); await ctx.db.doc('articles/' + nid).set({...v}); await prixLog(nid, {}, v, 'Création'); }
     } else if (type === 'client') {
       if (!needOn()) return;
       if (!id) { const S = cliSimilar(v, ''), fm = $('#mf'); if (S.length && !(fm && fm.dataset.simok === '1')) { if (fm) fm.dataset.simok = '1'; let w = $('#cli-sim'); if (!w && fm) { w = document.createElement('div'); w.id = 'cli-sim'; w.className = 'banner'; w.style.cssText = 'background:#fff7ed;color:#9a3412;margin-top:.6rem'; fm.prepend(w); }
@@ -1316,7 +1316,7 @@ function htFromTTC(ttc, tva) { const k = 1 + (+tva || 0) / 100, t = Math.round((
 const promOn = p => !!p && +p.r > 0 && !!p.au && ds() <= p.au && (!p.du || p.du <= ds());
 const promOwn = a => ({r: +a.promoR || 0, du: a.promoDu || '', au: a.promoAu || ''});
 const promFam = (a, p) => a.cat === p.fam && (!p.sf || a.sfam === p.sf) && !(p.ex || []).includes(a.id);
-function promo(a) { if (!a) return null; let b = +a.bobM > 1 && promOn(promOwn(a)) ? {...promOwn(a), m: +a.bobM} : null; (cfg().promos || []).forEach(p => { if (promOn(p) && promFam(a, p) && !(b && b.r >= +p.r)) b = {r: +p.r, du: p.du, au: p.au, m: +a.bobM > 1 ? +a.bobM : +p.m}; }); return b && b.r > (+a.bobR || 0) ? b : null; }
+function promo(a) { if (!a) return null; let b = +a.bobM > 1 && promOn(promOwn(a)) ? {...promOwn(a), m: +a.bobM} : null; ((D.settings || {}).promos || []).forEach(p => { if (promOn(p) && promFam(a, p) && !(b && b.r >= +p.r)) b = {r: +p.r, du: p.du, au: p.au, m: +a.bobM > 1 ? +a.bobM : +p.m}; }); return b && b.r > (+a.bobR || 0) ? b : null; }
 const bobM = a => { if (!a) return 0; if (+a.bobM > 1) return +a.bobM; const p = promo(a); return p && p.m > 1 ? p.m : 0; };
 const bobRem = a => { const p = promo(a); return p ? p.r : +a.bobR || 0; };
 const bobNom = a => a.unite === 'm' ? 'Bobine ' + bobM(a) + ' m' : 'Paquet de ' + bobM(a);
