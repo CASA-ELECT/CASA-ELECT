@@ -4,8 +4,8 @@
 window.CASA_AIDE = {
   /* ---- accueil et espace personnel ---- */
   dash: ['Voir l\'essentiel de la journée : ventes, plan de charge, alertes.', 'Lisez les cartes, puis cliquez sur un bouton pour ouvrir la page concernée.', '« Vert, Orange, Rouge » impose le niveau du plan de charge ; « Auto » laisse l\'application le calculer.', 'agenda,pilotage,treso,appr'],
-  'dash@t': ['Commencer et terminer votre journée, voir ce que vous devez faire ou rendre.', 'Pointez l\'entrée le matin et la sortie le soir.', '« Terminer le travail » enregistre votre sortie et ferme l\'application.', 'tplanning,tretours,monrh'],
-  'dash@c': ['Voir l\'essentiel de votre journée.', 'Pointez l\'entrée, lisez les cartes, puis ouvrez la page dont vous avez besoin.', '« Terminer le travail » enregistre votre sortie et ferme l\'application.', 'vente,agenda,monrh'],
+  'dash@t': ['Commencer et terminer votre journée, voir ce que vous devez faire ou rendre.', 'Pointez l\'entrée le matin et la sortie à la fin. Long repos dans la journée : « Repos », puis « Reprendre le travail ».', '« Pointer ma sortie » enregistre votre sortie et ferme l\'application.', 'tplanning,tretours,monrh'],
+  'dash@c': ['Voir l\'essentiel de votre journée.', 'Pointez l\'entrée, lisez les cartes, puis ouvrez la page dont vous avez besoin.', '« Pointer ma sortie » enregistre votre sortie et ferme l\'application.', 'vente,agenda,monrh'],
   agenda: ['Noter vos rendez-vous et recevoir un rappel.', 'Nouveau rendez-vous → date et heure → rappel → Enregistrer.', '« Notifications » active les rappels sur ce téléphone ou cet ordinateur.', 'planning,taches,tplanning'],
   propositions: ['Envoyer une idée ou signaler une difficulté dans l\'application.', 'Nouvelle proposition → choisir le menu → décrire → envoyer. La réponse s\'affiche dans la liste.', '', ''],
   monrh: ['Suivre vos heures, vos congés et vos avances.', 'Choisissez une demande, remplissez les dates ou le montant, puis envoyez.', 'Une demande attend la réponse de l\'administrateur avant d\'être valable.', 'agenda'],
