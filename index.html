@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612302156";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612302347";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -8090,7 +8090,8 @@ function bankLines(cid) {
   });
   D.depenses.forEach(x => { if (x.mode === 'Espèces' || !depOk(x) || !on(x.compte)) return; L.push({date: x.date, lib: x.categorie + ' · ' + x.libelle, m: -r3(x.montant - (+x.retenue || 0)), src: 'Dépense'}); });
   D.remboursements.forEach(x => { if (!['Chèque', 'Virement'].includes(x.mode) || !on(x.compte)) return; L.push({date: x.date, lib: 'Remboursement ' + x.client + (x.avoir ? ' · avoir ' + x.avoir : ''), m: -x.montant, src: 'Client'}); });
-  return L.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  /* défaut 364 : le solde de démarrage comprend déjà tout ce qui est daté d'avant ; seuls les mouvements à partir de cette date s'ajoutent */
+  const di = cp.dateInit || ''; return L.filter(x => !di || !x.date || x.date >= di).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 }
 const aDebiter = cid => efUniq(regF().filter(p => efAD(p) && !p.debite && (p.compte || defCompte()) === cid)).map(p => p.echeance ? p : {...p, echeance: p.date});
 PF.compte = {n: 'Nouveau compte bancaire', e: 'Modifier le compte bancaire', f: [{k: 'nom', l: 'Nom du compte (ex. BH Bank)', req: 1}, {k: 'rib', l: 'RIB (20 chiffres)'}, {k: 'agence', l: 'Agence'}, {k: 'usage', l: 'Utilisation (ex. opérations courantes, prêts)'}, {k: 'soldeInit', l: 'Solde au démarrage (DT)', t: 'number', d: 0}, {k: 'dateInit', l: 'Date du solde de démarrage', t: 'date', d: () => ds()}, {k: 'defaut', l: 'Compte proposé par défaut', t: 'select', o: ['Non', 'Oui'], d: 'Non'}],
@@ -10406,7 +10407,11 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
   if (a === 'soimp' && needOn()) wr(() => soImport(b.dataset.k));
   else if (a === 'somodele') { if (!ctx.dl || typeof XLSX === 'undefined') return toast('Téléchargement indisponible.', true); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['client', 'numero', 'date', 'montant_restant', 'echeance', 'type'], ['Société Exemple', 'FT2026-0123', '15/11/2026', 1250.5, '15/01/2027', 'FT']]), 'Clients'); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['fournisseur', 'numero', 'date', 'montant_restant', 'echeance'], ['SOTUMEL', 'F-8899', '20/12/2026', 3400, '20/01/2027']]), 'Fournisseurs'); ctx.dl.save({filename: 'modele-soldes-ouverture.xlsx', data: new Uint8Array(XLSX.write(wb, {type: 'array', bookType: 'xlsx'}))}).catch(() => {}); }
-  else if (a === 'socaisse' && needOn()) { const m = soNum(($('#so-caisse') || {}).value), d = ($('#so-cdate') || {}).value || '2027-01-01'; if (!(m >= 0) || ($('#so-caisse') || {}).value === '') return toast('Indiquez le montant.', true); wr(async () => { await ctx.db.doc('caisse/so_' + d).set({type: 'Solde initial', date: d, montant: m, ref: 'Solde d\'ouverture', note: 'Espèces comptées', ...stamp()}); toast('Solde de caisse enregistré'); render(); }); }
+  else if (a === 'socaisse' && needOn()) { const m = soNum(($('#so-caisse') || {}).value), d = ($('#so-cdate') || {}).value || '2027-01-01'; if (!(m >= 0) || ($('#so-caisse') || {}).value === '') return toast('Indiquez le montant.', true); wr(async () => {
+    /* défaut 364 : les mouvements d'espèces d'avant l'ouverture (gardés avec Tataouine, MIRAOUI, véhicules…) sont remis à zéro la veille ; le solde attendu = les espèces comptées */
+    const av = r3(sumBy(caisseLines().filter(x => x.id !== 'soadj_' + d && x.date < d), x => x.m)), ad = ctx.db.doc('caisse/soadj_' + d), had = (D.caisse || []).some(x => x.id === 'soadj_' + d);
+    if (Math.abs(av) > 0.0005) await ad.set({type: av > 0 ? 'Écart de caisse (−)' : 'Écart de caisse (+)', date: dAdd(d, -1), montant: Math.abs(av), ref: 'Mise à zéro avant l\'ouverture', note: 'Espèces d\'avant le démarrage, déjà comprises dans les espèces comptées', ...stamp()}); else if (had) await ad.delete();
+    await ctx.db.doc('caisse/so_' + d).set({type: 'Solde initial', date: d, montant: m, ref: 'Solde d\'ouverture', note: 'Espèces comptées', ...stamp()}); toast('Solde de caisse enregistré'); render(); }); }
   else if (a === 'sobanque' && needOn()) { const C = [...(cfg().comptes || [])]; document.querySelectorAll('[data-sob]').forEach(i => { if (i.value !== '') C[+i.dataset.sob] = {...C[+i.dataset.sob], soldeInit: soNum(i.value), dateInit: '2027-01-01'}; }); wr(async () => { await ctx.db.doc('settings/company').update({comptes: C}); toast('Soldes bancaires enregistrés'); render(); }); }
 });
 
