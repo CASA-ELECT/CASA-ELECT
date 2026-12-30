@@ -80,7 +80,7 @@ window.CASA_AIDE = {
   /* ---- argent et comptabilité ---- */
   caisse: ['Suivre l\'argent en espèces.', 'Vérifiez les mouvements, comptez la caisse le soir, puis clôturez.', '« Compter et clôturer » compare le compté et le calculé. « Rouvrir » permet de corriger.', 'banques,recus,depenses'],
   banques: ['Suivre le solde de chaque compte.', 'Choisissez le compte et comparez avec le relevé de la banque.', 'Un chèque ou une traite ne change le solde qu\'à son passage.', 'effets,caisse,treso'],
-  effets: ['Suivre les chèques et traites des clients jusqu\'à l\'encaissement.', 'En portefeuille → remis à la banque → encaissé, ou impayé.', '« Impayé » remet la somme à recouvrer chez le client.', 'recouv,banques'],
+  effets: ['Suivre les chèques et traites : ceux donnés aux fournisseurs et ceux reçus des clients.', 'Choisissez la liste en haut. Reçu d\'un client : en portefeuille → remis à la banque → encaissé, ou impayé.', '« Impayé » remet la somme à recouvrer chez le client.', 'recouv,banques'],
   recouv: ['Suivre les factures que les clients n\'ont pas encore payées.', 'Commencez par « Relances du jour », puis enregistrez chaque paiement.', 'Un paiement enregistré met à jour le reste à payer et la caisse ou la banque.', 'factures,effets,clients'],
   depenses: ['Enregistrer les charges de la société, hors achat de marchandises.', 'Nouvelle dépense → famille → montant → mode de paiement → Enregistrer.', '« Rattacher » la relie à un chantier. « Proposer les salaires » prépare des lignes à confirmer.', 'modeles,caisse,banques,rentab'],
   echfourn: ['Voir ce qu\'il faudra payer aux fournisseurs, date par date.', 'Choisissez 30, 60 ou 90 jours et préparez les paiements.', '', 'facfourn,treso,banques'],
