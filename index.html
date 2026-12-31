@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612310849";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202612311110";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -1249,7 +1249,9 @@ function fld(f, val) {
     : `<input id="${id}" name="${f.k}" class="in" type="${f.t || 'text'}" value="${esc(val ?? '')}"${f.t === 'number' ? ' step="any" min="0"' : ''}${f.req ? ' required' : ''} autocomplete="off">`;
   return `<div class="${f.w ? 'sm:col-span-2' : ''}"><label class="lb" for="${id}">${f.l}</label>${c}</div>`;
 }
+let BESFI = null; /* 370 : ligne de besoin d'où l'on crée la fiche article, reliée toute seule à l'enregistrement */
 function openForm(type, item) {
+  BESFI = null;
   const F = FORMS[type];
   if (type === 'dossier' && item) { const L = item.livre || {}; item = {...item, lvNom: L.nom || '', lvAdr: L.adresse || '', lvContact: L.contact || '', lvTel: L.tel || ''}; }
   if (type === 'article' && item) item = {...item, inact: item.actif === false ? 'Non' : 'Oui', mg: +item.pa > 0 ? Math.round((item.prixHT - item.pa) / item.pa * 10000) / 100 : ''};
@@ -1271,7 +1273,11 @@ async function submitForm(f) {
       v.bobM = Math.max(0, +v.bobM || 0); v.bobR = v.bobM > 1 ? Math.max(0, +v.bobR || 0) : 0; if (v.bobR >= 100) return toast('La remise de la bobine doit être plus petite que 100 %.', true);
       if (+v.promoR > 0) { if (!(v.bobM > 1)) return toast('Promotion : indiquez aussi le contenu du paquet.', true); if (v.promoR >= 100) return toast('La remise de promotion doit être plus petite que 100 %.', true); if (!v.promoAu) return toast('Promotion : indiquez la date de fin.', true); if (v.promoDu && v.promoAu < v.promoDu) return toast('Promotion : la date de fin est avant la date de début.', true); } else { v.promoR = 0; v.promoDu = ''; v.promoAu = ''; }
       v.actif = v.inact !== 'Non'; delete v.inact; delete v.mg; delete v.pvttc; const pv0 = v.prixHT, ttcT = ($('#mf') || {}).dataset && $('#mf').dataset.ttc === '1' ? +(($('#f-pvttc') || {}).value || 0) : 0; v.prixHT = ttcT > 0 ? htFromTTC(ttcT, v.tva) : pvArrondi(v.prixHT, v.tva); if (!ttcT && v.prixHT !== r3(pv0)) toast('Prix arrondi : ' + fmt(pvTTC(v.prixHT, v.tva)) + ' TTC (' + fmt(v.prixHT) + ' HT)');
-      if (id) { const o = byId(D.articles, id) || {}; if ((o.emplacement || '') !== (v.emplacement || '')) v.empHist = adrHistAdd(o, v.emplacement); if (f.elements.stock && f.elements.stock.value === f.elements.stock.defaultValue) delete v.stock; /* stock non touché : ne pas écraser une vente faite pendant ce temps */ await ctx.db.doc('articles/' + id).update(v); await prixLog(id, o, v, 'Modification manuelle'); } else { const nid = uid(); await ctx.db.doc('articles/' + nid).set({...v}); await prixLog(nid, {}, v, 'Création'); }
+      if (id) { const o = byId(D.articles, id) || {}; if ((o.emplacement || '') !== (v.emplacement || '')) v.empHist = adrHistAdd(o, v.emplacement); if (f.elements.stock && f.elements.stock.value === f.elements.stock.defaultValue) delete v.stock; /* stock non touché : ne pas écraser une vente faite pendant ce temps */ await ctx.db.doc('articles/' + id).update(v); await prixLog(id, o, v, 'Modification manuelle'); } else { const nid = uid(); await ctx.db.doc('articles/' + nid).set({...v});
+        const bf = BESFI; if (bf) { BESFI = null; const bx = besGet(bf.id), L = bx ? besL(bx) : [], l = L[bf.i], ok = !!l && !l.aid && l.desig === bf.desig;
+          if (ok) { L[bf.i] = {...l, dem: l.dem || l.desig, desig: v.nom, aid: nid, pu: +v.pa || 0, tva: v.tva ?? l.tva}; await besUpd(bx, L); }
+          try { await prixLog(nid, {}, v, 'Création'); } catch (e) {} closeModal(); render(); if (bx) besOpen(bf.id, true); return toast(ok ? 'Fiche créée et reliée à la demande : ' + v.nom : 'Fiche créée. La ligne a changé entre-temps : reliez-la à « ' + v.nom + ' ».', !ok); }
+        await prixLog(nid, {}, v, 'Création'); }
     } else if (type === 'client') {
       if (!needOn()) return;
       if (!id) { const S = cliSimilar(v, ''), fm = $('#mf'); if (S.length && !(fm && fm.dataset.simok === '1')) { if (fm) fm.dataset.simok = '1'; let w = $('#cli-sim'); if (!w && fm) { w = document.createElement('div'); w.id = 'cli-sim'; w.className = 'banner'; w.style.cssText = 'background:#fff7ed;color:#9a3412;margin-top:.6rem'; fm.prepend(w); }
@@ -5530,7 +5536,7 @@ document.addEventListener('click', e => {
       showModal('Diviser la ligne', `<p class="text-sm" style="margin-top:0"><b>${esc(l.desig)}</b> × ${l.qte}</p><label class="lb" for="bdv-q">Quantité gardée sur cette ligne</label><input class="in" id="bdv-q" type="number" min="0" step="any" value="${Math.ceil(+l.qte / 2)}"><p class="hint">Le reste devient une nouvelle ligne, traitée à part (ex. une partie du stock, le reste commandé).</p><div class="flex justify-end gap-2" style="margin-top:.8rem">${besBack()}<button type="button" class="btn btn-p" data-a="besdivok">Diviser</button></div>`); break; }
     case 'besdivok': { const k = BT.di, l = L[k], q = r3(parseFloat(String(($('#bdv-q') || {}).value || '').replace(',', '.')) || 0); if (!l) return; if (!(q > 0 && q < +l.qte)) return toast('Quantité entre 0 et ' + l.qte + '.', true); if (!needOn()) return;
       const n = {aid: l.aid || null, desig: l.desig, ...(l.dem ? {dem: l.dem} : {}), qte: r3(+l.qte - q), pu: +l.pu || 0, tva: l.tva, st: 'À traiter'}; L[k] = {...l, qte: q}; L.push(n); wr(async () => { await besUpd(x, L); besOpen(x.id, true); }); break; }
-    case 'besfiche': { const l = L[i]; if (!l) return; openForm('article', null); setTimeout(() => { const n = $('#f-nom'); if (n) n.value = l.desig; }, 0); toast('Créez la fiche, puis rouvrez le besoin et liez la ligne à cet article.'); break; }
+    case 'besfiche': { const l = L[i]; if (!l) return; openForm('article', null); BESFI = {id: x.id, i, desig: l.desig}; setTimeout(() => { const n = $('#f-nom'); if (n) n.value = l.desig; }, 0); break; }
     case 'besrem1': { const l = L[i]; if (!l || !besRemet(l) || !needOn()) return; L[i] = {...l, st: 'Remise', remLe: ds(), remPar: ctx.uid || ''}; wr(async () => { await besUpd(x, L, {}, x.by === ctx.uid ? '' : 'remis : ' + l.desig); besOpen(x.id, true); }); break; }
   }
 });
