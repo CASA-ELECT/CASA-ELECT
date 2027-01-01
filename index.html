@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest?v=2"><meta name="theme-color" content="#0f172a"><link rel="icon" href="logo-192.png"><link rel="apple-touch-icon" href="logo-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CASA-ELECT">
 <script>/* Mise à jour des appareils (13/12, allégée le 14/12) : la nouvelle version s'installe quand l'application revient au premier plan ou après 10 min sans toucher l'écran ; une version « urgente » (version.json urgent:true) s'installe dans les 5 minutes */
-window.APPV="202612312022";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
+window.APPV="202701010707";if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>setInterval(()=>r.update().catch(()=>{}),1800000)).catch(()=>{}));
 (function(){let busy=false,pend=false,urg=false,act=Date.now(),hid=false;const ok=()=>{const o=document.getElementById("ov"),m=document.getElementById("minibar");return (!o||o.hidden)&&!(m&&m.children.length);};
 ["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>{act=Date.now();},{passive:true,capture:true}));
 let tv="";const go=()=>{let n="";try{n=sessionStorage.getItem("casa-maj")||"";}catch(e){}if(n===tv){pend=false;return;}try{sessionStorage.setItem("casa-maj",tv);}catch(e){}location.replace(location.pathname+"?v="+tv+location.hash);};
@@ -12,7 +12,7 @@ setInterval(chk,300000);setInterval(()=>{if(may())go();},15000);document.addEven
 <script src="lib/supabase.js"></script>
 <script src="sbshim.js?v=202612281200"></script>
 <script src="resultats.js?v=309"></script>
-<script src="aide.js?v=11"></script>
+<script src="aide.js?v=12"></script>
 </head><body>
 <title>CASA-ELECT</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -137,8 +137,12 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 /* (237, 26/12) première colonne toujours visible quand le tableau glisse */
 .col1 .tbl th:first-child,.col1 .tbl td:first-child{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 0 var(--line)}.col1 .tbl thead th:first-child{background:var(--surface-2);z-index:2}.col1 .tbl tbody tr:hover td:first-child{background:var(--surface-2)}
 @media (max-width:767px){.col1 .tbl th:first-child,.col1 .tbl td:first-child{min-width:9.5rem;max-width:9.5rem;white-space:normal;overflow-wrap:anywhere}}
-/* (I12, 26/12) vente comptoir sur ordinateur : grands rectangles, au moins 2 par ligne, nom sur 3 lignes au plus */
-@media (min-width:768px){.cat-grid{grid-template-columns:repeat(auto-fill,minmax(min(13.5rem,calc(50% - .25rem)),1fr))}.cat-grid .cat-item{flex-direction:column;align-items:stretch;min-height:6.6rem;padding:.75rem .8rem}.cat-grid .cat-item[hidden]{display:none}.cat-grid .cat-item .truncate{white-space:normal;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-height:1.25;overflow-wrap:anywhere}.cat-grid .cat-item>:last-child{align-self:flex-start}}
+/* (I12, 26/12) vente comptoir sur ordinateur : grands rectangles, au moins 2 par ligne, nom complet (388, 01/01/2027) */
+.cat-item .truncate{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.25}
+/* (385) barre de saisie rapide du comptoir, toujours visible */
+.vqbar{position:sticky;top:var(--toph,3.6rem);z-index:20;padding:.6rem .8rem;margin-bottom:1rem}.vq-in{display:flex;gap:.5rem}.vq-in #cat-q{flex:1;min-width:0}.vq-in #cat-qq{width:5.5rem;text-align:right}.vq-res{position:absolute;left:.8rem;right:.8rem;top:calc(100% - .2rem);max-height:55vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:.7rem;box-shadow:0 12px 30px rgba(15,23,42,.28);padding:.4rem}.vq-res .cat-item{margin-bottom:.25rem}.vq-res .cat-item.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.vq-der{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.35rem .9rem;margin-top:.45rem;font-size:.9rem}
+@media (max-width:767px){body.vqm .top{position:static}.vqbar .vq-aide{display:none}.vqbar{padding:.45rem .6rem}}
+@media (min-width:768px){.cat-grid{grid-template-columns:repeat(auto-fill,minmax(min(13.5rem,calc(50% - .25rem)),1fr))}.cat-grid .cat-item{flex-direction:column;align-items:stretch;min-height:6.6rem;padding:.75rem .8rem}.cat-grid .cat-item[hidden]{display:none}.cat-grid .cat-item>:last-child{align-self:flex-start}}
 .tot{display:grid;gap:.4rem;padding:1rem;border-top:1px solid var(--line);background:var(--surface-2);border-radius:0 0 .9rem .9rem}
 .tot div{display:flex;justify-content:space-between;gap:1rem}
 .lb{display:block;margin-bottom:.3rem;font-size:.72rem;font-weight:600;letter-spacing:.02em;color:var(--muted)}
@@ -928,9 +932,39 @@ function vDash() {
 
 /* ---------- Vente comptoir ---------- */
 let CATQ = '';
+/* (385, 01/01/2027) saisie rapide : article → Entrée → quantité → Entrée ; la dernière ligne et le total restent visibles, la quantité se change sans descendre au panier */
+let VQQ = '', VQO = false, VQS = 0;
+const vqPc = () => { try { return matchMedia('(pointer:fine)').matches; } catch (e) { return true; } };
+const vqFocus = id => setTimeout(() => { const o = $('#ov'), el = $('#' + id); if (el && !(o && !o.hidden)) { el.focus({preventScroll: true}); if (el.select) el.select(); } }, 30);
+function vqHits() { const q = CATQ.trim(); if (!q) return []; const F = artFindAll(q), n = normQ(q), ex = F.filter(a => normQ(a.ref || '') === n); if (ARTNEAR) return F; const S = new Set(F.map(a => a.id)), C = catOrder().filter(a => S.has(a.id) && !ex.includes(a)), m = normS(q).split(' ')[0], nv = a => (VORD.N || {})[a.id] || 0; /* déjà vendus d'abord, puis noms qui commencent par le premier mot tapé */ return [...ex, ...C.filter(nv), ...C.filter(a => !nv(a)).map(a => [artRank(m, a), a]).sort((x, y) => x[0] - y[0]).map(x => x[1])]; }
+function vqResHtml() { if (!VQO || !CATQ.trim()) return ''; const A = vqHits(), L = A.slice(0, 30); VQS = Math.max(0, Math.min(VQS, L.length - 1)); if (!L.length) return '<div class="hint" style="padding:.4rem">Aucun article trouvé.</div>';
+  return artCount(A.length) + L.map((a, i) => { const av = (+a.stock || 0) - pend(a.id); return `<button type="button" class="cat-item${i === VQS ? ' sel' : ''}" data-a="vqadd" data-id="${a.id}"><span class="min-w-0"><span class="block font-semibold truncate">${esc(a.nom)}</span><span class="block text-xs text-mute">${esc(a.ref)} · ${fmt(ttcU({pu: a.prixHT, tva: a.tva}))} TTC${a.unite === 'm' ? ' / m' : ''}${adrTag(a)}</span>${bobBtn(a, 'addbob')}</span>${bd(av <= 0 ? 'Rupture' : av + (a.unite === 'm' ? ' m' : ''), av <= 0 ? 'b-bad' : av <= a.seuil ? 'b-warn' : 'b-ok')}</button>`; }).join('') + artMore(A.length, 30); }
+function vqDraw() { const r = $('#vq-res'); if (!r) return; const h = vqResHtml(); r.innerHTML = h; r.hidden = !h; }
+function vqDerHtml() { const l = byId(CART.lignes, CART.der), N = CART.lignes.filter(x => !x.arr).length; if (!N) return '';
+  return `${l && !l.arr ? `<div class="flex flex-wrap items-center gap-2 min-w-0"><span style="overflow-wrap:anywhere"><span class="text-mute">Dernier :</span> <b>${esc(l.desig)}</b></span><span class="inline-flex items-center gap-1"><button type="button" class="ib" data-a="qty" data-id="${l.id}" data-d="-1" aria-label="Diminuer">${ic('minus')}</button><input id="vq-dq" class="in qin" type="number" min="0" step="any" value="${l.qte}" data-a="qtyset" data-id="${l.id}" aria-label="Quantité du dernier article"><button type="button" class="ib" data-a="qty" data-id="${l.id}" data-d="1" aria-label="Augmenter">${ic('plus')}</button></span><span class="tnum" id="vq-dt">${fmt(r3(l.qte * ttcU(l)))}</span></div>` : '<span></span>'}<div class="flex items-center gap-2"><span>${N} ligne(s) · <b class="tnum" id="vq-tot">${fmt(calc(CART.lignes, 'TC').ttc)}</b></span><button type="button" class="btn btn-o btn-sm" data-a="vqpan">Voir le panier</button></div>`; }
+const vqBar = () => `<section class="card vqbar" id="vq-bar"><label class="lb vq-aide" for="cat-q">Ajouter un article : code ou nom → Entrée → quantité → Entrée</label><div class="vq-in"><input id="cat-q" class="in" type="search" autocomplete="off" placeholder="Rechercher par code ou désignation…" aria-label="Rechercher un article" value="${esc(CATQ)}"><input id="cat-qq" class="in" type="number" inputmode="decimal" min="0" step="any" placeholder="Qté" aria-label="Quantité de l'article à ajouter" value="${esc(VQQ)}"></div><div id="vq-res" class="vq-res"${VQO && CATQ.trim() ? '' : ' hidden'}>${vqResHtml()}</div><div class="vq-der" id="vq-der">${vqDerHtml()}</div></section>`;
+function vqTop() { const t = $('.top'), m = cur === 'vente' && innerWidth < 768; document.body.classList.toggle('vqm', m); /* téléphone : le bandeau du haut défile, seule la barre de saisie reste */ if (t) document.documentElement.style.setProperty('--toph', m ? 'env(safe-area-inset-top,0px)' : t.offsetHeight + 'px'); }
+window.addEventListener('resize', vqTop);
+function vqAdd(aid) { const x = byId(D.articles, aid); if (!x) return; const typed = String(VQQ).trim() !== '', v = parseFloat(String(VQQ).replace(',', '.'));
+  if (typed && !(v > 0)) { toast('Quantité incorrecte.', true); return vqFocus('cat-qq'); } if (v >= 1000000) { VQQ = ''; const e = $('#cat-qq'); if (e) e.value = ''; toast('Quantité trop grande : vérifiez (code article tapé dans la case Qté ?).', true); return vqFocus('cat-qq'); }
+  let l = CART.lignes.find(q => q.aid === aid && !q.bob); const deja = !!l;
+  if (!l) { const rr = regRem(CART.reg, aid); l = {id: uid(), aid, desig: x.nom, pu: x.prixHT, tva: x.tva, qte: typed ? r3(v) : 1, ...(rr > 0 ? {rem: rr} : {})}; CART.lignes.push(l); if (rr > 0) toast('Remise de ' + String(rr).replace('.', ',') + ' % du regroupement appliquée'); }
+  CART.der = l.id; CATQ = ''; VQQ = ''; VQO = false; VQS = 0; saveLocal(); render();
+  if (deja) toast('Déjà dans le panier : ' + String(l.qte).replace('.', ',') + '. Corrigez la quantité si besoin.'); else mqChk(byId(CART.lignes, l.id));
+  vqFocus(deja || (!typed && VQCLIC && vqPc()) ? 'vq-dq' : 'cat-q'); }
+let VQCLIC = false;
+document.addEventListener('keydown', e => { const t = e.target, L = () => $$('#vq-res .cat-item');
+  if (t.id === 'cat-q' || t.id === 'cat-qq') {
+    if (e.key === 'Escape') { e.preventDefault(); VQO = false; vqDraw(); return; }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && L().length) { e.preventDefault(); VQS = Math.max(0, Math.min(L().length - 1, VQS + (e.key === 'ArrowDown' ? 1 : -1))); L().forEach((b, i) => b.classList.toggle('sel', i === VQS)); L()[VQS].scrollIntoView({block: 'nearest'}); return; }
+    if (e.key !== 'Enter') return; e.preventDefault(); if (!CATQ.trim()) return vqFocus('cat-q'); if (!VQO) { VQO = true; vqDraw(); } const b = L()[VQS]; if (!b) { toast('Aucun article trouvé.', true); return vqFocus('cat-q'); }
+    if (t.id === 'cat-q' && !String(VQQ).trim()) return vqFocus('cat-qq'); VQCLIC = false; vqAdd(b.dataset.id);
+  } else if (t.id === 'vq-dq' && e.key === 'Enter') { e.preventDefault(); t.blur(); vqFocus('cat-q'); } });
+document.addEventListener('focusin', e => { if (e.target.id === 'cat-q' && CATQ.trim() && !VQO) { VQO = true; vqDraw(); } });
+document.addEventListener('click', e => { if (VQO && !e.target.closest('#vq-bar')) { VQO = false; vqDraw(); } });
 /* (26/12, remarque 244) catalogue du comptoir : les plus vendus d'abord = nombre de ventes sur 12 mois (pas la quantité), puis ordre alphabétique. L'ordre ne bouge pas tant que le panier n'est pas vide. */
 let VORD = null; function catOrder() { const pret = LOADED.has('tickets') && LOADED.has('factures'), sig = [D.articles.length, D.tickets.length, D.tickets.filter(t => t.statut === 'Annulé').length, D.factures.length, D.factures.filter(f => f.statut === 'Annulée').length, pret, ds()].join('|');
-  if (!VORD || (VORD.sig !== sig && (!CART.lignes.length || !VORD.pret))) { const N = {}, lim = dAdd(ds(), -365); ventes(d => (d || '') >= lim).forEach(({d}) => new Set((d.lignes || []).filter(l => l.aid && +l.qte > 0).map(l => l.aid)).forEach(id => { N[id] = (N[id] || 0) + 1; })); const co = new Intl.Collator('fr', {numeric: true, sensitivity: 'base'}), R = {}; D.articles.slice().sort((a, b) => (N[b.id] || 0) - (N[a.id] || 0) || co.compare(a.nom || '', b.nom || '')).forEach((a, i) => { R[a.id] = i; }); VORD = {sig, pret, R}; }
+  if (!VORD || (VORD.sig !== sig && (!CART.lignes.length || !VORD.pret))) { const N = {}, lim = dAdd(ds(), -365); ventes(d => (d || '') >= lim).forEach(({d}) => new Set((d.lignes || []).filter(l => l.aid && +l.qte > 0).map(l => l.aid)).forEach(id => { N[id] = (N[id] || 0) + 1; })); const co = new Intl.Collator('fr', {numeric: true, sensitivity: 'base'}), R = {}; D.articles.slice().sort((a, b) => (N[b.id] || 0) - (N[a.id] || 0) || co.compare(a.nom || '', b.nom || '')).forEach((a, i) => { R[a.id] = i; }); VORD = {sig, pret, R, N}; }
   const R = VORD.R, r = a => R[a.id] == null ? 1e9 : R[a.id]; return D.articles.filter(a => a.actif !== false).sort((a, b) => r(a) - r(b)); }
 function vVente() {
   cartArrClean();
@@ -940,8 +974,8 @@ function vVente() {
   const label = OFF ? 'Encaisser (ticket provisoire)' : 'Encaisser (ticket de caisse)';
   return head('Vente comptoir', 'Ticket de caisse pour les clients de passage. La facture globale se crée en fin de mois.', btn('manq', 'Demande non servie', 'btn-o')) + `
   ${OFF ? '<div class="banner">Mode hors ligne simulé : le ticket reçoit un numéro PROV-C et le numéro officiel TC est attribué à la reconnexion.</div>' : ''}
-  <div class="grid grid-cols-1 xl:grid-cols-5 gap-4 items-start">
-    <section class="card xl:col-span-3 order-2 xl:order-1">
+  ${vqBar()}<div class="grid grid-cols-1 xl:grid-cols-5 gap-4 items-start">
+    <section class="card xl:col-span-3 order-2 xl:order-1" id="vq-panier">
       <div class="bh"><h2>Panier</h2><div class="flex gap-2">${smb('libre', 'Ligne libre', 'btn-o', '', 'plus')}${smb('cartclear', 'Vider', 'btn-o', none ? 'disabled' : '')}</div></div>
       <div class="p-4 pb-2"><label class="lb" for="cl">Client (facultatif)</label><div class="flex gap-2"><input id="cl" class="in" style="flex:1;min-width:0" list="dl-cartcl" autocomplete="off" data-bind="client" placeholder="Client comptoir (tapez pour chercher)" value="${esc(CART.client)}"><button type="button" class="btn btn-o btn-sm" data-a="cladd" title="Nouveau client" style="white-space:nowrap">+ Client</button></div><div id="cl-risk">${riskHtml(CART.client)}</div><datalist id="dl-cartcl">${D.clients.slice().sort((a, b) => a.nom.localeCompare(b.nom)).map(c => `<option value="${esc(c.nom)}">`).join('')}</datalist></div>${cliQuickCart()}${regCartSel()}${fidCartHtml()}
       <div class="tw"><table class="tbl"><thead><tr><th>Désignation</th><th class="num">PU TTC</th><th>Quantité</th><th>Rem. %</th><th class="num">Total TTC</th><th></th></tr></thead><tbody>${lines}</tbody></table></div>
@@ -952,7 +986,7 @@ function vVente() {
         <div class="flex flex-wrap gap-2 pt-2">${btn('preview', 'Aperçu', 'btn-o', none ? 'disabled' : '', 'eye')}${btn('devisCart', 'Enregistrer un devis', 'btn-o', none ? 'disabled' : '', '')}${btn('cash', label, 'btn-g', none || BUSY ? 'disabled' : '', 'check')}${btn('cashFC', 'Facture FC simplifiée', 'btn-o', (none || BUSY || OFF ? 'disabled ' : '') + 'data-f="ttc" title="Facture nominative, prix TTC, timbre ' + fmt(tf.timbre) + '"', '')}${btn('cashFC', 'Facture FC complète', 'btn-o', (none || BUSY || OFF ? 'disabled ' : '') + 'data-f="complet" title="Facture nominative avec HT, TVA et timbre ' + fmt(tf.timbre) + '"', '')}</div>
       </div>
     </section>
-    <section class="card xl:col-span-2 order-1 xl:order-2"><div class="bh"><h2>Catalogue</h2><span class="text-xs text-mute">Les plus vendus en premier · cliquez pour ajouter</span></div><div class="p-3 pb-0"><input id="cat-q" class="in" type="search" autocomplete="off" placeholder="Rechercher par code ou désignation…" aria-label="Rechercher un article" value="${esc(CATQ)}"></div><div class="cat-grid">${cat || '<p class="text-mute text-sm">Aucun article. Ajoutez-en dans Articles &amp; stock.</p>'}</div></section>
+    <section class="card xl:col-span-2 order-1 xl:order-2"><div class="bh"><h2>Catalogue</h2><span class="text-xs text-mute">Les plus vendus en premier · cliquez pour ajouter</span></div><div class="cat-grid">${cat || '<p class="text-mute text-sm">Aucun article. Ajoutez-en dans Articles &amp; stock.</p>'}</div></section>
   </div>`;
 }
 function cartDoc(extra = {}) { const S = cfg(); return {type: 'TC', numero: 'APERÇU', date: ds(), client: {nom: CART.client}, lignes: CART.lignes, totals: calc(CART.lignes, 'TC', S), ...extra}; }
@@ -1700,8 +1734,9 @@ document.addEventListener('input', e => {
     const q = t.value.trim(), box = $('#ed-res'); if (!box) return;
     const A = q ? artFindAll(q) : [], L = A.slice(0, 60);
     box.innerHTML = q ? (artCount(A.length) + L.map(a => `<button type="button" class="cat-item" style="width:100%;margin-bottom:.25rem" data-a="edart" data-id="${a.id}"><span class="min-w-0"><span class="block font-semibold truncate">${esc(a.nom)}</span><span class="block text-xs text-mute">${esc(a.ref)} · ${fmt(a.prixHT)} HT${a.unite === 'm' ? ' / m' : ''}${adrTag(a)}</span>${bobBtn(a, 'edbob')}</span></button>`).join('') + artMore(A.length, 60) || '<div class="hint">Aucun article trouvé.</div>') : '';
+  } else if (t.id === 'cat-qq') { VQQ = t.value;
   } else if (t.id === 'cat-q') {
-    CATQ = t.value; { const P = qParts(CATQ); $$('.cat-item[data-s]').forEach(b => { const h = ' ' + normQ(b.dataset.s) + ' '; b.hidden = !!CATQ.trim() && !P.every(p => partHit(p, h)); }); }
+    CATQ = t.value; VQS = 0; VQO = true; vqDraw(); { const P = qParts(CATQ); $$('.cat-item[data-s]').forEach(b => { const h = ' ' + normQ(b.dataset.s) + ' '; b.hidden = !!CATQ.trim() && !P.every(p => partHit(p, h)); }); }
   } else if (t.id === 'st-q') {
     STQ = t.value; if ($('#q')) $('#q').value = ''; stFilter(); { const al = $('#adr-all'); if (al) al.checked = false; }
   } else if (['f-pa', 'f-mg', 'f-prixHT', 'f-pvttc'].includes(t.id) && t.closest('#mf[data-form="article"]')) {
@@ -1728,7 +1763,7 @@ document.addEventListener('input', e => {
 function cartLive(l) {
   if (cartArrClean()) { render(); return; }
   const set = (id, h) => { const el = $('#' + id); if (el) el.innerHTML = h; };
-  set('lm-' + l.id, lineMg(l)); set('lt-' + l.id, fmt(r3(l.qte * ttcU(l)))); set('cart-ttc', fmt(calc(CART.lignes, 'TC').ttc)); set('cart-mg', margeHtml(margeOf(CART.lignes))); cartReste();
+  set('lm-' + l.id, lineMg(l)); set('lt-' + l.id, fmt(r3(l.qte * ttcU(l)))); set('cart-ttc', fmt(calc(CART.lignes, 'TC').ttc)); set('vq-tot', fmt(calc(CART.lignes, 'TC').ttc)); if (CART.der === l.id) set('vq-dt', fmt(r3(l.qte * ttcU(l)))); $$('[data-a="qtyset"][data-id="' + l.id + '"]').forEach(x => { if (x !== document.activeElement) x.value = l.qte; }); set('cart-mg', margeHtml(margeOf(CART.lignes))); cartReste();
 }
 
 /* Ajoute automatiquement un nouveau client au répertoire (sans doublon de nom) */
@@ -12035,7 +12070,7 @@ function render(soft) {
   $('#view').innerHTML = mods.find(m => m.id === cur).render(); aideMet(); RVPAGE = cur; navTrack();
   try { selqEnhance($('#view')); } catch (e) {} /* listes longues transformées tout de suite (avant : 60 ms après, la liste « Toutes les catégories » clignotait à chaque rafraîchissement) */
   if (twx.some(Boolean)) $$('#view .tw').forEach((e, i) => { if (twx[i]) e.scrollLeft = twx[i]; });
-  if (cur === 'vente') cartReste();
+  vqTop(); if (cur === 'vente') cartReste();
   { const qi = $('#q'); if (qi) qi.placeholder = cur === 'dash' ? 'Rechercher partout : client, n° de pièce, article…' : cur === 'stock' ? 'Rechercher un article…' : 'Filtrer cette page…'; }
   applySearch(); window.scrollTo(0, y);
 }
@@ -12225,8 +12260,10 @@ document.addEventListener('click', e => {
     case 'dvedit': { const x = byId(D.devis, id); const bl = dvBloque(x); if (bl) { toast(bl, true); break; } if (!needOn()) break; openEditor('DV', {client: x.client, lignes: x.lignes, dossier: x.dossier || '', dvEdit: x}); break; }
     case 'dvvers': { const x = byId(D.devis, id); if (x) dvVersions(x); break; }
     case 'dvvoir': { const x = byId(D.devis, id), v = x && (x.versions || [])[+d.i]; if (v) showDoc({...x, client: v.client, lignes: v.lignes, totals: v.totals, date: v.date || x.date, statut: v.statut}); break; }
-    case 'addbob': { const x = byId(D.articles, id); if (!x || !bobM(x)) break; const l = CART.lignes.find(q => q.aid === id && +q.bob === bobM(x)); if (l) l.qte = r3((+l.qte || 0) + bobM(x)); else CART.lignes.push({id: uid(), aid: id, pu: x.prixHT, tva: x.tva, qte: bobM(x), ...bobLig(x, regRem(CART.reg, id))}); saveLocal(); render(); mqChk(CART.lignes.find(q => q.aid === id && +q.bob === bobM(x))); break; }
-    case 'addart': { const x = byId(D.articles, id); if (!x) break; const l = CART.lignes.find(q => q.aid === id && !q.bob); if (l) l.qte = r3(l.qte + 1); else { const rr = regRem(CART.reg, id); CART.lignes.push({id: uid(), aid: id, desig: x.nom, pu: x.prixHT, tva: x.tva, qte: 1, ...(rr > 0 ? {rem: rr} : {})}); if (rr > 0) toast('Remise de ' + String(rr).replace('.', ',') + ' % du regroupement appliquée'); } saveLocal(); render(); mqChk(CART.lignes.find(q => q.aid === id && !q.bob)); break; }
+    case 'addbob': { const x = byId(D.articles, id); if (!x || !bobM(x)) break; const l = CART.lignes.find(q => q.aid === id && +q.bob === bobM(x)); if (l) l.qte = r3((+l.qte || 0) + bobM(x)); else CART.lignes.push({id: uid(), aid: id, pu: x.prixHT, tva: x.tva, qte: bobM(x), ...bobLig(x, regRem(CART.reg, id))}); CART.der = CART.lignes.find(q => q.aid === id && +q.bob === bobM(x)).id; VQO = false; saveLocal(); render(); mqChk(CART.lignes.find(q => q.aid === id && +q.bob === bobM(x))); break; }
+    case 'addart': { const x = byId(D.articles, id); if (!x) break; const l = CART.lignes.find(q => q.aid === id && !q.bob); if (l) l.qte = r3(l.qte + 1); else { const rr = regRem(CART.reg, id); CART.lignes.push({id: uid(), aid: id, desig: x.nom, pu: x.prixHT, tva: x.tva, qte: 1, ...(rr > 0 ? {rem: rr} : {})}); if (rr > 0) toast('Remise de ' + String(rr).replace('.', ',') + ' % du regroupement appliquée'); } { const z = CART.lignes.find(q => q.aid === id && !q.bob); CART.der = z.id; VQO = false; saveLocal(); render(); mqChk(z); if (vqPc()) vqFocus('vq-dq'); } break; }
+    case 'vqadd': VQCLIC = true; vqAdd(id); break;
+    case 'vqpan': { const e = $('#vq-panier'), t = $('.top'), b = $('#vq-bar'); if (e) window.scrollTo({top: e.getBoundingClientRect().top + window.scrollY - (t ? t.offsetHeight : 0) - (b ? b.offsetHeight : 0) - 12, behavior: 'smooth'}); break; }
     case 'qty': { const l = byId(CART.lignes, id); if (l) { const b = +l.bob > 0 && Number.isInteger(+l.qte / +l.bob) ? +l.bob : 1; l.qte = Math.max(b, r3(l.qte + +d.d * b)); saveLocal(); render(); if (+d.d > 0) mqChk(l); } break; }
     case 'rmline': CART.lignes = CART.lignes.filter(x => x.id !== id); saveLocal(); render(); break;
     case 'cartclear': clearCart(); render(); break;
